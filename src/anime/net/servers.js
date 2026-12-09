@@ -51,9 +51,9 @@ export async function probe(server, { fetch, now, timeoutMs = 2500 }) {
 /**
  * Order the answered servers best first. Only servers on the main server's build count (the page's code must be the
  * code the server runs; when the main server is down, the build most of the others agree on). The main server leads
- * while its ping is within `slackMs` of the fastest and under `laggyMs`; otherwise the fastest leads.
+ * while its ping is under `laggyMs` or within `slackMs` of the fastest; otherwise the fastest leads.
  */
-export function rank(results, { slackMs = 60, laggyMs = 180 } = {}) {
+export function rank(results, { slackMs = 150, laggyMs = 180 } = {}) {
   const up = results.filter((r) => r.info);
   if (!up.length) return [];
   const main = up.find((r) => r.main);
@@ -64,7 +64,9 @@ export function rank(results, { slackMs = 60, laggyMs = 180 } = {}) {
     build = [...n.entries()].sort((a, b) => b[1] - a[1])[0][0];
   }
   const same = up.filter((r) => r.info.build === build).sort((a, b) => a.ms - b.ms);
-  if (main && main.info.build === build && main.ms <= laggyMs && main.ms <= same[0].ms + slackMs) {
+  // the main server keeps everyone together: it is left only when it is laggy AND another is clearly faster (one slow
+  // answer while the page loads must not split the players over the servers)
+  if (main && main.info.build === build && (main.ms <= laggyMs || main.ms <= same[0].ms + slackMs)) {
     return [main, ...same.filter((r) => r !== main)];
   }
   return same;

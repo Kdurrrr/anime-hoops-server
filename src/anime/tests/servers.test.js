@@ -35,6 +35,10 @@ export const tests = {
     out.push(k[0].main === true);                                         // 90 vs 50: within the slack, stay on main
     k = rank([{ ...main, ...B('x', 250) }, { ...o, ...B('x', 40) }]);
     out.push(k[0].url === 'https://o' && k[1].main);                      // main is laggy: the fast one leads
+    k = rank([{ ...main, ...B('x', 387) }, { ...o, ...B('x', 315) }]);
+    out.push(k[0].main === true);                                         // slow, but so is the other: stay together
+    k = rank([{ ...main, ...B('x', 160) }, { ...o, ...B('x', 10) }]);
+    out.push(k[0].main === true);                                         // main is fine: stay, however fast the other
     k = rank([{ ...main, info: null }, { ...o, ...B('x', 40) }, { ...r, ...B('x', 30) }]);
     out.push(k.length === 2 && k[0].url === 'https://r');                // main down: fastest of the rest
     k = rank([{ ...main, ...B('x', 40) }, { ...o, ...B('OLD', 10) }]);
