@@ -8,7 +8,8 @@
 // skippable by any ability key (C V B T G), Space or Enter (Escape skips and passes through). Whatever happens -
 // the end, a skip, an error, the page losing focus, a new game, another cinematic - it cleans up: the sim speed
 // back to 1, letterbox, punch-in and camera focus released, the poses it started eased out, onEnd({ skipped,
-// error, why }) called exactly once. Keys pressed during a cinematic never reach the game.
+// error, why }) called exactly once. Keys pressed during a cinematic never reach the game - but the ability keys'
+// presses do (after their skip), so each is answered (request 14 s.17; onKeyCapture).
 //
 // Shot types (t, u below: seconds and 0..1 into the shot):
 //   freeze {k}  slow {k}                 the sim speed inside the window (0 = frozen)
@@ -127,12 +128,18 @@ export function tickCine(dt) {
 }
 export const freezeHook = () => (C && C.playing ? C.k : 1);
 
-// keys: skip, and swallow everything while a cinematic plays (installed once, in the capture phase)
+// keys: skip, and swallow everything while a cinematic plays (installed once, in the capture phase) - except the
+// ability keys' presses (request 14 s.17, every press answers): they still skip it, and then go on to the game, which
+// answers each one (core/layer.js pausedPress: in the cinematic's last moment a buffered press that fires when it ends,
+// earlier a refusal on the slot; after a skip the pause is over and the press is an ordinary one; a room holds on and
+// answers it from its own hold ticks: net/room.js)
+export const PASS_KEYS = new Set(['KeyC', 'KeyV', 'KeyB', 'KeyT', 'KeyG']);
 export function onKeyCapture(e) {
   const c = C; if (!c || !c.playing) return;
   if (e.code === 'Escape') { end(c, { skipped: true, why: 'escape' }); return; }
   if (e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); return; }
   if (SKIP.has(e.code) && c.def.skippable !== false && c.t >= (c.def.minSkip ?? 0.2)) end(c, { skipped: true, why: 'key' });
+  if (PASS_KEYS.has(e.code)) return;
   e.preventDefault(); e.stopImmediatePropagation();
 }
 export function onBlur() { if (C) end(C, { skipped: true, why: 'blur' }); }

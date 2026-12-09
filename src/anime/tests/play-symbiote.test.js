@@ -8,6 +8,7 @@
 // once; refused far from the hoop), the Zone's mods and the no-leak sweep. Every test guards the ball every frame.
 //   node tools/anime-test.mjs play-symbiote
 import { makeSim } from './harness.js';
+import { probeAt, refusedOrPunish } from './q14-probe.js';
 import { PROT, PROT_KIND, EV, ACT } from '../play/contracts.js';
 import { cooldownKey, getAbility } from '../core/ability.js';
 import '../styles/symbiote/index.js';
@@ -235,6 +236,20 @@ export const tests = {
   },
 
   // ---------------------------------------------------------------- RAHHHHH
+  // q14-protect3 (n25): the defenders only flinch through RAHHHHH - its slam refuses ordinary blocks and steals and
+  // keeps the run's ability-steal frames; an ability block (a special counter) still meets it
+  async rahhhSlamProtected() {
+    return court({ at: { d: 30, s: 0 }, others: [{ name: 'Mate', d: 32, s: 4, team: 0, ball: true }, { name: 'D1', d: 22, s: 2 }, { name: 'D2', d: 14, s: -3 }] }, (o) => {
+      awaken(o); o.run(0.1);
+      o.pl.ball.transfer(o.Mate, o.p, 'handoff', { teammate: true, force: true }); o.run(0.05);
+      const pr = probeAt(o.sim, o.p, o.D2);
+      const r = o.L.activate(o.p, 'a3', {});
+      for (let i = 0; i < 100 && !pr.seen; i++) o.run(0.05);
+      o.run(1.5); pr.off();
+      const ok = r.ok && pr.seen && pr.ordinaryBlock === 'refused' && refusedOrPunish(pr.ordinarySteal) && pr.abilitySteal === 'refused' && pr.abilityBlock === 'open' && o.G.ok();
+      return { ok, r: r.ok || r.reason, probe: pr, G: o.G.brief() };
+    });
+  },
   async rahhhScores3() {
     return court({ at: { d: 30, s: 0 }, others: [{ name: 'Mate', d: 32, s: 4, team: 0, ball: true }, { name: 'D1', d: 22, s: 2 }, { name: 'D2', d: 14, s: -3 }] }, (o) => {
       awaken(o); o.run(0.1);

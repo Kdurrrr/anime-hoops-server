@@ -7,6 +7,8 @@ import { PPF, HZ } from '../../../config.js';
 import { ID, PALETTE as C } from './config.js';
 import { defineV } from '../../fx/prims.js';
 import { definePose, H } from '../../anim/pose.js';
+import { registerUlt } from '../../live/ult.js';
+import { ultKit } from './live.js';
 
 const HAND = 1.9, HEAD = 3.4, CHEST = 2.6, TAU = Math.PI * 2;
 let defined = false;
@@ -72,13 +74,19 @@ export function drawTails(c, X, Y, pr, { p, t, form }) {
       const dx = P[i][0] - P[i - 1][0], dy = P[i][1] - P[i - 1][1], d = Math.hypot(dx, dy) || 1;
       P[i][0] = P[i - 1][0] + (dx / d) * L; P[i][1] = P[i - 1][1] + (dy / d) * L;
     }
+    // (q14) chakra, not fur: a crimson edge, an orange body and a white-hot core that flickers along the length, and
+    // the last segments break up into rising embers instead of ending in a tip (no tail shape, no creature)
     const w0 = (pr.px || 3) * Math.max(1, PPF / 8);
-    for (let i = 1; i <= segs; i++) {
-      const taper = 1 - (i - 1) / segs;
-      c.globalAlpha = 0.9;
-      c.fillStyle = i > segs - 2 ? pr.col2 || C.gold : pr.col || C.orange;
-      pxLine(c, P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], w0 * taper);
-      if (i < segs - 1) { c.fillStyle = C.core; c.globalAlpha = 0.5; pxLine(c, P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], Math.max(1, w0 * taper * 0.3)); }
+    for (let i = 1; i <= segs - 1; i++) {
+      const taper = 1 - (i - 1) / segs, fl = 0.8 + 0.35 * Math.sin(t * 23 + i * 1.7 + k * 2.3), w = Math.max(1, w0 * taper * fl);
+      c.globalAlpha = 0.85; c.fillStyle = C.crimson; pxLine(c, P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], w + 1);
+      c.fillStyle = pr.col || C.orange; pxLine(c, P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], w);
+      if (i < segs - 2) { c.fillStyle = i < 2 ? C.core : pr.col2 || C.gold; c.globalAlpha = 0.7; pxLine(c, P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], Math.max(1, w * 0.35)); }
+    }
+    const E = P[segs - 1], F2 = P[segs];
+    for (let e = 0; e < 3; e++) {
+      const u = ((t * 2.2 + e / 3 + k * 0.37) % 1), ex = E[0] + (F2[0] - E[0]) * (0.5 + u) + Math.sin(t * 9 + e * 2 + k) * 2, ey = E[1] + (F2[1] - E[1]) * (0.5 + u) - u * 6;
+      c.globalAlpha = 0.9 * (1 - u); c.fillStyle = e ? C.gold : C.core; c.fillRect(Math.round(ex), Math.round(ey), 1, 1);
     }
     c.globalAlpha = 1;
   }
@@ -90,16 +98,23 @@ function auraProfile(awake) {
     clocks: { fast: 8, med: 1.3, slow: 0.12, slowDepth: 0.14, expand: 0.05 },
     base: {
       outline: { cols: [C.crimson, C.orange], thick: [0.2, awake ? 0.7 : 0.45], pulse: 0.9, protrude: [1, awake ? 4 : 2], alpha: [0.5, 1], add: true },
-      tongues: [{ variant: 'flame', rate: [1, awake ? 6 : 3], max: [1, 3], len: [0.5, awake ? 1.3 : 0.9], w: [1, 2], life: [0.2, 0.36], cols: [C.core, C.gold, C.orange], rise: 1, bend: 0.4, spread: 0.6, curl: 0.2, stretch: 0.5, h: [0.3, 0.9], front: 0.45 }],
+      tongues: [],
       light: { col: C.orange, r: [1, 1.6], k: [0.08, 0.24] },
     },
-    comps: [{ type: 'emit', def: 'ninja.mote', rate: [2, 8], at: 'body', clock: 'med' }],
-    trail: { style: 'blade', joint: 'feet', cols: ['#ffffff', C.gold, C.orange], core: '#ffffff', width: 0.14, life: 0.22, minSpeed: 6, maxSpeed: 15, k: [0.3, 1] },
+    // (q14) the ATMOSPHERIC family: white smoke curling off him and, when he runs, his own real silhouette left behind
+    // as charcoal shadow copies (the clones are afterimages, never drawn figures); under it a short tight chakra lick
+    // at the feet. Idle almost nothing, awakened full.
+    family: [
+      { type: 'atmospheric', mist: null, smoke: { n: awake ? [1, 4] : [0, 2], rise: 1.3, col: C.smoke, w: 2, life: [0.6, 1.0] }, light: { col: C.orange, r: [0.9, 1.4], k: [0.04, awake ? 0.16 : 0.08] }, ghost: { col: '#2c2624', every: awake ? 0.07 : 0.12, life: awake ? 0.34 : 0.22, alpha: awake ? 0.6 : 0.4, minSpeed: awake ? 7 : 10 }, front: 0.4 },
+      { type: 'flame', n: awake ? [2, 6] : [0, 3], h: [0.02, 0.35], r: 0.4, len: [0.35, awake ? 0.9 : 0.55], w: [1, 2], rise: 1.4, turb: 0.5, turbFreq: 3.2, lick: 0.6, rate: [1.6, 2.4], bend: 1.2, taper: 0.85, jag: 0.5, dissipate: 0.5, embers: 0.6, cols: [C.core, C.gold, C.orange, C.crimson], front: 0.3 },
+    ],
+    states: { idle: 0.25, walk: 0.4, sprint: 0.95, dribble: 0.55, awakened: 0.25 },
+    comps: [{ type: 'emit', def: 'ninja.mote', rate: [1, awake ? 6 : 3], at: 'feet', clock: 'med' }],
+    trail: { style: 'smear', joint: 'feet', cols: [C.smoke, '#bdb6aa', C.charcoal], width: 0.12, life: 0.24, minSpeed: 8, maxSpeed: 16, k: [0.2, 0.8] },
     motion: { tear: { thr: 2.6, minSpeed: 8, every: 0.2, acts: [{ v: 'ninja.ghost', n: 1 }] } },
     react: { takeoff: [{ v: 'ninja.floor', scale: 0.8 }], land: [{ v: 'ninja.floor', scale: 0.9 }] },
     impacts: {},
   };
-  if (awake) P.comps.push({ type: 'ring', period: 1.2, n: 1, r0: 0.6, r1: [1.1, 1.4], w: 0.03, col: C.orange, alpha: [0.3, 0.55] });
   return P;
 }
 
@@ -107,6 +122,9 @@ export function installFx(anime) {
   const fx = anime.fx, layer = anime.layer, v2 = fx?.v2, v3 = fx?.v3;
   if (!fx || !layer || !v2 || !v3) return null;
   defineAll();
+  // (q14) his live ultimate overlay (live.js ultKit): registered here, the page only
+  let ultOff = null;
+  try { ultOff = registerUlt(ID, ultKit, { impactFrames: false }); } catch (e) { layer.report?.(e, 'ninja ult'); }
   const offProp = fx.v4?.registerProp?.('ninja.tails', drawTails);
   const isMe = (p) => layer.styleOf?.(p)?.id === ID;
   const pt = (a, z = 0, dir = 0) => (a ? { x: a.x ?? a.pos?.x, y: a.y ?? a.pos?.y, z: (a.z || 0) + z, dir } : null);
@@ -246,5 +264,5 @@ export function installFx(anime) {
     on('ability:fail', (e) => { if (e.ab?.id?.startsWith('ninja.') && e.who?.isPlayer) sfx('ninja.whiff', e.who, { v: 0.35 }); }),
   ];
   sync();
-  return { recs, off: () => { offCues(); offProp?.(); for (const o of offs) o(); for (const p of [...ghosts.keys()]) ghostOff(p); bombs.clear(); chains.clear(); } };
+  return { recs, off: () => { ultOff?.(); offCues(); offProp?.(); for (const o of offs) o(); for (const p of [...ghosts.keys()]) ghostOff(p); bombs.clear(); chains.clear(); } };
 }

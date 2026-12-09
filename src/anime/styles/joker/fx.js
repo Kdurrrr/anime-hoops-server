@@ -8,6 +8,8 @@
 import { PPF, HZ } from '../../../config.js';
 import { ID, PALETTE as C, HAHA } from './config.js';
 import { defineV } from '../../fx/prims.js';
+import { registerUlt } from '../../live/ult.js';
+import { ULT_KIT } from './ult.js';
 
 const HAND = 1.9, HEAD = 3.4, CHEST = 2.6, TAU = Math.PI * 2;
 const W2S = (x, y, z = 0) => ({ x: Math.round(x * PPF), y: Math.round((y - z * HZ) * PPF) });
@@ -37,18 +39,29 @@ function defineAll() {
 
 // the aura on every JOKER wearer: a dark violet disc, a thin green edge, green and violet motes; the awakened form adds
 // tumbling card-shaped flecks and a slow violet ring (no faces, no grins: smoke, cards, sparks)
+// (q14 aura, fx.md s.18) FLAME, but sick and unhinged: an acid fire that won't burn steady - thin jagged lime and
+// violet tongues with a lot of turbulence at a high, jittery frequency, licking sideways as much as up, flaring and
+// dying on its own odd clock - and a thin violet smoke wisping off it. Low and lazy at rest (a few flickers round the
+// shins), wild in the sprint and the dribble, tall in the awakened state. The shared lick tongue, the pressure disc and
+// the ring are gone; the green-violet foot blade stays.
 function auraProfile(awake) {
   const P = {
     id: awake ? 'joker.awake' : 'joker', blend: 3, restrain: 1.6, style: 'joker', palette: C, awakened: awake,
-    clocks: { fast: 8, med: 1.3, slow: 0.12, slowDepth: 0.14, expand: 0.05 },
+    clocks: { fast: 11, med: 2.3, slow: 0.17, slowDepth: 0.3, expand: 0.05 },
     base: {
-      outline: { cols: [C.purple, C.green], thick: [0.2, awake ? 0.7 : 0.45], pulse: 0.9, protrude: [1, awake ? 4 : 2], alpha: [0.5, 1], add: true },
-      tongues: [{ variant: 'flame', rate: [1, awake ? 6 : 3], max: [1, 3], len: [0.5, awake ? 1.3 : 0.9], w: [1, 2], life: [0.2, 0.36], cols: [C.lime, C.green, C.violet], rise: 1, bend: 0.4, spread: 0.6, curl: 0.2, stretch: 0.5, h: [0.3, 0.9], front: 0.45 }],
-      light: { col: C.green, r: [1, 1.6], k: [0.08, 0.24] },
+      outline: { cols: [C.purple, C.green], thick: [0.2, awake ? 0.55 : 0.35], pulse: 2.2, protrude: [1, awake ? 3 : 1], alpha: [0.35, awake ? 0.85 : 0.6], add: true },
+      tongues: [],
+      light: { col: C.green, r: [0.7, awake ? 1.4 : 1.0], k: [0.04, awake ? 0.18 : 0.1] },
     },
+    family: [
+      { type: 'flame', n: [2, awake ? 8 : 5], h: [0.05, awake ? 0.9 : 0.55], r: 0.45, len: [0.35, awake ? 1.25 : 0.8], w: [1, 2], rise: 0.4, turb: 0.42, turbFreq: 2.6, lick: 0.55, rate: [0.9, 1.6], bend: 0.9, taper: 0.9, jag: 0.48, dissipate: 0.6, embers: 0.3,
+        cols: ['#ffffff', C.lime, C.green, C.violet, C.purple], front: 0.45 },
+      { type: 'atmospheric', mist: null, smoke: { n: awake ? [1, 3] : [0, 2], rise: 0.9, col: C.purple, w: 2, life: [0.5, 0.9] }, light: { col: C.violet, r: [0.6, 1.0], k: [0.02, awake ? 0.08 : 0.05] }, front: 0.3 },
+    ],
+    states: { idle: 0.25, walk: 0.4, sprint: 0.9, dribble: 0.85, ability: 0.6, awakened: 0.2 },
+    bendGain: 1.5,                               // loose and wild: it whips with every jerk of the body
     comps: [
-      { type: 'pressureDisc', r: [0.6, 0.85], col: C.black, col2: C.purple, density: [0.3, 0.5] },
-      { type: 'emit', def: 'joker.mote', rate: [2, 8], at: 'body', clock: 'med' },
+      { type: 'emit', def: 'joker.mote', rate: [1, awake ? 5 : 3], at: 'body', clock: 'med' },
     ],
     trail: { style: 'blade', joint: 'feet', cols: ['#ffffff', C.lime, C.green, C.violet], core: '#ffffff', width: 0.14, life: 0.22, minSpeed: 6, maxSpeed: 15, k: [0.3, 1] },
     motion: {
@@ -60,10 +73,7 @@ function auraProfile(awake) {
     },
     impacts: {},
   };
-  if (awake) P.comps.push(
-    { type: 'emit', def: 'joker.card', rate: [1, 2], at: 'body', clock: 'med' },
-    { type: 'ring', period: 1.4, n: 1, r0: 0.6, r1: [1.1, 1.4], w: 0.03, col: C.violet, alpha: [0.3, 0.55] },
-  );
+  if (awake) P.comps.push({ type: 'emit', def: 'joker.card', rate: [0.5, 1.5], at: 'body', clock: 'med' });
   return P;
 }
 
@@ -225,7 +235,8 @@ export function installFx(anime) {
           cx.play([{ v: 'joker.flash', n: 1, z: HAND }, { v: 'joker.tear', n: 1, z: HAND }, { v: 'joker.spark', n: 8, z: HAND }, { v: 'joker.card', n: 3, z: HAND }], A);
           sfx('joker.morph', p, { v: 0.8 });
         } else if (S === 'release') { cx.play([{ v: 'joker.contact', n: 1, z: 7 }, { v: 'joker.spark', n: 3, z: 7 }], A); ballTrail(SHOT_TRAIL, 2200); sfx('joker.release', p, { v: 0.7 }); }
-        else if (S === 'score') { cx.play([{ v: 'joker.pulse' }, { v: 'joker.card', n: 6, z: 1 }, { v: 'joker.glint', n: 8 }], A); sfx('joker.score', p, { v: 0.9 }); }
+        // (q14) the make: no ring - the ultimate overlay throws the deck up (ult.js); here only sparks and the sound
+        else if (S === 'score') { cx.play([{ v: 'joker.spark', n: 6, z: 1 }, { v: 'joker.glint', n: 5 }], A); sfx('joker.score', p, { v: 0.9 }); }
         break;
       case 'joker:haha':
         if (S === 'on') { cx.play([{ v: 'joker.pulse', scale: 0.6 }, { v: 'joker.card', n: 4, z: CHEST }], A); sfx('joker.laugh', p, { v: 0.45 }); }
@@ -296,6 +307,9 @@ export function installFx(anime) {
     on('ability:fail', (e) => { if (e.ab?.id?.startsWith('joker.') && e.who?.isPlayer) sfx('joker.whiff', e.who, { v: 0.35 }); }),
     on('play:pass.catch', () => { if (trails.size) stopTrails(); }),
   ];
+  // (q14) his live ultimate overlay (ult.js): registered here, the page only
+  let ultOff = null;
+  try { ultOff = registerUlt(ID, ULT_KIT); } catch (e) { layer.report?.(e, 'joker ult'); }
   sync();
-  return { recs, off: () => { offCues(); for (const o of offs) o(); for (const p of [...ghosts.keys()]) ghostOff(p); stopTrails(); ducks.clear(); hist.clear(); } };
+  return { recs, off: () => { offCues(); ultOff?.(); for (const o of offs) o(); for (const p of [...ghosts.keys()]) ghostOff(p); stopTrails(); ducks.clear(); hist.clear(); } };
 }

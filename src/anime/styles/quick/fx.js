@@ -31,9 +31,19 @@ function profile(awake = false) {
     clocks: { fast: 8, med: 1.4, slow: 0.25, slowDepth: 0.15, expand: 0.03 },
     base: {
       outline: { cols: [C.deep, C.main], thick: [0.2, 0.45], pulse: 1.3, protrude: [1, awake ? 4 : 2], alpha: [0.4, 0.9], add: true },
-      tongues: [{ variant: 'pressure', rate: [1, awake ? 7 : 4], max: [1, awake ? 4 : 2], len: [0.5, awake ? 1.4 : 1], w: [1, 2], life: [0.14, 0.26], cols: [C.white, C.pale, C.main], rise: 0.4, bend: 1.4, spread: 0.6, curl: 0.3, stretch: 0.5, h: [0.2, 0.8], front: 0.2 }],
+      tongues: [],                               // (q14: the wind family below carries his aura)
+      bendGain: 2.2,                             // (q14: the streamers lie flat behind him when he runs)
       light: { col: C.main, r: [0.8, 1.6], k: [0.05, 0.2] },
     },
+    // (q14 aura, fx.md s.18) WIND, not fire: the flame family's tongues used as thin airflow streamers - one pixel wide,
+    // barely rising, no dark edge, peeling off his body at every height and laid flat behind him by the bend springs
+    // (they whip past on a stop, swing over on a reversal); low pale dust kicked from the feet trails the motion.
+    // Idle is a few short wisps; sprinting / Speed lays out long streamers.
+    family: [
+      { type: 'flame', n: [2, awake ? 10 : 6], h: [0.15, 0.95], r: 0.45, len: [0.5, awake ? 2.6 : 1.8], w: [1, awake ? 2 : 1], rise: 0.12, turb: 0.18, turbFreq: 3.2, lick: 0.15, rate: [2.2, 3.4], bend: 2.4, taper: 1.4, jag: 0.1, dissipate: 0.7, embers: 0, cols: [C.white, C.pale, awake ? C.rose : C.main], front: 0.5, add: true },
+      { type: 'atmospheric', front: 0.3, mist: { n: [0, awake ? 5 : 3], r: [0.4, 0.8], spread: 0.7, col: '#b9a8ae', density: [0.1, 0.3], drift: 1.6, life: [0.5, 0.9], h: 0.1 }, smoke: null, light: null, ghost: null },
+    ],
+    states: { idle: 0.25, walk: 0.45, sprint: 1, dribble: 0.6, ability: 0.35, awakened: 0.15 },
     comps: [
       { type: 'emit', def: 'quick.mote', rate: [0.5, awake ? 8 : 4], at: 'feet', clock: 'fast' },
       ...(awake ? [{ type: 'arcs', n: 2, r: [0.8, 1.0], span: [0.3, 0.5], spin: 0.4, w: 0.015, cols: [C.white, C.pale], alpha: [0.25, 0.6] }] : []),

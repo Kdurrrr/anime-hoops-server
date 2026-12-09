@@ -31,12 +31,29 @@ export function installFx(anime) {
   const zw = zoneWear(anime, { style: ID, name: 'phantom', looks: { 'phantom.dime': look('phantom.dime'), 'phantom.shadow': look('phantom.shadow') },
     attach: (p, prof) => v2?.aura(p, prof, 'active', { observerVisible: (q) => seen(q) }) || null });
 
+  // (q14) aura family ATMOSPHERIC low mist + SPATIAL refract on the fx2 'phantom' base: a thin ice-blue mist lying at
+  // his ankles and trailing his motion, and a faint ring where the floor bends round him (refract, no seams to speak of).
+  // No ghost copies (those are the Ghost's and the Eclipse's), no light pool. observerVisible still hides it all.
+  const famOf = (id) => {
+    const b = v2?.profile?.(id);
+    if (!b) return id;
+    return {
+      ...b, id: `${id}.q14`,
+      family: [
+        { type: 'atmospheric', mist: { n: [7, 11], r: [1.0, 1.6], spread: 1.4, col: '#a8e4f4', density: [0.45, 0.65], drift: 0.7, life: [1.2, 2.0], h: 0.15 }, smoke: null, light: null, ghost: null, front: 0.3 },
+        { type: 'spatial', seams: [0, 1], seamLen: [0.8, 1.2], curve: 0.6, life: [1.0, 1.6], r: 1.2, h: [0.02, 0.1], open: 0, refract: 2, refractR: 0.7, layers: [1, 1], sides: 0, spin: 0.05, fill: 0.04, compress: 0.4, cols: ['#e8fbff', '#0a2430', '#9ef0ff'], front: 0.4 },
+      ],
+      states: { idle: 0.3, walk: 0.45, sprint: 0.7, dribble: 0.5, ability: 1, awakened: 0.3 },
+    };
+  };
+  let PROF = null;
   function sync() {
+    if (!PROF && v2) PROF = famOf('phantom');
     for (const p of anime.world.athletes) {
       let r = recs.get(p);
       if (!isPhantom(p)) { if (r) { r.au?.detach?.(); recs.delete(p); } continue; }
       if (!r) { r = { au: null, runs: new Set() }; recs.set(p, r); }
-      if (v2 && (!r.au || r.au.alive === false)) r.au = v2.aura(p, 'phantom', 'hint', { observerVisible: (q) => seen(q) });
+      if (v2 && (!r.au || r.au.alive === false)) r.au = v2.aura(p, PROF || 'phantom', 'hint', { observerVisible: (q) => seen(q) });
       const st = p.anime, lv = st?.awaken?.active ? 'awakened' : st?.zone?.active || r.runs.size ? 'active' : 'hint';
       r.au?.setLevel?.(lv);
     }

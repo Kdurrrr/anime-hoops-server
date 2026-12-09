@@ -30,6 +30,7 @@ import { unit, D2, at, r2, rimOfP, rimDist, toRim } from './court.js';
 import { nutmegTarget, oopMate } from './targets.js';
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
+import { moveBusy } from '../../core/moves.js';
 
 const NEEDS_PLAY = 'needs the play layer';
 const eidOf = (ctx, move) => `playmaker.${move}@${ctx.p.anime?.key ?? ctx.p.name}@${Math.round(ctx.layer.now() * 120)}`;
@@ -90,7 +91,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (!nutmegTarget(p, ctx.engine)) return NUTMEG.noTarget;
     return slotBusy(ctx);
   },
@@ -152,7 +153,10 @@ registerAbility({
   },
   step(ctx, h) {
     const p = ctx.p, D = ctx.data, E = ctx.engine, pl = playOf(ctx.layer), b = D.ball;
-    if (!b || D.done) return;
+    // (q14-protect4: once the ball is collected the move is over - 'open' is the uncollected ball's 1.4 s, so the run
+    // ends here instead of holding on 1.4 s around a ball back in ordinary play)
+    if (D.done) { if (ctx.phase === 'open') ctx.next(); return; }
+    if (!b) return;
     // somebody has it now (his hands, a team-mate's, a special recovery) or it left the game: the transaction is over
     if (b.heldBy || !E.gameBalls().includes(b)) {
       const who = pl.holder();
@@ -222,7 +226,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p, E = ctx.engine;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (!E.attackHoop(p)) return 'no hoop';
     if (!oopMate(p, E)) return OOP.noMate;
     return slotBusy(ctx);
@@ -327,7 +331,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p, E = ctx.engine;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (!E.attackHoop(p)) return 'no hoop';
     if (rimDist(p, E) + PUSH.pullDist > PUSH.range) return PUSH.tooFar;
     return slotBusy(ctx);

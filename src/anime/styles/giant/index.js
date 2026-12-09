@@ -28,13 +28,16 @@ import { registerAbility } from '../../core/ability.js';
 import { ID, PALETTE, POST, POST_DUNK, POST_HOOK, POST_STEP, CHARGE, SNATCH, AWAKEN, NAM, CONTACT, ZONE, PLAY, FORCE, DISPLACE } from './config.js';
 import { playOf, slotId, slotBusy, occupy, release, releaseOf, reserve, dunkNow } from './play.js';
 import { ACT, EV, PROT, PROT_KIND } from '../../play/contracts.js';
-import { FINISH_EV } from '../../play/finish.js';
+import { FINISH_EV, protectFinish } from '../../play/finish.js';
 import { launch, flightTime, airborne } from '../../play/shoot.js';
 import { G } from '../../../mathx.js';
 import { unit, dist, at, rimOf, rimDist, inTwoPoint, segDist, stickOf } from './court.js';
 import * as DP from './displace.js';
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
+import { moveBusy } from '../../core/moves.js';
+// the dunk's block protection as finish windows (by 'ordinary': PROT.BLOCK; 'all': and PROT.BLOCK_ABILITY)
+const blockRows = (by) => protectFinish(by === 'all' ? [[PROT.BLOCK, PROT_KIND.IFRAME], [PROT.BLOCK_ABILITY, PROT_KIND.IFRAME]] : [[PROT.BLOCK, PROT_KIND.IFRAME]]);
 
 const lerp = (a, b, k) => a + (b - a) * Math.max(0, Math.min(1, k));
 const hoopOf = (ctx) => ctx.engine.attackHoop(ctx.p);
@@ -108,7 +111,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (p.anime?.runs?.some((r) => !r.done && !r.free)) return 'busy';
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (!postTarget(ctx)) return 'no defender';
     return slotBusy(ctx);
   },
@@ -204,7 +207,7 @@ function stopDrive(ctx) { if (ctx.data.drive && !ctx.data.drive.done) ctx.data.d
 function finishCheck(ctx) {
   const post = postOf(ctx.p);
   if (!post || post.escaped) return 'no post';
-  if (ctx.p.move && !ctx.p.move.dribble) return 'busy';
+  if (moveBusy(ctx.p)) return 'busy';
   return slotBusy(ctx, ['giant.postForm']);
 }
 function takePost(ctx) {
@@ -378,7 +381,7 @@ registerAbility({
   // directive 09 §16: free-direction movement (no opponent needed: it knocks down whoever is in its path, else it is
   // just a dash); the plant ring is cosmetic (the slot is given back there): the next ability may start
   freeFrom: 'plant',
-  check(ctx) { const p = ctx.p; if (postBusy(ctx)) return 'busy'; if (p.move && !p.move.dribble) return 'busy'; return slotBusy(ctx); },
+  check(ctx) { const p = ctx.p; if (postBusy(ctx)) return 'busy'; if (moveBusy(p)) return 'busy'; return slotBusy(ctx); },
   start(ctx) {
     const p = ctx.p, D = ctx.data;
     D.dir = unit(ctx.target.dir.x, ctx.target.dir.y); D.from = at(p); D.hits = []; D.hit = new Set(); D.met = new Set();
@@ -658,7 +661,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (postBusy(ctx)) return 'busy';
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (rimDist(p, hoopOf(ctx)) > NAM.maxRim) return 'too far';
     if (!namTarget(ctx)) return 'no defender';
     return slotBusy(ctx);
@@ -701,8 +704,8 @@ registerAbility({
     release(ctx, 'dunk');
     let r;
     if (pl) {
-      pl.block.unblockable(p, { by: PLAY.nam.by, dur: NAM.dunk + 0.2, source: 'giant.nam' });
-      r = dunkNow(pl, p);
+      // (request 14: the protection lives exactly as long as the dunk - its gather, rise and rim frame - not a timer)
+      r = dunkNow(pl, p, blockRows(PLAY.nam.by));
     } else r = legacyDunk(ctx, { guard: true, onRelease: () => D.slam() });
     ctx.emit('giant:nam', { stage: r.ok ? 'rise' : 'refused', victim: D.victim, at: at(p), reason: r.reason });
     return r.ok ? { ok: true, result: { victim: D.victim?.name } } : { ok: false, reason: r.reason || 'no dunk' };
@@ -747,7 +750,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (postBusy(ctx)) return 'busy';
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (rimDist(p, hoopOf(ctx)) > CONTACT.maxRim) return 'too far';
     if (!cdTarget(ctx)) return 'no opponent';
     return slotBusy(ctx);
@@ -781,8 +784,7 @@ registerAbility({
     release(ctx, 'dunk');
     let r;
     if (pl) {
-      pl.block.unblockable(p, { by: PLAY.contactDunk.by, dur: CONTACT.dunk, source: 'giant.contactDunk' });
-      r = dunkNow(pl, p);
+      r = dunkNow(pl, p, blockRows(PLAY.contactDunk.by));
     } else r = legacyDunk(ctx, { guard: true, onRelease: () => D.slam() });
     ctx.emit('giant:cd', { stage: r.ok ? 'dunk' : 'refused', victim: D.victim, at: at(p), reason: r.reason });
     return r.ok ? { ok: true, result: { victim: D.victim?.name, pulled: +dist(D.from, D.to || D.from).toFixed(2) } } : { ok: false, reason: r.reason || 'no dunk' };

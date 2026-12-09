@@ -110,10 +110,12 @@ export function attachAnim(anime) {
   // after the pixel passes; hidden (and free) when nothing plays, off with localStorage 'anime.fx' cineHD === false
   H.post.push(() => { try { hd.renderFrame(anime, D); } catch (e) { (globalThis.__reportError || console.error)(e, 'anim.hd'); } });
   addEventListener('keydown', cine.onKeyCapture, true);
-  // a timeline's hold (a frozen cutscene): the same keys skip it (after 0.2 s), every key is swallowed meanwhile
+  // a timeline's hold (a frozen cutscene): the same keys skip it (after 0.2 s), every key is swallowed meanwhile -
+  // except the ability keys' presses, which go on to the game to be answered (request 14 s.17, as cine.onKeyCapture)
   addEventListener('keydown', (e) => {
     const tl = D.holding(); if (!tl) return;
     if (!e.repeat && TL_SKIP.has(e.code) && tl.def.skippable !== false && tl.T >= (tl.def.minSkip ?? 0.2)) tl.skip();
+    if (!e.repeat && cine.PASS_KEYS.has(e.code)) return;
     if (e.code !== 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); } else tl.skip();
   }, true);
   addEventListener('blur', cine.onBlur);

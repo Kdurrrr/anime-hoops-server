@@ -34,8 +34,8 @@ export const TEMPO = {
 export const FLIP = {
   cooldown: 65,          // community: 65 s
   toast: 'Must be near the three-point line!',  // adaptation (the reference's arc rule; its toast is not legible)
-  minD: 18,              // estimate: ft from the rim ("from the 3 point line")
-  maxD: 29,              // estimate: ft
+  minD: 16,              // estimate: ft from the rim ("from the 3 point line") (request 14: widened - an estimate band, not the reference)
+  maxD: 33,              // estimate: ft (request 14: widened - an estimate band, not the reference)
   gather: 0.2,           // adaptation: s - the gather
   run: 0.42,             // adaptation: s - the bounding approach
   runTo: 6.5,            // adaptation: ft from the rim where he leaves the floor

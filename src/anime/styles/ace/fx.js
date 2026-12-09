@@ -33,15 +33,31 @@ export function installFx(anime) {
   const zw = zoneWear(anime, { style: ID, name: 'ace', looks: v3Looks(ZONES), attach: v2Attach(fx, { observerVisible: (q) => seen(q) }) });
 
   // ------------------------------------------------------------ the per-wearer aura (synced every frame)
+  // (q14) aura family FLAME + ELECTRIC on the fx3 'ace' base: a ragged, tall, fast blue flame (high jag and turbulence,
+  // the tops breaking off) with short blue-white bolts crawling over the whole body. Not the Joker's acid flame, not
+  // Cyber's limb circuits, not the Basketball God's gold crown. The object profile is rebuilt on an awake change.
+  const famOf = (awake) => {
+    const b = v3.profile?.('ace', { awakened: awake });
+    if (!b) return 'ace';
+    return {
+      ...b, id: `${b.id}.q14`,
+      family: [
+        { type: 'flame', n: awake ? [7, 11] : [4, 8], h: [0.05, 0.9], r: 0.5, len: awake ? [1.4, 2.8] : [1.0, 2.2], w: [2, 3], rise: 1.3, turb: 0.5, turbFreq: 3.2, lick: 0.7, rate: [2.0, 3.2], bend: 1.2, taper: 0.8, jag: 0.65, dissipate: 0.45, embers: 0.6, cols: ['#f2ffff', '#8fdcff', '#2f86ff', '#071030'], front: 0.5 },
+        { type: 'electric', n: awake ? [2, 3] : [1, 2], regen: [0.06, 0.14], segs: 6, jag: 0.3, branches: [0, 1], branchLen: 0.3, r: 0.8, anchors: 'body', reach: 1.0, duty: awake ? 0.65 : 0.4, crawl: 9, w: [1, 1], pressure: 0.6, bend: 0.6, cols: ['#f2ffff', '#8fdcff', '#2f86ff'], front: 0.6 },
+      ],
+      states: { idle: 0.3, walk: 0.5, sprint: 0.95, dribble: 0.7, ability: 1, awakened: 0.35 },
+    };
+  };
+  const PROF = { 0: famOf(false), 1: famOf(true) };
   function sync() {
     const all = anime.world?.athletes || [];
     for (const p of all) {
       let r = recs.get(p);
       if (!isAce(p)) { if (r) { r.au?.detach?.(); recs.delete(p); } continue; }
       if (!r) { r = { au: null, runs: new Set(), zone: null, awake: false }; recs.set(p, r); }
-      if (!r.au || r.au.alive === false) { r.au = v3.aura(p, 'ace', 'hint', { observerVisible: (q) => seen(q) }); r.zone = null; r.awake = false; }
       const st = p.anime, awake = !!st?.awaken?.active, zone = st?.zone?.active && ZONES.includes(st.zone.id) ? st.zone.id : null;
-      if (awake !== r.awake) { r.au.setAwakened?.(awake); r.awake = awake; }
+      if (r.au && r.au.alive !== false && awake !== r.awake) { r.au.detach?.(); r.au = null; }
+      if (!r.au || r.au.alive === false) { r.au = v3.aura(p, PROF[awake ? 1 : 0], 'hint', { observerVisible: (q) => seen(q) }); r.zone = null; r.awake = awake; }
       if (zone !== r.zone) { r.au.setZone?.(zone); r.zone = zone; }
       r.au.setLevel?.(awake ? 'awakened' : r.runs.size || zone ? 'active' : 'hint');
     }
@@ -95,7 +111,7 @@ export function installFx(anime) {
         else if (e.stage === 'step') { const a = { ...at, dir: headOf(e.heading, p) }; cx.impact('firstStep', a); v3.speedLines?.(a, { dir: a.dir, col: C.main, core: C.core }); sfx('ace.step', p); }
         else if (e.stage === 'drive') { cx.impact('drive', { ...at, dir: headOf(e.heading, p) }); if (own) ghosts(eid, p, { dur: 1.8 }); sfx('ace.drive', p); }
         else if ((e.stage === 'knock' && e.ok) || e.stage === 'ankle') { const v = e.victimAt ? ptAt(e.victimAt, e.victim) : pt(e.victim); if (v) cx.impact('ankle', aim(v, at), e.victim); sfx('ace.ankle', e.victim || p); }
-        else if (e.stage === 'dunk') { v3.impactFrame?.(at, p, { id: 'ace', dur: 0.08 }); }
+        else if (e.stage === 'dunk') { /* (q14: no flat silhouette frame; the live ult's rail and flame sheet are the hit) */ }
         else if (e.stage === 'end') close(eid);
         break;
       // -------------------------------------------------- C off ball: INSTINCT DASH (the read, the dash, the reach)
@@ -127,7 +143,7 @@ export function installFx(anime) {
           cx.impact('driveStart', at); if (own) ghosts(eid, p, { dur: s.runDur });
           sfx('ace.hundredGo', p);
         } else if (e.stage === 'knock' && e.ok) { const v = e.victimAt ? ptAt(e.victimAt, e.victim) : pt(e.victim); if (v) cx.impact('ankle', aim(v, at), e.victim); sfx('ace.ankle', e.victim || p); }
-        else if (e.stage === 'dunk') { slot(eid).route?.execute?.(1); v3.impactFrame?.(at, p, { id: 'ace', dur: 0.08 }); routes.delete(p); close(eid); }
+        else if (e.stage === 'dunk') { slot(eid).route?.execute?.(1); routes.delete(p); close(eid); }
         else if (e.stage === 'stop' || e.stage === 'cancel' || e.stage === 'invalid') { if (e.stage !== 'stop') sfx('ace.fizzle', p, { v: 0.5 }); routes.delete(p); close(eid); }
         break;
       // -------------------------------------------------- V (awakened): TOO EASY (the lock, seven crosses, the leap)

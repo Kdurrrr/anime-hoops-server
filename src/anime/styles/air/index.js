@@ -38,6 +38,7 @@ import { trackReleases, freezeTarget, putbackBall, putbackPlan, trophyTarget } f
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
 import LIVE from './live.js';
+import { moveBusy } from '../../core/moves.js';
 
 const at = (p) => ({ x: p.pos.x, y: p.pos.y, z: p.z || 0 });
 const bat = (b) => ({ x: b.x, y: b.y, z: b.z });
@@ -107,7 +108,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p, E = ctx.engine;
     if (!playOf(ctx.layer)) return NEED_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     const s = spot(p, E);
     if (!s) return 'no hoop';
     if (!s.front || s.D > FADE.maxD) return FADE.toast;
@@ -182,7 +183,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEED_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (!ctx.engine.attackHoop(p)) return 'no hoop';
     return slotBusy(ctx);
   },
@@ -246,6 +247,7 @@ registerAbility({
   phases: [['freeze', FREEZE.freeze], ['air', FREEZE.airMax], ['land', FREEZE.land]],
   commitAt: 'freeze', resolveAt: { phase: 'land', at: 0 },
   cancelOn: ['stun', 'dead'],
+  window: { dur: FREEZE.openWindow, reasons: [FREEZE.toast] },   // (request 14 F-D: a reactive window - core/ability.js stepWatch)
   interruptible: false,
   whiff: 'full',
   acquire: { window: FREEZE.acquire, reasons: [FREEZE.toast] },
@@ -343,7 +345,7 @@ registerAbility({
     const p = ctx.p, E = ctx.engine;
     if (!playOf(ctx.layer)) return NEED_PLAY;
     if (p.ball) {
-      if (p.move && !p.move.dribble) return 'busy';
+      if (moveBusy(p)) return 'busy';
       const s = spot(p, E);
       if (!s || !s.front || s.D < FLYING.minD || s.D > FLYING.maxD) return FLYING.toast;
       return slotBusy(ctx);
@@ -358,7 +360,9 @@ registerAbility({
     D.eid = eidOf(ctx, 'flyingDunk'); D.from = at(p); D.hoop = E.attackHoop(p);
     D.variant = p.ball ? 'glide' : 'putback';
     D.b = D.variant === 'putback' ? putbackBall(p, E) : null;
-    occupy(ctx, [['gather', FLYING.gather]], { move: 'locked' });
+    // (q14-protect3, n29: the power step is the dunk's own gather - the shared dunk protects the ball from steals from
+    // its gather on, so this one does too; the finish stays blockable: docs/anime/air.md "a real block stops it")
+    occupy(ctx, [['gather', FLYING.gather]], { move: 'locked', protect: [[PROT.STEAL, PROT_KIND.IFRAME, 'gather'], [PROT.STEAL_ABILITY, PROT_KIND.IFRAME, 'gather']] });
     const c = rimOf(D.hoop);
     faceBody(p, Math.atan2(c.y - p.pos.y, c.x - p.pos.x));
     ctx.emit('air:flyingDunk', { stage: 'gather', at: D.from, variant: D.variant, hoop: D.hoop, ball: D.b ? bat(D.b) : null, eid: D.eid });
@@ -508,7 +512,7 @@ registerZone({
     if (!back && h && v0) { const u = unit(h.x - p.pos.x, h.y - p.pos.y); back = v0.x * u.x + v0.y * u.y < -FLIGHT.backSpeed; }
     ctx.data.seen?.add(run);
     if (!back) return;
-    pl.block.unblockable(p, { by: 'ordinary', dur: FLIGHT.fadeProt, source: 'air.flight' });
+    pl.block.unblockable(p, { by: 'ordinary', dur: FLIGHT.fadeProt, source: 'air.flight', untilAct: ACT.SHOOT });
     ctx.emit('air:flight', { stage: 'fade', at: at(p) });
   },
   end(ctx) {

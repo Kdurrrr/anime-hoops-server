@@ -40,9 +40,19 @@ function profile(awake = false) {
     clocks: { fast: 5, med: 1.2, slow: 0.3, slowDepth: 0.12, expand: 0.03 },
     base: {
       outline: { cols: [C.main, awake ? C.white : C.amber], thick: [0.25, 0.4], pulse: 1.1, protrude: [1, awake ? 2 : 1], alpha: [0.35, awake ? 0.85 : 0.5], add: true },
-      tongues: [{ variant: 'lick', rate: [0.5, awake ? 4 : 1.4], max: [1, awake ? 3 : 1], len: [0.3, awake ? 0.9 : 0.45], w: [1, 1], life: [0.2, 0.3], cols: awake ? [C.white, C.main, C.amber] : [C.main, C.amber], rise: 0.9, bend: 0.25, spread: 0.6, curl: 0.15, stretch: 0.3, h: [0.3, 1.5], front: 0.3 }],
+      tongues: [],                               // (q14: the shared lick tongue is gone - the electric family below is his)
       light: { col: C.main, r: [0.6, awake ? 1.5 : 0.8], k: [0.05, awake ? 0.18 : 0.08] },
     },
+    // (q14 aura, fx.md s.18) ELECTRIC, a CROWN: thin gold bolts crackling round his head and shoulders (divine
+    // authority), short-lived and regenerating, a few reaching down the limbs when awake; a warm gold light. Silver's
+    // power is fire at the feet, Giant's the ground: his is above him.
+    family: [
+      { type: 'electric', n: [1, awake ? 4 : 2], regen: 0.09, segs: 7, jag: 0.5, branches: awake ? 2 : 1, branchLen: 0.35, r: 0.8, anchors: 'crown', reach: [0.6, awake ? 1.5 : 1.0], duty: [0.35, awake ? 0.8 : 0.5], crawl: 4, w: 1, pressure: 0.3, bend: 0.4, cols: [C.hot, C.main, C.deep], front: 0.6 },
+      ...(awake ? [{ type: 'electric', n: [0, 2], regen: 0.12, segs: 6, jag: 0.45, branches: 0, r: 0.7, anchors: 'limbs', reach: 0.7, duty: 0.4, crawl: 6, w: 1, cols: [C.hot, C.main, C.deep], front: 0.5 }] : []),
+      { type: 'atmospheric', light: { col: C.main, r: 1.1, k: [0.04, awake ? 0.16 : 0.08] } },
+    ],
+    states: { idle: 0.3, walk: 0.45, sprint: 0.85, dribble: 0.7, ability: 0.35, awakened: 0.2 },
+    bendGain: 0.6,                               // regal: it barely leans with his run
     comps: [
       { type: 'emit', def: 'basketballgod.bolt', rate: [0, awake ? 3.2 : 0.5], at: 'body', clock: 'fast' },
       { type: 'emit', def: 'basketballgod.ember', rate: [0.2, awake ? 3 : 0.8], at: 'body', clock: 'med' },

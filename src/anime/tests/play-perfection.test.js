@@ -200,7 +200,7 @@ export const tests = {
     return court({ ball: false, at: { d: 20, s: 0 }, others: [{ name: 'A', d: 10, s: 12 }] }, async (o) => {
       const { sim, p, pl, A, G } = o;
       pl.ball.restart(A, { why: 'test' }); sim.run(0.05, null, NO_STOP);
-      const held = act(o, 'a1', {});
+      const held = act(o, 'a1', { noWindow: true });                    // (request 14: without noWindow it opens a window)
       pl.ball.loose(A, { by: null, vel: { vx: 0, vy: 0, vz: 0 }, why: 'test' });
       sim.run(0.1, null, NO_STOP);
       const b = pl.ball.state().ball, d0 = D2(b, p.pos);

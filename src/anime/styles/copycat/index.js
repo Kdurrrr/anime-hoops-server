@@ -26,14 +26,16 @@
 import { registerStyle, getStyle, copyPool } from '../../core/style.js';
 import { registerAbility, getAbility, canCopy, setCopyRules } from '../../core/ability.js';
 import { ACT, CAUSE } from '../../play/contracts.js';
+import { protectFinish, SHOT_PHASES } from '../../play/finish.js';
 import { directorFor } from '../../anim/timeline.js';
 import { multiDefenderUltimate, COPY_CHAIN_SEGMENTS } from '../../anim/templates.js';
 import { ID, PALETTE, ACCENT, TOAST, ALL, COPY, FLOW, BURST, AWAKEN, COPY100, CHAIN, PLAY, FORCE } from './config.js';
 import { playOf, slotId, slotBusy, occupy, release } from './play.js';
-import { unit, D2, fwdOf, rot, angleBetween, at, aimOf, aimed, frontOpp, classOf, seen, styleName } from './court.js';
+import { unit, D2, fwdOf, rot, angleBetween, at, aimOf, aimed, frontOpp, frontOppAny, classOf, seen, styleName } from './court.js';
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
 import { IDS, poolOf, allSeeing, menu100, pickWhy } from './pools.js';
+import { moveBusy } from '../../core/moves.js';
 
 export { IDS, poolOf, allSeeing, menu100 };
 
@@ -174,7 +176,7 @@ registerAbility({
   cancelOn: ['stun', 'ballLost', 'dead'],
   check(ctx) {
     const p = ctx.p;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (FLOW.needFront && !frontOpp(ctx.layer, p, aimOf(ctx.layer, p, ctx.intent), FLOW.frontRange, 1.2)) return TOAST.front;
     return slotBusy(ctx);
   },
@@ -249,7 +251,7 @@ registerAbility({
   cancelOn: ['stun', 'ballLost', 'dead'],
   // (BURST legitimately needs its opponent - official toast; a press a moment early waits for him: §16.3)
   acquire: { window: BURST.acquireWindow, reasons: [TOAST.front] },
-  check(ctx) { const p = ctx.p; if (p.move && !p.move.dribble) return 'busy'; if (!burstTarget(ctx)) return TOAST.front; return slotBusy(ctx); },
+  check(ctx) { const p = ctx.p; if (moveBusy(p)) return 'busy'; if (!burstTarget(ctx)) return TOAST.front; return slotBusy(ctx); },
   start(ctx) {
     const p = ctx.p, E = ctx.engine, q = burstTarget(ctx).q;
     let { cls } = classOf(ctx.layer, q);
@@ -390,7 +392,7 @@ registerAbility({
 // ---------------------------------------------------------------- B: COPY CHAIN (awakened, once per Awakening)
 // the defenders, in order: the ones in front first (nearest first), then the rest of his team he can see
 function chainDefenders(ctx) {
-  const p = ctx.p, L = ctx.layer, E = ctx.engine, dir = aimOf(L, p, ctx.intent);
+  const p = ctx.p, L = ctx.layer, E = ctx.engine, dir = frontOppAny(L, p, ctx.intent, CHAIN.range, CHAIN.cone)?.dir || aimOf(L, p, ctx.intent);
   const opps = E.opponentsOf(p).filter((q) => L.world.athletes.includes(q) && !q.down && seen(L, p, q));
   const inFront = (q) => { const v = { x: q.pos.x - p.pos.x, y: q.pos.y - p.pos.y }; return Math.hypot(v.x, v.y) <= CHAIN.range && angleBetween(dir, v) <= CHAIN.cone; };
   const a = opps.filter(inFront).sort((x, y) => D2(x.pos, p.pos) - D2(y.pos, p.pos));
@@ -413,8 +415,8 @@ registerAbility({
   whiff: CHAIN.refundOnCancel ? 'refund' : 'full',
   check(ctx) {
     const p = ctx.p;
-    if (p.move && !p.move.dribble) return 'busy';
-    if (!frontOpp(ctx.layer, p, aimOf(ctx.layer, p, ctx.intent), CHAIN.range, CHAIN.cone)) return TOAST.front;
+    if (moveBusy(p)) return 'busy';
+    if (!frontOppAny(ctx.layer, p, ctx.intent, CHAIN.range, CHAIN.cone)) return TOAST.front;
     if (!ctx.engine.attackHoop(p)) return 'no hoop';
     return slotBusy(ctx);
   },
@@ -473,8 +475,11 @@ function startChain(ctx) {
       resolve: () => {
         if (!p.ball) return { made: false, launched: false, why: 'no ball' };
         release(ctx, 'dunk');
+        // (request 14: the chain's protection carried into the finish it starts - it closed with the slot before)
         let ok = false, why = null;
-        if (pl) { const k = pl.finish.kind(p); const r = k === 'jump' ? pl.shoot.begin(p, { aim: hoop.rimCenter ? hoop.rimCenter() : hoop, hold: true }) : pl.finish.begin(p, { kind: k }); ok = !!(r.ok || r.buffered); why = r.reason || null; }
+        // (q14-protect3, n21: a finish out of dunk range is the shared jump shot - the chain's windows go into it too)
+        const rows = PLAY.chain.protect.filter((w) => w[2] === 'chain');
+        if (pl) { const k = pl.finish.kind(p); const r = k === 'jump' ? pl.shoot.begin(p, { aim: hoop.rimCenter ? hoop.rimCenter() : hoop, hold: true, protect: protectFinish(rows, { phases: SHOT_PHASES }) }) : pl.finish.begin(p, { kind: k, protect: protectFinish(rows) }); ok = !!(r.ok || r.buffered); why = r.reason || null; }
         else { const r = E.launchExact(p, hoop, { timeout: 1.5 }); ok = !!r.ok; why = r.reason || null; }
         ctx.emit('copycat:chain', { stage: 'dunk', at: at(p), ok });
         D.released = true; D.made = { launched: ok, why };

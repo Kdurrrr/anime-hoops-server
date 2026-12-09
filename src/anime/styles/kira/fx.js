@@ -15,6 +15,8 @@ import { defineMat } from '../../fx/materials.js';
 import { zoneWear } from '../../fx/zonewear.js';
 import { definePose, pose, H } from '../../anim/pose.js';
 import { ID, IDS, PALETTE as C, HEART, CAUSE } from './config.js';
+import { registerUlt } from '../../live/ult.js';
+import { ULT_KIT } from './live.js';
 
 const TAU = Math.PI * 2, CHEST = 2.6;
 const W2S = (x, y, z = 0) => ({ x: Math.round(x * PPF), y: Math.round((y - z * HZ) * PPF) });
@@ -69,9 +71,17 @@ function profile(awake = false) {
         : { cols: [C.ink, C.main, C.red], thick: [0.2, 0.4], pulse: 0.7, protrude: [1, 1.5], alpha: [0.3, 0.6], add: false },
       light: { col: C.red, r: [0.8, 1.1 * k], k: [0.04, 0.12] },
     },
-    comps: [{ type: 'emit', def: 'kira.mote', rate: [0.5, 2.5 * k], at: 'ring', r: 0.7, z: [0.2, 2.2], clock: 'fast' }],
-    trail: { style: 'thread', joint: 'body', cols: awake ? [C.red, C.hot, C.violet] : [C.main, C.violet, C.ink], core: awake ? C.hot : C.red, width: 0.1, life: 0.18, minSpeed: 7, maxSpeed: 16, k: [0.15, 0.8] },
-    react: { footPlant: [{ v: 'kira.ring', scale: 0.22 }] },
+    // (q14) aura families SPATIAL + ATMOSPHERIC: THE WRITTEN SEAM. Short red seams open in the air round him (a red
+    // lip, a black void) and close again - the world cut where he wrote; under them a low dark ink mist at his feet.
+    // No flames, no tongues, no motes. The trail is a crisp blade edge (a pen stroke).
+    family: [
+      { type: 'spatial', seams: awake ? [2, 3] : [1, 2], seamLen: [0.5, awake ? 0.9 : 0.7], curve: 0.12, life: [0.35, 0.6], r: [0.6, 0.9], h: [0.4, 2.4], open: [1, 2], refract: 1, refractR: 2, layers: 1, fill: 0, cols: [C.red, C.ink, C.main], front: 0.5 },
+      { type: 'atmospheric', mist: { n: awake ? [2, 5] : [1, 3], r: [0.6, 1.0], spread: 0.8, col: '#1a0a10', density: [0.15, awake ? 0.4 : 0.28], drift: 0.4, life: [0.8, 1.4], h: 0.15 }, smoke: null, light: { col: C.main, r: [0.7, 1.1], k: [0.03, awake ? 0.12 : 0.06] }, ghost: null, front: 0.2 },
+    ],
+    states: { idle: 0.3, walk: 0.45, sprint: 0.85, dribble: 0.55, ability: 0.9, awakened: 0.35 },
+    comps: [],
+    trail: { style: 'blade', joint: 'body', cols: awake ? [C.hot, C.red, C.main] : [C.red, C.main, C.ink], core: awake ? '#ffffff' : C.hot, width: 0.07, life: 0.16, minSpeed: 7, maxSpeed: 16, k: [0.15, 0.8] },
+    react: { footPlant: [] },
     impacts: IMPACTS,
   };
 }
@@ -90,6 +100,9 @@ export function installFx(anime) {
   const fx = anime.fx, layer = anime.layer, v2 = fx?.v2, v3 = fx?.v3;
   if (!fx || !layer || !v2) return null;
   defineAll();
+  // (q14) his live ultimate overlay (live.js ULT_KIT): registered here, the page only
+  let ultOff = null;
+  try { ultOff = registerUlt(ID, ULT_KIT, { impactFrames: false }); } catch (e) { layer.report?.(e, 'kira ult'); }
   const PROFS = { base: profile(false), awake: profile(true) }, PROFZ = zoneProfile();
   const Vis = layer.visibility;
   const seen = (p) => !p || !Vis?.view ? true : Vis.view(p) > 0.01;
@@ -325,6 +338,6 @@ export function installFx(anime) {
 
   return {
     zones: zw,
-    off: () => { offCue?.(); offBus?.(); for (const r of recs.values()) { r.au?.detach?.(); r.z?.detach?.(); } recs.clear(); zw?.off(); marks.length = 0; },
+    off: () => { ultOff?.(); offCue?.(); offBus?.(); for (const r of recs.values()) { r.au?.detach?.(); r.z?.detach?.(); } recs.clear(); zw?.off(); marks.length = 0; },
   };
 }

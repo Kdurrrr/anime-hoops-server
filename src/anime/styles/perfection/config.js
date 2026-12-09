@@ -64,6 +64,7 @@ export const SHOT = {
 
 // ---------------------------------------------------------------- C (no ball): INSTANT GRAB
 export const GRAB = {
+  openWindow: 1,             // adaptation (request 14 §16 F-D): s - pressed before the ball is loose: the grab waits for it; it expires by the whiff rule
   cooldown: 25,           // unknown
   r: 30,                  // observed 0:50 caption "range is HUGE" (estimate: ft)
   none: 'No loose ball!', // adaptation (not seen)

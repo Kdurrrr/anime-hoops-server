@@ -37,8 +37,10 @@ export const PROT = Object.freeze({
 });
 // the two kinds of protection B:Z names (bbz-gameplay.md §6). A steal into DRIBBLE frames (an evasive dribble, dribble
 // skills) fails AND ankle-breaks the stealer; a steal into IFRAMES (a pump fake, some ability windows) just fails.
-// Some abilities pierce a kind (protect.stealOutcome's `pierce`).
-export const PROT_KIND = Object.freeze({ DRIBBLE: 'dribbleFrames', IFRAME: 'iframes' });
+// Some abilities pierce a kind (protect.stealOutcome's `pierce`). Request 14 (play/contest.js): HARDEN - a block window
+// that does not refuse an ordinary block but makes it hard (a smaller reach, the front only, at the jump's apex: the
+// "difficult to block" class of docs/anime/play-defense.md §8).
+export const PROT_KIND = Object.freeze({ DRIBBLE: 'dribbleFrames', IFRAME: 'iframes', HARDEN: 'hardened' });
 // a steal attempt's outcome against a target (protect.stealOutcome)
 export const STEAL_OUT = Object.freeze({ OPEN: 'open', ANKLE: 'ankle', REFUSED: 'refused' });
 

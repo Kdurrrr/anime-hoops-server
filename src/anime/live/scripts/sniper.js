@@ -7,12 +7,24 @@
 // Reference (docs/research/cine-vfx-breakdown.md s.10, observed): a black court with gold dust, a thin slanted beam, one
 // figure drawn line by line, one camera pull-back, a held 2.25 s, a 2-frame flash with a star glint at the end.
 // Adapted: the sigil becomes the floor geometry and the star line (ours, the directive). Emerald and white. No eyes, no portrait.
+// (q14) The six phases (3.9 s):
+//   ESTABLISHMENT 0 - 0.62    wide on him and the rim he attacks ('pair:rim', z 0.76) as the court goes black
+//   ANTICIPATION  0.62 - 1.2  the push in; the measure at his feet; the line ruled from his feet to the rim
+//   ESCALATION    1.2 - 2.3   the stars settle onto the line one by one, the rings and the crosshair close on the rim,
+//                             the scan runs; the hands rise into the set, the hips load
+//   (the hold)    2.3 - 2.9   nothing moves
+//   CLIMAX        2.9         THE RELEASE: the legs and hips drive up, the wrist snaps over; one thin white line from the
+//                             hands to the rim, the line's stars fire in order toward the rim, the crosshair flares. No
+//                             flat-colour frame, no screen flash, no column.
+//   AFTERMATH     3.1 - 3.62  wide on him and the rim while the rings of stars hang round it
+//   RETURN        3.62 - 3.9  home
 import { TAU, ev, sat, lerp, hsh, wrapPi, EASE } from '../kit.js';
 import { star4, line } from '../../fx/raster.js';
 import { stagePt } from './util.js';
 
 const P = { core: '#ffffff', hot: '#d6fff0', mid: '#3df0a8', deep: '#0b8a5c', dark: '#03221a', ink: '#010c08', bright: '#aaffd8' };
 const HOLD = 'hold';
+const J = {};
 const T_LINE = 0.72, T_CLOSE = 1.2, T_SET = 2.3, T_REL = 2.9;
 const ST = [1.3, 1.48, 1.66, 1.84, 2.02];                            // when each star starts to settle onto the line (0.26 s each)
 const SZ = 2.38;                                                    // feet of height that look as tall on screen as a foot of width
@@ -43,7 +55,7 @@ function cross(g, cx, cy, rr, len, col, a) {
 // stars on a ring that faces the camera, opening out and then hanging, drifting round slowly
 function starRing(g, o) {
   const c = g.c, u = o.lt / o.open; if (!(o.lt >= 0)) return;
-  const r = o.R * g.PPF * (1 - (1 - sat(u)) ** 3) * (1 + 0.04 * Math.sin(o.lt * 2.2)), cx = g.X(o.x), cy = g.Y(o.y, o.z);
+  const r = o.R * g.PPF * (1 - Math.pow(1 - sat(u), 3)) * (1 + 0.04 * Math.sin(o.lt * 2.2)), cx = g.X(o.x), cy = g.Y(o.y, o.z);
   const fade = 1 - sat((o.lt - o.hang) / o.fade); if (fade <= 0) return;
   for (let i = 0; i < o.n; i++) {
     const a = (i / o.n) * TAU + o.lt * 0.35 + (i % 2 ? 0.1 : 0), px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r, big = i % 2 === 0, hot = o.lt < 0.12;
@@ -62,6 +74,7 @@ export default {
     crouch: [[0, 0.1], [0.45, 0.3, 'io'], [1.1, 0.2, 'io'], [2.0, 0.24], [T_SET, 0.3, 'io'], [2.8, 0.34, 'io'], [2.86, 0.4, 'in'], [T_REL + 0.06, 0, 'snap'], [3.3, 0.04, 'out3'], [3.9, 0.1]],
     lf: [[0, 0], [0.5, -0.06, 'io'], [2.0, 0.04, 'io'], [2.8, 0.08], [T_REL + 0.04, -0.12, 'snap'], [3.3, 0, 'out3'], [3.9, 0]],
     nod: [[0, 0.45], [0.5, 0.2, 'io'], [1.2, -0.18, 'io'], [2.8, -0.18], [T_REL + 0.05, 0.12, 'snap'], [3.5, 0.0, 'io'], [3.9, 0.1]],
+    hip: [[0, 0], [0.9, 0.08, 'io'], [2.3, 0.1], [2.86, 0.22, 'in'], [T_REL + 0.04, -0.16, 'snap'], [3.4, 0, 'out3']], hipFollow: 0.75,
     twist: [[0, 0], [0.9, 0.12, 'io'], [2.8, 0.12], [T_REL + 0.05, -0.1, 'snap'], [3.4, 0, 'out3']],
     wide: [[0, 0], [0.4, 0.18], [3.6, 0.18], [3.9, 0]],
     lift: [[0, 0], [2.86, 0], [T_REL + 0.1, 0.26, 'out3'], [3.14, 0, 'in3'], [3.9, 0]],
@@ -80,13 +93,15 @@ export default {
 
   // ---------------------------------------------------------------- the camera: one slow push, dead still at the hold, one small settle
   lens: {
-    z: [[0, 1], [0.3, 1.24, 'out3'], [1.0, 1.37, 'io'], [T_SET, 1.58, 'io'], [T_REL - 0.02, 1.58], [T_REL + 0.06, 1.5, 'snap'], [3.4, 1.44, 'out3'], [3.84, 1, 'io']],
-    ox: [[0, 0], [0.3, -0.16, 'out3'], [T_SET, -0.2, 'io'], [T_REL - 0.02, -0.2], [3.4, -0.15, 'out3'], [3.84, 0, 'io']],
+    target: [[0, 'hero'], [0.14, 'pair:rim', 'out3'], [0.62, 'pair:rim'], [1.0, 'hero', 'io'], [3.1, 'hero'], [3.36, 'pair:rim', 'io'], [3.6, 'pair:rim'], [3.84, 'hero', 'io']],
+    z: [[0, 1], [0.14, 0.76, 'out3'], [0.62, 0.76], [1.0, 1.37, 'io'], [T_SET, 1.58, 'io'], [T_REL - 0.02, 1.58], [T_REL + 0.06, 1.5, 'snap'], [3.1, 1.44, 'out3'], [3.36, 0.9, 'io'], [3.6, 0.9], [3.84, 1, 'io']],
+    ox: [[0, 0], [0.62, 0], [1.0, -0.16, 'io'], [T_SET, -0.2, 'io'], [T_REL - 0.02, -0.2], [3.1, -0.15, 'out3'], [3.36, 0, 'io'], [3.84, 0]],
     oy: [[0, 0], [0.3, 0.04], [T_SET, 0.07, 'io'], [T_REL - 0.02, 0.07], [3.4, 0.05], [3.84, 0, 'io']],
     roll: [[0, 0], [T_SET, -0.3, 'io'], [T_REL - 0.02, -0.3], [T_REL + 0.1, 0.2, 'snap'], [3.5, 0, 'out3']],
     fz: [[0, 3.3], [1.2, 4.4, 'io'], [T_REL - 0.02, 4.4], [3.3, 4.0, 'out3'], [3.9, 3.3]],
   },
-  shake: [{ t: T_REL, amp: 1.5, f: 9, d: 7, ang: 1.3 }],                       // almost none: one small settle after the release
+  shake: [{ t: T_REL, amp: 1.5, f: 9, d: 7, ang: 1.3 }],
+  kick: [{ t: T_REL, amp: 3, dir: 'up', f: 12, damp: 0.6 }],                       // almost none: one small settle after the release
 
   // ---------------------------------------------------------------- light: black, a pool on him, white and emerald lines
   stage: {
@@ -104,8 +119,8 @@ export default {
     k: [[1.0, 0], [T_SET, 0.22, 'io'], [T_REL - 0.02, 0.3], [T_REL, 0.9, HOLD], [3.4, 0.35, 'out'], [3.8, 0, 'io']],
     h: 9, amp: 0.5, speed: 0.6, side: 2, w: 1, alpha: 0.9, cols: [P.core, P.hot, P.mid, P.deep, P.dark, P.ink],
   },
-  flash: [{ t: T_REL, d: 0.04, col: '#ffffff', a: 0.85 }],
-  impact: [{ t: T_REL + 0.04, d: 0.07, n: 14, frames: [{ bg: '#02100c', sil: '#ffffff', lines: P.mid }] }],
+  flash: [],
+  impact: [],
   lines: [],
 
   cues: [
@@ -122,7 +137,7 @@ export default {
   fx: [
     // -- the court is measured (0.3 -): a thin ring at his feet, a square set in it
     { t: 0.3, d: 3.2, pass: 'back', tag: 'ground', fn: (g, lt, C) => {
-      const a = sat(lt / 0.3) * (1 - sat((lt - 2.8) / 0.4)), r = 1.6 * (1 - (1 - sat(lt / 0.35)) ** 3);
+      const a = sat(lt / 0.3) * (1 - sat((lt - 2.8) / 0.4)), r = 1.6 * (1 - Math.pow(1 - sat(lt / 0.35), 3));
       g.ring({ x: C.x, y: C.y, r, w: 1, col: P.mid, alpha: a });
       g.ring({ x: C.x, y: C.y, r: r * 0.7, w: 1, col: P.deep, alpha: a, kind: 'poly', n: 4, rot: TAU / 8 });
       g.ring({ x: C.x, y: C.y, r: r * 1.35, w: 1, col: P.deep, alpha: a * 0.8, kind: 'dash', n: 28, frac: 0.35, rot: -lt * 0.12 });
@@ -130,7 +145,7 @@ export default {
 
     // -- the line (0.72 -): ruled from his feet toward the rim, ticked every three feet, a longer tick every nine
     { t: T_LINE, d: T_REL + 0.7 - T_LINE, pass: 'back', tag: 'energy', fn: (g, lt, C) => {
-      const A = aimR(C.R, C.anime), T = T_LINE + lt, u = 1 - (1 - sat(lt / 0.6)) ** 3, rel = T - T_REL;
+      const A = aimR(C.R, C.anime), T = T_LINE + lt, u = 1 - Math.pow(1 - sat(lt / 0.6), 3), rel = T - T_REL;
       const k = rel > 0 ? 1 - sat((rel - 0.3) / 0.4) : 1, hot = rel > 0 && rel < 0.12, x0 = C.x + A.ux * 1.6, y0 = C.y + A.uy * 1.6 * 0.62;
       const lenF = Math.hypot(A.x - x0, A.y - y0);
       g.floorLine({ x0, y0, x1: A.x, y1: A.y, u, col: hot ? P.core : P.hot, w: hot ? 2 : 1, ticks: 3, node: P.core, alpha: k, glow: P.mid });
@@ -173,7 +188,7 @@ export default {
     } },
 
     // -- the hold (2.3 - 2.88): nothing moves. One glint on his hands; a few lights hang in the air.
-    { t: 2.52, d: 0.28, pass: 'front', tag: 'light', fn: (g, lt, C) => { const h = hands(C, 2.52); g.glint({ x: h.x, y: h.y, z: h.z + 0.6, lt, dur: 0.28, r: 5, col: P.core, glow: P.mid }); } },
+    { t: 2.52, d: 0.28, pass: 'front', tag: 'light', fn: (g, lt, C) => { const h = C.joint ? C.joint('handS', J) : hands(C, 2.52); g.glint({ x: h.x, y: h.y, z: h.z + 0.6, lt, dur: 0.28, r: 5, col: P.core, glow: P.mid }); } },
     { t: 0.5, d: 2.4, pass: 'split', tag: 'sparks', fn: (g, lt, C) => g.parts({ x: C.x, y: C.y, lt, n: 12, seed: C.seed + 1, shape: 'ember', radial: false, r: [1, 7], z: [0, 2], up: [0.4, 1.2], life: [1.2, 2.0], loop: 1.6, until: 1.8, size: 1, cols: [P.hot, P.mid, P.deep], glow: P.deep, glowK: 0.4, split: true }) },
 
     // -- THE RELEASE (2.9): the wrist snaps over; a thin white line goes through the air; the floor line flares white
@@ -182,10 +197,10 @@ export default {
       const x1 = lerp(h.x, A.x, u1), y1 = lerp(h.y, A.y, u1), z1 = lerp(h.z, A.z, u1), x0 = lerp(h.x, A.x, u0), y0 = lerp(h.y, A.y, u0), z0 = lerp(h.z, A.z, u0);
       if (u1 > u0) { g.lineW(x0, y0, z0, x1, y1, z1, P.mid, 3, 0.55 * k); g.lineW(x0, y0, z0, x1, y1, z1, P.core, 1, k); }
     } },
-    { t: T_REL, d: 0.3, pass: 'front', tag: 'light', fn: (g, lt, C) => { const h = hands(C, T_REL + 0.04), k = 1 - sat(lt / 0.3); g.glint({ x: h.x, y: h.y, z: h.z + 0.3, lt, dur: 0.3, r: 9, col: P.core, glow: P.mid }); g.glow(h.x, h.y, h.z, 24 * (0.4 + 0.6 * k), P.hot, 0.6 * k, 1, 3); } },
+    { t: T_REL, d: 0.3, pass: 'front', tag: 'light', fn: (g, lt, C) => { const h = C.joint ? C.joint('handS', J) : hands(C, T_REL + 0.04), k = 1 - sat(lt / 0.3); g.glint({ x: h.x, y: h.y, z: h.z + 0.3, lt, dur: 0.3, r: 9, col: P.core, glow: P.mid }); g.glow(h.x, h.y, h.z, 24 * (0.4 + 0.6 * k), P.hot, 0.6 * k, 1, 3); } },
     { t: T_REL, d: 0.5, pass: 'split', tag: 'waves', fn: (g, lt, C) => g.wave({ x: C.x, y: C.y, lt, dur: 0.46, r0: 1.5, r1: 8, w0: 2, w1: 1, ease: 'out3', cols: [P.core, P.hot, P.mid, P.deep], split: true, glow: P.mid, glowA: 0.25 }) },
     { t: T_REL + 0.06, d: 0.5, pass: 'split', tag: 'waves', fn: (g, lt, C) => g.wave({ x: C.x, y: C.y, lt, dur: 0.44, r0: 1.5, r1: 5.5, w0: 1, ease: 'out3', cols: [P.hot, P.mid, P.deep], kind: 'dash', n: 24, frac: 0.5, rot: lt, split: true }) },
-    { t: T_REL, d: 0.5, pass: 'back', tag: 'energy', fn: (g, lt, C) => g.beam({ x: C.x, y: C.y - 0.2, z0: 0, z1: 11 * sat(lt / 0.07), w: lt < 0.08 ? 3 : 1, cols: [P.core, P.hot], alpha: 1 - sat((lt - 0.1) / 0.3) }) },
+    { t: T_REL, d: 0.4, pass: 'split', tag: 'dust', fn: (g, lt, C) => { const f = C.plantAt?.(T_REL, 'S') || { x: C.x, y: C.y }; g.dust({ x: f.x, y: f.y, lt, n: 4, seed: C.seed + 3, r0: [0.2, 0.5], r1: [0.9, 1.6], life: [0.25, 0.4], size: [1.5, 2.5], cols: [P.mid, P.deep, P.dark], alpha: 0.5, rise: 0.4, split: true }); } },
     { t: T_REL, d: 0.7, pass: 'split', tag: 'sparks', fn: (g, lt, C) => g.parts({ x: C.x, y: C.y, lt, n: 14, seed: C.seed + 2, shape: 'vline', radial: false, r: [0.8, 1.8], z: 0, up: [5, 12], drag: 2.2, life: [0.25, 0.5], len: 5, size: 1, cols: [P.core, P.hot, P.mid], core: P.core, glow: P.mid, glowK: 0.5, split: true }) },
     // (rings of stars open out and hang: one round his hands, one round the rim)
     { t: T_REL + 0.04, d: 1.9, pass: 'back', tag: 'sparks', fn: (g, lt, C) => { const h = hands(C, T_REL + 0.04, 0.6, 7.4); starRing(g, { x: h.x, y: h.y, z: h.z, lt, n: 12, R: 4.2, size: 3, open: 0.45, hang: 0.9, fade: 0.8 }); } },
@@ -235,7 +250,7 @@ export default {
     },
     // aftermath: the rings opening, a cascade of small bells that thins out
     'live.sniper.rings': (s) => {
-      [1568, 2093, 2637, 3136, 3951, 4699].forEach((f, i) => s.bell(f, 0.9, { gain: 0.045 * 0.92 ** i, index: 0.9, ratio: 2, at: i * 0.06 }));
+      [1568, 2093, 2637, 3136, 3951, 4699].forEach((f, i) => s.bell(f, 0.9, { gain: 0.045 * Math.pow(0.92, i), index: 0.9, ratio: 2, at: i * 0.06 }));
       s.sweep(600, 3000, 0.5, { gain: 0.03, q: 3 });
       return 1.2;
     },

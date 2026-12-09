@@ -56,15 +56,25 @@ definePose('goat.flick', { in: 0.04, out: 0.12, dur: 0.35, at(p, u, t, o, P) {
 } });
 
 // the horns: two curved pixel horns on his head (an object; no face, no creature)
+// (q14) They grow out of the CROWN of the head and sweep up and out, tips turned outward - entirely above the head, so
+// nothing sits across the face (a dark band with gold pixels over the head read as a mask with eyes). The body of a
+// horn is always light gold (a dark prop colour, like the awakened navy, is taken as the shadow instead), lit on top,
+// shaded gold underneath, with a 1 px navy shadow under it (volume) and a white glint on the tip.
+const lum = (h) => { const n = parseInt(String(h || '#000000').slice(1, 7), 16) || 0; return ((n >> 16) & 255) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11; };
+const HORN = [[2, -7], [3, -8], [3, -9], [4, -10], [5, -11], [6, -11], [7, -10]];
 function drawHorns(c, x, y, prop, o) {
-  // two curled horns (an object on his head, no face): from the top of the head up, out and curling back down - a
-  // dark navy edge under every pixel so they read on any hair or court
-  const k = Math.max(1, Math.round((o?.PPF || 6) * (prop.w || 1.1) / 6)), col = prop.col || C.light, col2 = prop.col2 || C.gold;
-  const pts = [[1, -1], [1, -2], [2, -3], [3, -4], [4, -4], [5, -3], [5, -2], [4, -1]];
+  const k = Math.max(1, Math.round((o?.PPF || 6) * (prop.w || 1.1) / 6));
+  const lit = prop.col && lum(prop.col) > 110 ? prop.col : C.light, shade = prop.col2 && lum(prop.col2) > 90 ? prop.col2 : C.gold;
   const px = (s, X, Y) => [Math.round(x + s * X * k - (s < 0 ? k : 0)), Math.round(y + Y * k)];
-  c.fillStyle = C.navy;
-  for (const s of [-1, 1]) for (const [X, Y] of pts) { const [a, b] = px(s, X, Y); c.fillRect(a - 1, b - 1, k + 2, k + 2); }
-  for (const s of [-1, 1]) for (const [i, [X, Y]] of pts.entries()) { const [a, b] = px(s, X, Y); c.fillStyle = i < 2 || i > 5 ? col2 : col; c.fillRect(a, b, k, k); }
+  c.fillStyle = C.navy;                                                          // the shadow under each horn
+  for (const s of [-1, 1]) for (const [X, Y] of HORN) { const [a, b] = px(s, X, Y); c.fillRect(a, b + k, k, k); }
+  for (const s of [-1, 1]) for (const [i, [X, Y]] of HORN.entries()) {
+    const [a, b] = px(s, X, Y);
+    c.fillStyle = i < 2 ? shade : lit; c.fillRect(a, b, k, k);                    // the base darker, the sweep lit
+    if (i > 0 && i < HORN.length - 1) { c.fillStyle = shade; c.fillRect(a, b + k - 1, k, 1); }   // the underside
+  }
+  c.fillStyle = C.white;
+  for (const s of [-1, 1]) { const [X, Y] = HORN[HORN.length - 1], [a, b] = px(s, X, Y); c.fillRect(a, b, 1, 1); }
 }
 
 // the aura on every GOAT wearer: a navy disc, a thin blue-gold edge, a few gold motes; the awakened form adds a slow
@@ -75,14 +85,23 @@ function auraProfile(awake) {
     clocks: { fast: 7, med: 1.3, slow: 0.12, slowDepth: 0.14, expand: 0.05 },
     base: {
       outline: { cols: [C.navy, C.gold], thick: [0.2, awake ? 0.7 : 0.45], pulse: 0.8, protrude: [1, awake ? 4 : 2], alpha: [0.5, 1], add: true },
-      tongues: [{ variant: 'wisp', rate: [1, awake ? 6 : 3], max: [1, 3], len: [0.5, awake ? 1.3 : 0.9], w: [1, 2], life: [0.22, 0.36], cols: [C.light, C.gold, C.sky], rise: 1, bend: 0.4, spread: 0.6, curl: 0.2, stretch: 0.3, h: [0.3, 0.9], front: 0.45 }],
+      tongues: [],
       light: { col: C.gold, r: [1, 1.8], k: [0.08, 0.28] },
     },
+    // (q14) the GEOMETRIC family worn as a HALO: small gold diamonds turning slowly in a ring over his head (where the
+    // horns sit), snapping a little on each step of their turn - the calm, exact, unhurried; and soft warm light at the
+    // feet. Not an orbit at the waist (Genius, Perfection, Luh), not a crown (Kingnyc).
+    family: [
+      { type: 'geometric', n: awake ? [6, 8] : [5, 6], sides: 4, size: [0.3, awake ? 0.36 : 0.34], r: [2.5, awake ? 2.8 : 2.6], h: [2.25, 2.35], rings: 1, spin: awake ? 0.32 : 0.22, step: 8, selfSpin: 0.4, layout: 'halo', converge: 0.2, lattice: false, fill: 0, cols: [C.white, C.gold, C.light], front: 0.5 },
+      { type: 'atmospheric', mist: null, smoke: null, light: { col: C.gold, r: [0.8, 1.2], k: [0.04, awake ? 0.14 : 0.08] } },
+    ],
+    states: { idle: 0.45, walk: 0.5, sprint: 0.7, dribble: 0.6, ability: 0.35, awakened: 0.3 },
+    bendGain: 0.5,                                // the calm: the halo barely leans when he runs
     comps: [
       { type: 'pressureDisc', r: [0.6, 0.85], col: C.navy, col2: C.blue, density: [0.3, 0.5] },
       { type: 'emit', def: 'goat.mote', rate: [2, 9], at: 'body', clock: 'med' },
     ],
-    trail: { style: 'blade', joint: 'feet', cols: ['#ffffff', C.light, C.gold, C.blue], core: '#ffffff', width: 0.18, life: 0.28, minSpeed: 6, maxSpeed: 14, k: [0.3, 1] },
+    trail: { style: 'thread', joint: 'feet', cols: ['#ffffff', C.light, C.gold, C.blue], core: '#ffffff', width: 0.08, life: 0.3, minSpeed: 7, maxSpeed: 15, k: [0.2, 0.8] },
     motion: {
       rise: { thr: 3, every: 0.1, acts: [{ v: 'goat.rise', n: 2, z: 0.4 }] },
       tear: { thr: 2.6, minSpeed: 8, every: 0.2, acts: [{ v: 'goat.ghost', n: 1 }] },

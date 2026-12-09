@@ -76,6 +76,33 @@ export function pickBody(p, list, opts = {}) {
   }
   return best;
 }
+// ---------------------------------------------------------------- pickFront (request 14 §16, F-A)
+// THE forgiving "the opponent in front of me" every Style uses (the Style folders' court.js opponentInFront / frontOpp
+// / defenderInFront are thin wrappers over it). Pure and deterministic (no randomness, list order breaks no ties: the
+// score does). -> { q, d (ft, now), ang } | null
+//   dir      the aim: an angle (rad) or a vector {x, y}; none = the facing
+//   range    ft (default Infinity)
+//   cone     the half-angle (rad); raised to minCone (default PICK.minCone 0.8 rad, ~46 deg: request 14 - a strict
+//            31-46 deg cone made "I am touching him and it says no"); pass minCone: 0 for an official narrower cone
+//   touch / lead / angW   as pickBody (2.2 ft at any angle, 0.12 s of prediction, line-of-sight priority)
+//   list     the candidates (default: E.opponentsOf(p)); out of play, down and fallen bodies are skipped
+//   skip     a Set of bodies to leave out; reserve { of(q) } bodies held by a team move; filter(q) more
+export const FRONT = Object.freeze({ minCone: 0.8 });
+const fallenFlag = (q) => { const st = q?.anime?.statuses; if (!st) return false; for (const s of st) if (s.flags?.fallen) return true; return false; };
+export function pickFront(p, E, opts = {}) {
+  const dv = opts.dir;
+  const dir = typeof dv === 'number' ? { x: Math.cos(dv), y: Math.sin(dv) }
+    : dv && (dv.x || dv.y) ? (() => { const l = Math.hypot(dv.x, dv.y); return { x: dv.x / l, y: dv.y / l }; })()
+    : { x: Math.cos(p.bodyFacing ?? p.facing ?? 0), y: Math.sin(p.bodyFacing ?? p.facing ?? 0) };
+  const minCone = opts.minCone ?? FRONT.minCone, cone = Math.max(opts.cone ?? 0.9, minCone);
+  const list = opts.list || E.opponentsOf(p), skip = opts.skip, reserve = opts.reserve, f = opts.filter;
+  const r = pickBody(p, list, {
+    dir, range: opts.range ?? Infinity, cone, touch: opts.touch, lead: opts.lead, angW: opts.angW, alive: false,
+    filter: (q) => (!E.inPlay || E.inPlay(q)) && !q.down && !(opts.status ? opts.status.hasFlag?.(q, 'fallen') : fallenFlag(q))
+      && !(skip && skip.has(q)) && !(reserve && reserve.of?.(q)) && (!f || f(q)),
+  });
+  return r ? { q: r.q, d: D(p.pos, r.q.pos), ang: r.ang } : null;
+}
 const pickOpts = (p, s, i, st) => ({ dir: aimDir(p, i), range: s.range, cone: s.cone, touch: s.touch, lead: s.lead, angW: s.angW, alive: s.alive, status: st });
 
 export const STRATEGIES = {

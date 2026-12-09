@@ -13,6 +13,7 @@ import { TIERS, tierOf, materialOf, variantFor } from '../fx/dunk/variants.js';
 import { makeCrater, drawCrater } from '../fx/dunk/crater.js';
 import { PPF as PPF0, HZ as HZ0 } from '../../config.js';
 import { TAU, clamp, sat, lerp, qa, ease, hsh, pick, rampAt } from './kit.js';
+import * as p2 from '../fx/prim2d.js';
 
 const GSQ = 0.62;                 // floor circles are squashed (the oblique view)
 
@@ -56,13 +57,52 @@ export function createVfx(anime) {
   // light lying on the floor (an ellipse), e.g. a Style's colour under the hero
   g.floorLight = (x, y, rft, col, a = 0.4) => g.glow(x, y, 0, rft * PPF, col, a * 0.3, GSQ, 3);
 
+  // ---------------------------------------------------------------- request 14: shared primitives (fx/prim2d.js shapes)
+  // All stateless, positions in feet (x, y floor, z up), sizes in px, `lt` the effect's local time; alpha in eighths.
+  //   g.jointAt(who, name, side = 1)   a body joint's world position { x, y, z } (head, chest, hipC, hand, sh, knee,
+  //                                    elbow, foot ...; sided joints take side -1 / 1); falls back to the body's position
+  //   g.taper({ x0, y0, z0, x1, y1, z1, w0, w1, col | cols, alpha })                tapered spark / blade
+  //   g.curved({ x, y, z, r (ft), a0, span, w, sq, col, alpha })                    a curved energy fragment (an arc)
+  //   g.wisp({ x, y, z, h, w (px), lt, seed, cols: [dark, mid, light], alpha })    an irregular smoke wisp
+  //   g.digital({ x, y, z, w, h (px), lt, seed, cols: [main, splitA, splitB], split, alpha })   a digital fragment
+  //   g.seam({ x0, y0, x1, y1, z, open (0..1), w (px), cols: [lip, wall, void, glint, shadow], lt, seed })
+  //                                    a dimensional seam with apparent depth (a void, an inner wall, lit lips)
+  //   g.waveform({ x, y, z, len (px), amp (px), cyc, ph, ang, w, col, alpha })      a musical waveform squiggle
+  //   g.tendril({ x, y, z (root), tx, ty, tz (tip), w0, w1, bend, tension, extend, lt, amp, freq, segs, seed,
+  //              cols: [outline, body, light], rootR, barbs })   an organic appendage: taper, curve, tension and
+  //              retraction (extend 0..1), a root and a tip; returns the tip's screen point
+  //   g.elastic({ x0, y0, z0, x1, y1, z1, lt, k, damp, sag, rest, w, cols: [edge, body] })   an elastic ribbon that
+  //              snaps taut and rings (damped spring in lt)
+  // g.parts also takes (request 14): sizeC / alphaC (number arrays: size x and alpha x over the life, evenly spaced
+  // keys), attract { x, y, z, k } (pulled toward a point: blend 1 - e^-k t), repel { x, y, k, r } (pushed away
+  // inside r ft), anchor { who, joint, side } (the emitter rides a body joint), and the shapes taper / curve / wisp /
+  // digi / wave.
+  const SZ = (o) => qa(o.alpha ?? 1);
+  g.jointAt = (who, name = 'chest', side = 1) => {
+    const J = who && who.J, j = J && J[name], q = j && (j.x != null ? j : j[side] || j[-side]);
+    if (q && q.x != null) return { x: q.x, y: q.y, z: q.z || 0 };
+    const p = who && who.pos;
+    if (!p) return null;
+    const zz = { head: 5.6, chest: 4.2, sh: 4.6, hipC: 3, hand: 3.4, elbow: 3.8, knee: 1.6, foot: 0, feet: 0 }[name] ?? 3;
+    return { x: p.x, y: p.y, z: (who.z || 0) + zz };
+  };
+  g.taper = (o) => { const a = SZ(o); if (a <= 0 || off(o)) return; c.globalAlpha = a; c.fillStyle = o.col || '#ffffff'; p2.taper(c, X(o.x0), Y(o.y0, o.z0 || 0), X(o.x1), Y(o.y1, o.z1 || 0), o.w0 ?? 2, o.w1 ?? 1, o.cols || null); c.globalAlpha = 1; };
+  g.curved = (o) => { const a = SZ(o); if (a <= 0 || off(o)) return; c.globalAlpha = a; c.fillStyle = o.col || '#ffffff'; p2.curvedFrag(c, X(o.x), Y(o.y, o.z || 0), o.r * PPF, o.a0 || 0, o.span ?? 1, o.w ?? 2, o.sq ?? GSQ); c.globalAlpha = 1; };
+  g.wisp = (o) => { const a = SZ(o); if (a <= 0 || off(o)) return; c.globalAlpha = a; p2.wisp(c, X(o.x), Y(o.y, o.z || 0), o.h ?? 16, o.w ?? 4, o.lt ?? 0, o.seed | 0, o.cols || ['#202028', '#505060', '#9090a0']); c.globalAlpha = 1; };
+  g.digital = (o) => { const a = SZ(o); if (a <= 0 || off(o)) return; c.globalAlpha = a; p2.digital(c, X(o.x), Y(o.y, o.z || 0), o.w ?? 12, o.h ?? 3, o.lt ?? 0, o.seed | 0, o.cols || ['#60f0ff', '#ff3070', '#30ff90'], o.split ?? 1); c.globalAlpha = 1; };
+  g.seam = (o) => { if (off(o)) return; c.globalAlpha = SZ(o); p2.seam(c, X(o.x0), Y(o.y0, o.z || 0), X(o.x1), Y(o.y1, o.z || 0), o.open ?? 1, o.w ?? 6, o.cols || ['#ffffff', '#6040a0', '#05030c', '#c0a0ff', '#101018'], o.lt ?? 0, o.seed | 0); c.globalAlpha = 1; };
+  g.waveform = (o) => { const a = SZ(o); if (a <= 0 || off(o)) return; c.globalAlpha = a; c.fillStyle = o.col || '#ffffff'; p2.waveform(c, X(o.x), Y(o.y, o.z || 0), o.len ?? 12, o.amp ?? 3, o.cyc ?? 1.5, o.ph ?? 0, o.ang ?? 0, o.w ?? 1); c.globalAlpha = 1; };
+  g.tendril = (o) => { if (off(o)) return null; c.globalAlpha = SZ(o); const tip = p2.tendril(c, X(o.x), Y(o.y, o.z || 0), X(o.tx), Y(o.ty, o.tz || 0), { ...o, t: o.lt ?? 0 }); c.globalAlpha = 1; return tip; };
+  g.elastic = (o) => { if (off(o)) return; c.globalAlpha = SZ(o); p2.elastic(c, X(o.x0), Y(o.y0, o.z0 || 0), X(o.x1), Y(o.y1, o.z1 || 0), { ...o, t: o.lt ?? 0 }); c.globalAlpha = 1; };
+  const curveAt = (k, u) => { if (!k || !k.length) return 1; if (k.length === 1) return k[0]; const f = sat(u) * (k.length - 1), i = Math.min(k.length - 2, Math.floor(f)); return k[i] + (k[i + 1] - k[i]) * (f - i); };
+
   // ---------------------------------------------------------------- particles
   // o: { x, y, z (number | [lo, hi]), n, seed, lt, life, speed (ft/s along the floor), up (ft/s), grav, drag, dir,
   //      spread (rad; TAU = every way), r (spawn radius ft | [lo, hi]), stagger (s: births spread over this long),
   //      loop (s: every particle is reborn each `loop` seconds: an emitter; until = the last birth), shape, cols (a
   //      life ramp), size (px), len (s of travel drawn as a tail), core (a hot head colour), glow (light colour),
   //      shadow, rest (bounce), turb (ft), spin, alpha, fade (default true), colMode 'random', split, tag }
-  // shapes: streak px ember shard chunk chip card die star diamond dot vline hex
+  // shapes: streak px ember shard chunk chip card die star diamond dot vline hex taper curve wisp digi wave
   const P0 = [0, 0, 0];
   g.parts = (o) => {
     if (off(o)) return 0;
@@ -70,6 +110,8 @@ export function createVfx(anime) {
     const n = Math.max(1, Math.round((o.n || 12) * (o.fixed ? 1 : g.q))), seed = o.seed | 0, shape = o.shape || 'streak';
     const grav = o.grav ?? 0, drag = o.drag ?? 0, spread = o.spread ?? TAU, dir = o.dir ?? 0, ysq = o.ysq ?? 1, cols = o.cols || '#ffffff';
     const loop = o.loop || 0, until = o.until ?? Infinity;
+    const AN = o.anchor ? g.jointAt(o.anchor.who, o.anchor.joint, o.anchor.side) : null, bx = AN ? AN.x : o.x, by = AN ? AN.y : o.y, bz = AN ? AN.z : 0;
+    const att = o.attract, rep = o.repel;
     let drawn = 0;
     g.counts.calls++;
     for (let i = 0; i < n; i++) {
@@ -79,23 +121,25 @@ export function createVfx(anime) {
       const sd = seed + gen * 31, h = (j) => hsh(sd, i, j);
       const life = pick(o.life ?? 0.5, h(1)); if (tau > life) continue;
       const u = tau / life, ang = dir + (h(2) - 0.5) * spread, sp = pick(o.speed ?? 0, h(3)), up = pick(o.up ?? 0, h(4));
-      const sr = pick(o.r ?? 0, h(5)), sa = o.radial === false ? h(6) * TAU : ang, z0 = pick(o.z ?? 0, h(7));
-      const x0 = o.x + Math.cos(sa) * sr, y0 = o.y + Math.sin(sa) * sr * (o.rsq ?? GSQ);
+      const sr = pick(o.r ?? 0, h(5)), sa = o.radial === false ? h(6) * TAU : ang, z0 = pick(o.z ?? 0, h(7)) + bz;
+      const x0 = bx + Math.cos(sa) * sr, y0 = by + Math.sin(sa) * sr * (o.rsq ?? GSQ);
       const ca = Math.cos(ang), sn = Math.sin(ang) * ysq, tb = o.turb || 0, tph = h(8) * TAU;
       const at = (tt, out) => {
         const F = flight(z0, up, grav, tt, o.rest), th = F[1];
         const d = drag > 0 ? (sp * (1 - Math.exp(-drag * th))) / drag : sp * th;
         out[0] = x0 + ca * d + (tb ? Math.sin(tt * 5.1 + tph) * tb : 0); out[1] = y0 + sn * d + (tb ? Math.cos(tt * 4.3 + tph) * tb * 0.5 : 0); out[2] = F[0];
+        if (att) { const f = 1 - Math.exp(-(att.k ?? 3) * tt); out[0] += (att.x - out[0]) * f; out[1] += (att.y - out[1]) * f; if (att.z != null) out[2] += (att.z - out[2]) * f; }
+        if (rep) { const dx = out[0] - rep.x, dy = out[1] - rep.y, dd = Math.hypot(dx, dy) || 1e-3, push = (rep.k ?? 2) * (1 - Math.exp(-3 * tt)) * Math.max(0, 1 - dd / (rep.r ?? 4)); out[0] += (dx / dd) * push; out[1] += (dy / dd) * push; }
         return F[2];
       };
       const st = at(tau, P0);
       if (st === 9) continue;                                      // hit the floor with no bounce: gone
       const wx = P0[0], wy = P0[1], wz = Math.max(0, P0[2]);
-      if (o.split && ((g.pass === 'back') !== (wy < o.y))) continue;
+      if (o.split && ((g.pass === 'back') !== (wy < by))) continue;
       const px = X(wx), py = Y(wy, wz), fade = o.fade === false ? 1 : u > 0.7 ? (1 - u) / 0.3 : 1;
-      const a = qa((o.alpha ?? 1) * fade); if (a <= 0) continue;
+      const a = qa((o.alpha ?? 1) * fade * (o.alphaC ? curveAt(o.alphaC, u) : 1)); if (a <= 0) continue;
       const col = o.colMode === 'random' ? rampAt(cols, h(10)) : rampAt(cols, u);
-      const size = pick(o.size ?? 1, h(11));
+      const size = pick(o.size ?? 1, h(11)) * (o.sizeC ? curveAt(o.sizeC, u) : 1);
       drawn++;
       if (o.shadow && wz > 0.12) { c.globalAlpha = 0.3; c.fillStyle = '#000000'; c.fillRect(Math.round(px) - 1, Math.round(Y(wy, 0)), Math.max(2, Math.round(size)), 1); }
       c.globalAlpha = a; c.fillStyle = col;
@@ -128,6 +172,11 @@ export function createVfx(anime) {
         case 'diamond': diamond(c, px, py, Math.max(1, size * (1 - u * 0.4)), Math.max(1, size * 1.6 * (1 - u * 0.4))); break;
         case 'dot': disc(c, px, py, Math.max(0.5, size * (1 - u * 0.5))); break;
         case 'hex': poly(c, px, py, size, size, 6, h(12) + tau * (o.spin ?? 1), 1); break;
+        case 'taper': { at(Math.max(0, tau - (o.len ?? 0.05)), P0); p2.taper(c, px, py, X(P0[0]), Y(P0[1], Math.max(0, P0[2])), Math.max(1, Math.round(size)), 1, o.core ? [o.core, col] : null); break; }
+        case 'curve': p2.curvedFrag(c, px, py, Math.max(2, size * 2), h(12) * TAU + tau * (o.spin ?? 4), 1.1, Math.max(1, Math.round(size * 0.5)), 0.7); break;
+        case 'wisp': p2.wisp(c, px, py, Math.max(3, Math.round(size * 3)), Math.max(2, Math.round(size)), tau, (sd + i * 13) | 0, o.wcols || [o.dark || '#202028', col, o.core || col]); break;
+        case 'digi': p2.digital(c, px, py, Math.max(2, Math.round(size * 2)), Math.max(1, Math.round(size * 0.6)), tau, (sd + i * 17) | 0, [col, o.core || '#ff3070', o.dark || '#30ff90'], 1); break;
+        case 'wave': p2.waveform(c, px - size * 2, py, Math.max(4, Math.round(size * 4)), Math.max(1, size * 0.8), 1.5, tau * 16 + h(12) * TAU, 0, 1); break;
         default: { const s = Math.max(1, Math.round(size * (1 - u * (o.shrink ?? 0.5)))); c.fillRect(Math.round(px) - (s >> 1), Math.round(py) - (s >> 1), s, s); }
       }
       if (o.glow && l) { l.globalAlpha = 0.3 * fade * (o.glowK ?? 1); l.fillStyle = o.glow; l.fillRect(Math.round(px) - 1, Math.round(py) - 1, 3, 3); }

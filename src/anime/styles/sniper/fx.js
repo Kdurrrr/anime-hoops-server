@@ -59,6 +59,15 @@ function profile({ awake = false, zone = null } = {}) {
     ],
     trail: { joint: 'body', cols: ['#ffffff', C.mint, C.emerald], width: 2, life: 0.45, minSpeed: 10, taper: 1.5, breakAngle: 2.5 },
     react: { ...REACT },
+    // (q14 aura, fx.md s.18) GEOMETRIC halo + ATMOSPHERIC light: a few tiny four-sided points held level with his eyes
+    // that turn very slowly and draw in when he aims (converge), like stars lining up; a cool emerald light. It barely
+    // leans: he is still. (Emperor's are crimson clock-steps at the feet; Genius's hexes and grid stay his.)
+    family: [
+      { type: 'geometric', n: [3, 6], sides: 4, size: [0.06, 0.1], r: [1.0, 0.75], h: [0.92, 0.95], rings: 1, spin: 0.05, step: 0, selfSpin: 0.25, layout: 'halo', converge: 0.55, lattice: false, fill: 1, cols: [C.white, awake ? C.gold : C.mint, C.forest], front: 0.6 },
+      { type: 'atmospheric', mist: null, smoke: null, light: { col: awake ? C.gold : C.emerald, r: [0.5, 1.0], k: [0.03, 0.1] } },
+    ],
+    states: { idle: 0.3, walk: 0.4, sprint: 0.6, dribble: 0.55, ability: 0.5, awakened: 0.2 },
+    bendGain: 0.25,
   };
   if (awake) {
     P.ground = P.ground.concat([{ type: 'glyph', glyph: 'constellation', r: [2.6, 3.2], spin: -0.04, col: C.gold, n: 9, seed: 23, alpha: [0.4, 0.85], detail: 0.5 }]);

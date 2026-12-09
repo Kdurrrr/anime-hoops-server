@@ -36,9 +36,16 @@ function profile(awake = false) {
     clocks: { fast: 4, med: 1.0, slow: 0.25, slowDepth: 0.14, expand: 0.03 },
     base: {
       outline: { cols: [C.ink, awake ? C.main : C.deep], thick: [0.25, 0.4], pulse: 0.9, protrude: [1, awake ? 2 : 1], alpha: [0.4, awake ? 0.9 : 0.55], add: false },
-      tongues: [{ variant: 'lick', rate: [0.5, awake ? 4 : 1.6], max: [1, awake ? 3 : 1], len: [0.3, awake ? 0.9 : 0.45], w: [1, 1], life: [0.25, 0.35], cols: awake ? [C.ink, C.deep, C.main] : [C.ink, C.smoke], rise: 0.7, bend: 0.3, spread: 0.7, curl: 0.2, stretch: 0.3, h: [0.3, 1.4], front: 0.3 }],
+      tongues: [],                               // (q14: the shared lick tongue is gone - the organic family below is his)
       light: { col: awake ? C.main : C.deep, r: [0.6, awake ? 1.4 : 0.8], k: [0.04, awake ? 0.16 : 0.07] },
     },
+    // (q14 aura, fx.md s.18) ORGANIC + ATMOSPHERIC: torn ink tendrils rooted at his feet, hooked at the tip, swaying
+    // slowly; a low ink smoke and, when he moves fast, his own dark silhouette left behind (the phantom step)
+    family: [
+      { type: 'organic', n: [2, awake ? 5 : 3], roots: 'feet', len: [1.0, awake ? 2.6 : 1.3], thick: [4, 1], segs: 8, sway: 0.6, swayFreq: 0.55, cycle: [1.8, 2.8], extend: 0.4, retract: 0.25, tension: 0.4, curl: 1.2, up: 0.75, tip: 'hook', lag: 1.3, cols: ['#4F7FA8', C.deep, C.ink], front: 0.35 },
+      { type: 'atmospheric', smoke: { n: awake ? 3 : 2, rise: 0.6, col: C.smoke, w: 3, life: 1.4 }, mist: null, light: { col: awake ? '#2F7FB0' : C.deep, r: 1.0, k: [0.03, awake ? 0.12 : 0.05] }, ghost: { col: C.ink, every: 0.09, life: 0.32, alpha: 0.5, minSpeed: 11 } },
+    ],
+    states: { idle: 0.3, walk: 0.5, sprint: 0.85, dribble: 0.6 },
     comps: [
       { type: 'emit', def: 'tatlis.smoke', rate: [0.4, awake ? 4 : 1.4], at: 'feet', clock: 'med' },
       { type: 'emit', def: 'tatlis.wisp', rate: [0.1, awake ? 2 : 0.6], at: 'body', clock: 'slow' },

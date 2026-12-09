@@ -4,6 +4,8 @@
 // ball; four kagune for the emergence only), Predator's Grasp, Centipede Fastbreak (the steal and the far-rim shot
 // worth 3 through play.score), the HUNGER Zone (the cooldown feed), a determinism hash and the no-leak checks.
 import { makeSim } from './harness.js';
+import { probeAt, refusedOrPunish } from './q14-probe.js';
+import { ACT } from '../play/contracts.js';
 import { SHOOT_EV, rimOf } from '../play/shoot.js';
 import { ScriptedController } from '../../control/scripted.js';
 import { P } from '../parity/index.js';
@@ -187,6 +189,20 @@ export const tests = {
       const st = stages(ev, 'ghoul:centipedeFastbreak'), launch = ev.find((e) => e.stage === 'launch'), pts = o.score() - s0;
       const ok = r.ok && ['grab', 'take', 'launch', 'release'].every((x) => st.includes(x)) && launch?.D > 50 && (pts === 0 || pts === CENTIPEDE.pts) && (pts === 3) === st.includes('score') && G.ok();
       return { ok, r: r.ok || r.reason, st, D: launch?.D, pts, guard: G.brief() };
+    });
+  },
+  // q14-protect3 (n30): the kagune launch refuses an ordinary jump block and steal through its shot run (it can still
+  // miss); an ability block still meets it
+  async centipedeLaunchProtected() {
+    return team({ near: { d: 20, s: 0 }, opp: { d: 11, s: 0 }, oppBall: true }, async (o) => {
+      const { sim, p, L, G } = o;
+      o.awaken();
+      const pr = probeAt(sim, p, o.q, { act: ACT.SHOOT });
+      const r = L.activate(p, 'a3');
+      sim.run(6, null, NO_STOP); pr.off();
+      const left = sim.play.protect.list(p).filter((w) => String(w.source).startsWith('ghoul.centipedeFastbreak#')).length;
+      const ok = r.ok && pr.seen && pr.ordinaryBlock === 'refused' && pr.ordinarySteal === 'refused' && pr.abilityBlock === 'open' && left === 0 && G.ok();
+      return { ok, r: r.ok || r.reason, probe: pr, left, guard: G.brief() };
     });
   },
   // ---------------------------------------------------------------- T: Zone HUNGER

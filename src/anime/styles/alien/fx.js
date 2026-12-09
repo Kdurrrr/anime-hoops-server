@@ -76,14 +76,25 @@ function auraProfile(awake) {
     clocks: { fast: 5, med: 1.0, slow: 0.1, slowDepth: 0.14, expand: 0.05 },
     base: {
       outline: { cols: [C.deep, C.green], thick: [0.2, awake ? 0.7 : 0.45], pulse: 0.6, protrude: [1, awake ? 4 : 2], alpha: [0.5, 1], add: true },
-      tongues: [{ variant: 'wisp', rate: [1, awake ? 5 : 2], max: [1, 3], len: [0.5, awake ? 1.4 : 0.9], w: [1, 2], life: [0.3, 0.5], cols: [C.lime, C.green, C.cyan], rise: 1, bend: 0.3, spread: 0.5, curl: 0.3, stretch: 0.3, h: [0.3, 1.0], front: 0.45 }],
+      tongues: [],
       light: { col: C.green, r: [1, 1.8], k: [0.08, 0.26] },
     },
+    // (q14) GRAVITY OFF: the GEOMETRIC family as weightless debris - small hollow silver-green chips drifting round him
+    // on two slow smooth orbits (no stepped snap), each one tumbling on its own; and the SPATIAL family as a faint lens
+    // (thin curved seams, shifted strips where the budget allows: the air bending), a soft green light at the feet.
+    // Not stepped or filled like Genius, Perfection, Luh or Curse King; not a torn seam (Chrollo, Kira, Fetch).
+    family: [
+      { type: 'geometric', n: awake ? [6, 9] : [4, 6], sides: 5, size: [0.2, awake ? 0.3 : 0.26], r: [1.35, awake ? 1.75 : 1.6], h: [0.25, 1.35], rings: 2, spin: 0.09, step: 0, selfSpin: 1.3, layout: 'orbit', converge: 0, lattice: false, fill: 0, cols: [C.white, C.silver, C.deep], front: 0.5 },
+      { type: 'spatial', seams: awake ? [1, 2] : [0, 1], seamLen: [0.8, awake ? 1.3 : 1.0], curve: 0.7, life: [0.8, 1.3], r: [1.3, 1.6], h: [0.05, 0.4], open: 1, refract: awake ? 2 : 1, refractR: 0.9, layers: 1, sides: 0, spin: 0.08, fill: 0, compress: 0.05, cols: [C.lime, C.cyan, C.deep], front: 0.4 },
+      { type: 'atmospheric', mist: null, smoke: null, light: { col: C.green, r: [0.9, 1.3], k: [0.05, awake ? 0.16 : 0.1] } },
+    ],
+    states: { idle: 0.35, walk: 0.45, sprint: 0.6, dribble: 0.5, ability: 0.4, awakened: 0.3 },
+    bendGain: 0.35,                               // weightless: it hardly trails when he runs
     comps: [
       { type: 'pressureDisc', r: [0.6, 0.85], col: C.deep, col2: C.green, density: [0.3, 0.5] },
       { type: 'emit', def: 'alien.mote', rate: [2, 7], at: 'body', clock: 'med' },
     ],
-    trail: { style: 'blade', joint: 'feet', cols: ['#ffffff', C.lime, C.green, C.deep], core: '#ffffff', width: 0.16, life: 0.26, minSpeed: 6, maxSpeed: 14, k: [0.3, 1] },
+    trail: { style: 'segments', joint: 'body', cols: ['#ffffff', C.lime, C.green, C.deep], core: '#ffffff', width: 0.1, life: 0.3, minSpeed: 7, maxSpeed: 15, k: [0.2, 0.8] },
     motion: {
       rise: { thr: 3, every: 0.1, acts: [{ v: 'alien.rise', n: 2, z: 0.4 }] },
       tear: { thr: 2.6, minSpeed: 8, every: 0.2, acts: [{ v: 'alien.ghost', n: 1 }] },

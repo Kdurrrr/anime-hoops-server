@@ -30,6 +30,26 @@ import { G } from '../../mathx.js';
 import { rimOf, launch, airborne, faceBody, steady } from './shoot.js';
 
 export const FINISH_EV = Object.freeze({ RIM: 'play:finish.rim' });
+// Request 14 (§15 phase protection; docs/anime/play-defense.md §8): a special dunk / layup carries its protection INTO
+// the shared finish it starts - protectFinish(rows, { counters, harden, phases }) turns [cat, kind] rows (a Style's
+// PLAY table) into per-phase windows (gather, rise, finish) for alleyOop / begin({ protect }): they open and close with
+// the finish's own phases, on the finisher's own clock, so nothing is lost between the Style giving back its slot and
+// the rim frame (the reported Malevolent Dunk bug).
+export const FINISH_PHASES = Object.freeze(['gather', 'rise', 'finish', 'follow']);
+export function protectFinish(rows, { counters = null, harden = null, phases = FINISH_PHASES } = {}) {
+  const out = [];
+  for (const r of rows || []) {
+    const cat = Array.isArray(r) ? r[0] : r?.cat ?? r, kind = (Array.isArray(r) ? r[1] : r?.kind) || PROT_KIND.IFRAME;
+    for (const phase of phases) out.push({ cat, kind, phase, counters, harden });
+  }
+  return out;
+}
+// the committed-finish rows of a move "protected from ordinary defence" (request 14 §15 'protected' class, q14-protect3):
+// the ordinary jump block and the ordinary steal are refused for the whole finish; ability blocks / steals (the special
+// counters) still meet it. protectFinish(ORDINARY_FINISH) -> the phase windows for alleyOop / begin({ protect })
+export const ORDINARY_FINISH = Object.freeze([Object.freeze([PROT.BLOCK, PROT_KIND.IFRAME]), Object.freeze([PROT.STEAL, PROT_KIND.IFRAME])]);
+// the shared jump shot's phases (shoot.js ACT.SHOOT), for protectFinish(rows, { phases: SHOT_PHASES }) -> shoot.begin
+export const SHOT_PHASES = Object.freeze(['prep', 'rise', 'follow']);
 const ST = new WeakMap();
 const I = (c) => ST.get(c.play);
 const EPS = 1e-9;
@@ -216,17 +236,18 @@ export function install(play) {
 
   const api = {
     kind,
-    begin(p, { kind: k = null } = {}) {
+    begin(p, { kind: k = null, protect = null } = {}) {
       const want = k || kind(p);
       if (want === 'jump') return play.input.press(p, ACT.JUMP, {});
-      return play.input.press(p, want === 'layup' ? ACT.LAYUP : ACT.DUNK, {});
+      return play.input.press(p, want === 'layup' ? ACT.LAYUP : ACT.DUNK, protect ? { protect } : {});
     },
-    alleyOop(p, { ability = false, kind: k = null, solo = false, rise = null, hang = null, args = null } = {}) {
+    alleyOop(p, { ability = false, kind: k = null, solo = false, rise = null, hang = null, args = null, protect = null } = {}) {
       if (!P('oop.universal') && !ability) return { ok: false, reason: 'style only' };
       if (!p?.ball) return { ok: false, reason: REASON.NO_BALL };
       if (!E.isLive()) return { ok: false, reason: REASON.DEAD };
       const want = solo ? 'layup' : k || 'dunk';
       const a = { oop: true, ...(args || {}) };
+      if (protect) a.protect = [...(a.protect || []), ...protect];
       if (rise != null) a.rise = Math.max(0.05, +rise);
       if (hang != null) a.hang = Math.max(0, +hang);
       return play.actions.start(p, want === 'layup' ? ACT.LAYUP : ACT.DUNK, a, { force: !p.grounded || !!a.force });

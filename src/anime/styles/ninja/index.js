@@ -38,6 +38,7 @@ import { shadowTarget, cutsceneTarget, nearRim, launchOk } from './targets.js';
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
 import LIVE from './live.js';
+import { moveBusy } from '../../core/moves.js';
 
 const at = (p) => ({ x: p.pos.x, y: p.pos.y, z: p.z || 0 });
 const NEED_PLAY = 'needs the play layer';
@@ -123,7 +124,7 @@ registerAbility({
     const p = ctx.p, pl = playOf(ctx.layer);
     if (!pl) return NEED_PLAY;
     if (!pl.actors) return 'no actors';
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     return slotBusy(ctx);
   },
   start(ctx) {
@@ -284,7 +285,7 @@ registerAbility({
     const p = ctx.p, pl = playOf(ctx.layer);
     if (!pl) return NEED_PLAY;
     if (!pl.aerial?.selfPass) return 'no aerial';
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     return slotBusy(ctx);
   },
   start(ctx) {

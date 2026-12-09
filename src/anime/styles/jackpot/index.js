@@ -38,6 +38,7 @@ import { AI, COUNTER, PERSONALITY } from './ai.js';
 import { ACT, PROT, PROT_KIND, CAUSE } from '../../play/contracts.js';
 import { launch, rimOf, flightTime } from '../../play/shoot.js';
 import { playOf, slotted } from './play.js';
+import { moveBusy } from '../../core/moves.js';
 
 export const STYLE_ID = 'jackpot';
 export const IDS = {
@@ -201,7 +202,7 @@ registerAbility(slotted({
   check(ctx) {
     const p = ctx.p, q = ctx.target.who;
     if (q.down || ctx.status.hasFlag(q, 'fallen')) return 'down';
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     return planBounce(p, q, ctx.intent, ctx.engine) ? null : 'no lane';
   },
   phases: [['prep', BOUNCE.prep], ['bounce', BOUNCE.bounceT], ['bypass', BOUNCE.bypass], ['catch', BOUNCE.catchT], ['recover', BOUNCE.recover]],

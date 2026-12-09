@@ -24,7 +24,7 @@
 //   T  silver.monster       MONSTER: more dunk range, a bigger block volume (the shared parity reach)
 import { registerStyle, registerZone } from '../../core/style.js';
 import { registerAbility } from '../../core/ability.js';
-import { EV, PROT } from '../../play/contracts.js';
+import { ACT, EV, PROT } from '../../play/contracts.js';
 import { SHOOT_EV, faceBody, airborne } from '../../play/shoot.js';
 import { FINISH_EV } from '../../play/finish.js';
 import { P } from '../../parity/index.js';
@@ -36,6 +36,7 @@ import { playOf, slotId, slotBusy, occupy, release } from './play.js';
 import { unit, D2, at, r2, rimOfP, rimDist, toRim, opponentInFront, nearestOpponent, fwdOf } from './court.js';
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
+import { moveBusy } from '../../core/moves.js';
 
 const NEEDS_PLAY = 'needs the play layer';
 // the match's clear-back rule (half court): a finish before the ball has been past the arc is refused - say so before
@@ -310,7 +311,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p, E = ctx.engine;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (!frontEnemy(p, E, PUSH.r, PUSH.cone)) return PUSH.near;
     return slotBusy(ctx);
   },
@@ -493,7 +494,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (rimDist(p, ctx.engine) > TITAN.maxD) return TITAN.far;
     return notCleared(ctx) || slotBusy(ctx);
   },
@@ -506,7 +507,12 @@ registerAbility({
   },
   resolve(ctx) {
     const p = ctx.p, D = ctx.data, E = ctx.engine, pl = playOf(ctx.layer);
-    pl.block.unblockable(p, { by: TITAN.blockBy, dur: TITAN.gather + 0.6 + 1.4, source: ctx.ab.id });
+    // request 14: "almost unblockable" = HARDENED, not immune - an ordinary block lands only from the front, near its
+    // jump's apex, with a smaller reach (play.contest); ability blocks as usual
+    // (q14-protect3, n6: the window holds until the oop dunk it starts has ENDED - tied to that run, the duration is
+    // only the grace for a dunk that never starts)
+    if (TITAN.blockBy === 'harden') pl.block.harden(p, { dur: TITAN.gather + 0.6 + 1.4, source: ctx.ab.id, untilAct: ACT.DUNK, ...TITAN.harden });
+    else pl.block.unblockable(p, { by: TITAN.blockBy, dur: TITAN.gather + 0.6 + 1.4, source: ctx.ab.id, untilAct: ACT.DUNK });
     watchFinish(ctx, 'titan');
     // the slam: the nearest standing enemy under the rim is stunned (once)
     const off = ctx.bus.on(FINISH_EV.RIM, (e) => {
@@ -614,7 +620,7 @@ registerAbility({
     const p = ctx.p, E = ctx.engine;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
     if (!p.ball) return ASCEND.noBall;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     const d = rimDist(p, E);
     if (d > ASCEND.maxD) return ASCEND.far;
     if (d < ASCEND.minD) return ASCEND.near;
@@ -675,7 +681,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     return posterCheck(p, ctx.engine) || notCleared(ctx) || slotBusy(ctx);
   },
   start(ctx) {
@@ -693,7 +699,7 @@ registerAbility({
     // the defender is framed: he sets to stop it (held in place through the attack; the slam throws him)
     if (q) E.freeze(q, POSTER.frame + 1.0 + 0.8, { by: p, source: ctx.ab.id, id: 'silver.framed', name: null });
     scoreBound(ctx, 'poster', POSTER.pts);
-    pl.block.unblockable(p, { by: 'all', dur: POSTER.frame + 1.0 + 1.6, source: ctx.ab.id });
+    pl.block.unblockable(p, { by: 'all', dur: POSTER.frame + 1.0 + 1.6, source: ctx.ab.id, untilAct: ACT.DUNK });   // (q14-protect3: to the dunk's end)
     const off = ctx.bus.on(FINISH_EV.RIM, (e) => {
       if (e.who !== p || D.thrown) return;
       D.thrown = true;

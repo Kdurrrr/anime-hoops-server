@@ -32,12 +32,20 @@ import { ID, PALETTE, CHAIN, DRIBBLE, DRIVE, FADE, UPASS, FORCED, ULAYUP, REACH,
 import { playOf, slotBusy, occupy, release, drive, blink, ankle, universalShot, directorReserve, SURE, FLOP, FLOP_CAPS, ACT, PROT } from './play.js';
 import { unit, fwdOf, rgtOf, angleBetween, dist, at, rimOf, threeLineDist, looksAt, opponentsInFront, pickTeammate, inPaint } from './court.js';
 import { CAUSE, EV, PASS_CAT } from '../../play/contracts.js';
+import { registerGuardRule } from '../../play/guard.js';
+
+// (q14-protect3, n13: a Style's take of a grounded holder respects his ability-steal frames - Emperor's Defense's paint
+// steal is the documented exception, "takes the ball, guaranteed ... through dribble frames" (docs/anime/emperor.md):
+// its own attack id, with a 'pass' row for those frames in the guard matrix, so play.contest lets it through and nothing
+// else)
+registerGuardRule('emperor.defense', PROT.STEAL_ABILITY, 'pass');
 import { SHOOT_EV, launch, flightTime } from '../../play/shoot.js';
 import { ppMods } from '../../parity/index.js';
 import { directorFor } from '../../anim/timeline.js';
 import { multiDefenderUltimate, EMPEROR_SEGMENTS } from '../../anim/templates.js';
 import { ICONS } from './icons.js';
 import { AI, COUNTER, PERSONALITY } from './ai.js';
+import { moveBusy } from '../../core/moves.js';
 
 const stop = (ctx, k = 'drive', why = 'phase') => { const d = ctx.data[k]; if (d && !d.done) d.stop?.(why); ctx.data[k] = null; };
 const on = (ctx, type, fn) => { const off = ctx.layer.bus.on(type, fn); ctx.onEnd(off); return off; };
@@ -79,7 +87,7 @@ registerAbility({
   acquire: { window: DRIBBLE.acquireWindow, reasons: ['Enemy player must be close to you!'] },
   check(ctx) {
     const p = ctx.p;
-    if (p.move && !p.move.dribble && !playOf(ctx.layer)) return 'busy';
+    if (moveBusy(p) && !playOf(ctx.layer)) return 'busy';
     if (!confronted(ctx)) return 'Enemy player must be close to you!';
     return slotBusy(ctx);
   },
@@ -655,7 +663,7 @@ registerAbility({
       // Emperor in the decisive spot (between the driver and the rim), the ball taken - guaranteed
       const h = E.attackHoop(q), u = unit(h.x - q.pos.x, h.y - q.pos.y);
       blink(ctx, p, q.pos.x + u.x * 2.4, q.pos.y + u.y * 2.4, { margin: 1, stop: true, face: Math.atan2(-u.y, -u.x) });
-      const r = pl ? pl.ball.transfer(q, p, 'steal', { force: true }) : E.steal(q, p, { shooting: true, how: 'emperorDefense' });
+      const r = pl ? pl.ball.transfer(q, p, 'steal', { force: true, attack: 'emperor.defense' }) : E.steal(q, p, { shooting: true, how: 'emperorDefense' });
       if (!r?.ok) return { ok: false, reason: r?.reason || 'refused' };
       E.stun(q, DEFENSE.victimStun, { by: p, source: ctx.ab.id, name: 'STOPPED' });
       ctx.layer.abilities.unlockFollowup(p, 'a2', ctx.ab, 'emperor.nutmeg', DEFENSE.nutmegWindow, { keepOnAwaken: true });

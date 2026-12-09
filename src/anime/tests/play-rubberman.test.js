@@ -10,6 +10,7 @@
 // Every test guards the ball's integrity every frame.
 //   node tools/anime-test.mjs play-rubberman
 import { makeSim } from './harness.js';
+import { probeAt, refusedOrPunish } from './q14-probe.js';
 import { PROT, PROT_KIND, EV, ACT } from '../play/contracts.js';
 import { cooldownKey, getAbility } from '../core/ability.js';
 import '../styles/rubberman/index.js';
@@ -291,6 +292,20 @@ export const tests = {
       const ok = aw.ok && r.ok && ['reach', 'take', 'throw', 'leap', 'catch', 'dunk', 'slam'].every((x) => st.includes(x))
         && sc.length === 1 && sc[0].pts === DRUMS.pts && stateOf(o, IDS.drums).uses === 0 && o.pl.reserve.list().length === 0 && !running(o, IDS.drums) && o.G.ok();
       return { ok, aw: aw.ok || aw.reason, r: r.ok || r.reason, stages: st, pts: sc.map((e) => e.pts), uses: stateOf(o, IDS.drums).uses, G: o.G.brief() };
+    });
+  },
+  // q14-protect3 (n24): from the catch the once-only slam is committed - an ordinary jump block and steal are refused
+  // at the dunk, an ability block (a special counter) still meets it; the toss off the glass stays exposed
+  async drumsSlamProtected() {
+    return court({ ball: true, at: { d: 30, s: 0 }, others: [{ name: 'Car', d: 40, s: 4 }] }, (o) => {
+      const aw = awaken(o); o.run(0.1);
+      o.pl.ball.transfer(o.p, o.Car, 'steal', { force: true, anyPhase: true }); o.run(0.1);
+      const pr = probeAt(o.sim, o.p, o.Car);
+      const r = o.L.activate(o.p, 'a2', {});
+      for (let i = 0; i < 120 && !pr.seen; i++) o.run(0.05);
+      o.run(1.2); pr.off();
+      const ok = aw.ok && r.ok && pr.seen && pr.ordinaryBlock === 'refused' && refusedOrPunish(pr.ordinarySteal) && pr.abilityBlock === 'open' && o.G.ok();
+      return { ok, r: r.ok || r.reason, probe: pr, G: o.G.brief() };
     });
   },
   // the refusals: from too far ("Too far away from hoop!"); with nobody holding the ball near him

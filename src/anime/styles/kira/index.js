@@ -34,12 +34,14 @@ import { unit, D2, at, aimOf, moveDir, angleBetween } from './court.js';
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
 import LIVE from './live.js';
+import { moveBusy } from '../../core/moves.js';
+import { pickFront } from '../../core/targeting.js';
 
 registerLiveScript(LIVE, [IDS.cine]);
 
 const tick = (L) => Math.round(L.now() * 60);
 const validOpp = (L, p, q) => !!q && q !== p && q.anime?.layer === L && L.engine.inPlay(q) && !L.engine.sameTeam(p, q);
-const busyMove = (p) => !!(p.move && !p.move.dribble);
+const busyMove = (p) => moveBusy(p);   // (request 14 F-G: core/moves.js)
 const on = (ctx, ev, fn) => { const off = ctx.bus.on(ev, fn); ctx.onEnd(off); return off; };
 const stopDash = (D, k = 'dash', why = 'stop') => { const h = D[k]; if (h && !h.done) h.stop?.(why); D[k] = null; };
 const NEEDS_PLAY = 'needs the play layer';
@@ -75,15 +77,9 @@ function turnover(L, by, q, dir) {
 
 // ---------------------------------------------------------------- lookups (ai.js reads them too)
 // Written Fate's target: the nearest standing opponent in front within WRITE.r
+// (request 14 F-A: the forgiving front pick - a touch radius, prediction, line-of-sight priority, cones >= 0.8 rad)
 export function fateTarget(L, p, dir = aimOf(L, p)) {
-  let best = null;
-  for (const q of L.engine.opponentsOf(p)) {
-    if (!validOpp(L, p, q) || q.down) continue;
-    const v = { x: q.pos.x - p.pos.x, y: q.pos.y - p.pos.y }, d = Math.hypot(v.x, v.y);
-    if (d > WRITE.r || (d > 0.6 && angleBetween(dir, v) > WRITE.cone)) continue;
-    if (!best || d < best.d) best = { q, d };
-  }
-  return best?.q || null;
+  return pickFront(p, L.engine, { dir, range: WRITE.r, cone: WRITE.cone, status: L.status, filter: (q) => validOpp(L, p, q) })?.q || null;
 }
 // is q under one of p's Heart Attack marks?
 export const markedBy = (L, p, q) => !!playOf(L)?.feed?.list(q)?.some((W) => W.by === p && W.source === IDS.heartAttack && W.state === 'live');

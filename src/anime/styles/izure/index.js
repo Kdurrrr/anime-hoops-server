@@ -35,6 +35,7 @@ import { unit, D2, at, r2, rimOfP, rimDist, toRim, whereOf, nearestOpponent } fr
 import { chainOf, stageOf } from './chain.js';
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
+import { moveBusy } from '../../core/moves.js';
 
 const NEEDS_PLAY = 'needs the play layer';
 const INSTINCTS = ['izure.instinct1', 'izure.instinct2', 'izure.instinct3'];
@@ -112,7 +113,7 @@ function instinctCheck(ctx, k) {
   const p = ctx.p;
   if (!playOf(ctx.layer)) return NEEDS_PLAY;
   if (!p.ball) return CHAIN.noBall;
-  if (p.move && !p.move.dribble) return 'busy';
+  if (moveBusy(p)) return 'busy';
   if (stageOf(p, ctx.layer) !== k) return 'not this step';
   return slotBusy(ctx);
 }
@@ -307,7 +308,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     return slotBusy(ctx);
   },
   resolve(ctx) {
@@ -409,7 +410,7 @@ registerAbility({
     const p = ctx.p, E = ctx.engine;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
     if (!p.ball) return FAKE.noBall;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (rimDist(p, E) > FAKE.range) return FAKE.tooFar;
     return slotBusy(ctx);
   },
@@ -484,7 +485,7 @@ registerAbility({
     const p = ctx.p, E = ctx.engine;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
     if (!p.ball) return TRY.noBall;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (!E.attackHoop(p)) return 'no hoop';
     if (rimDist(p, E) > TRY.range) return TRY.tooFar;
     return slotBusy(ctx);

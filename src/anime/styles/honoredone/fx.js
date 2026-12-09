@@ -53,14 +53,19 @@ function profile(awake = false) {
     clocks: { fast: 3, med: 0.9, slow: 0.3, slowDepth: 0.12, expand: 0.03 },
     base: {
       outline: { cols: [C.main, awake ? C.violet : C.deep], thick: [0.2, 0.35], pulse: 0.6, protrude: [1, awake ? 2 : 1], alpha: [0.3, awake ? 0.75 : 0.4], add: true },
-      tongues: [{ variant: 'lick', rate: [0.3, awake ? 2.4 : 0.9], max: [1, awake ? 3 : 1], len: [0.2, awake ? 0.6 : 0.3], w: [1, 1], life: [0.3, 0.4], cols: awake ? [C.violet, C.magenta, C.purpleCore] : [C.main, C.deep], rise: 0.8, bend: 0.3, spread: 0.5, curl: 0.5, stretch: 0.3, h: [0.4, 1.6], front: 0.3 }],
+      tongues: [],
       light: { col: awake ? C.violet : C.main, r: [0.6, awake ? 1.3 : 0.8], k: [0.04, awake ? 0.15 : 0.07] },
     },
     comps: [
       { type: 'emit', def: 'honoredone.inward', rate: [0.3, awake ? 3 : 1.0], at: 'body', clock: 'slow' },
       ...(awake ? [{ type: 'emit', def: 'honoredone.star', rate: [0.2, 1.2], at: 'body', clock: 'slow' }] : []),
     ],
-    trail: { style: 'ribbon', joint: 'body', cols: [C.cyan, C.main, C.deep], core: C.blueCore, edge: C.main, width: 0.08, life: 0.16, minSpeed: 11, maxSpeed: 26, blend: 'add', k: [0.1, 0.5] },
+    // (q14) aura family SPATIAL: the infinity - thin incomplete ellipses at three heights turning against each other
+    // (a gap he keeps round him), lens-shaped seams opening in the air that bend what is behind them, everything
+    // pressed inward on the strong moments. Awakened, the seams turn violet (Blue and Red combined).
+    family: { type: 'spatial', seams: awake ? [1, 3] : [0, 1], seamLen: [1.4, 2.2], curve: 0.6, life: [0.7, 1.3], r: 1.6, h: [0.3, 0.9], open: awake ? 4 : 3, refract: 2, refractR: 0.5, layers: awake ? [2, 3] : [1, 2], sides: 0, spin: 0.16, fill: 0.12, compress: 0.25, cols: [C.blueCore, C.deep, awake ? C.cyan : C.main], front: 0.5 },
+    states: { idle: 0.3, walk: 0.45, sprint: 0.85, dribble: 0.55, awakened: 0.22, ability: 0.32 },
+    trail: { style: 'smear', joint: 'body', cols: [C.cyan, C.main, C.deep], core: C.blueCore, edge: C.main, width: 0.08, life: 0.16, minSpeed: 11, maxSpeed: 26, blend: 'add', k: [0.1, 0.5] },
     motion: { accel: { thr: 30, every: 0.18, acts: [{ v: 'honoredone.drag', n: 1, dir: 'with' }] } },
     react: { footPlant: [] },
     impacts: {

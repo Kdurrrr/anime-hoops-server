@@ -8,7 +8,9 @@
 //     failedStealAnkle) - no roll; an immune stealer (Unbreakable) is just refused;
 //   - into i-frames (a pump fake, an ability window) or PROT.BALL: refused - a plain recovery, nobody falls;
 //   - an airborne holder's ball (a shooter in the air): a deflection (parity steal.air), a block-class event that
-//     respects block protection - never a steal;
+//     respects block protection - never a steal. Request 14 (play.contest): the same decision as an ordinary jump
+//     block - PROT.BLOCK, PROT.CINE / score.cine, a committed score, a hardened window (a swipe never meets its apex
+//     rule) - and the dunk side rule (never from behind); a refused one is a plain recovery;
 //   - nothing in reach for the whole window: a whiff - a plain recovery (steal.whiffAnkle off).
 // The hitbox: the handler within steal.range x steal.dirMul[front|side|rear] (where the stealer stands relative to the
 // handler's facing), inside the stealer's reach cone around his lunge direction, the ball no higher than steal.maxZ
@@ -112,11 +114,19 @@ export function install(play) {
     else if (result === 'deflect') S.deflects++;
     play.emit(EV.STEAL, { who: p, target: q, result, side, ability, ...extra });
   }
-  // what an ordinary (or ability) steal does to q's ball right now: { out: OPEN | ANKLE | REFUSED, why }
-  function outcome(p, q, { ability = false, pierce = [] } = {}) {
-    if (play.protect.has(q, PROT.BALL)) return { out: STEAL_OUT.REFUSED, why: 'ball' };
-    const o = play.protect.stealOutcome(p, q, { ability, pierce });
-    if (o.out !== STEAL_OUT.OPEN) return { out: o.out, why: o.window?.kind || 'protected' };
+  // what an ordinary (or ability) steal does to q's ball right now: { out: OPEN | ANKLE | REFUSED, why, dec }
+  // (request 14: decided by play.contest - the steal windows, dribble frames, exposed sides, PROT.BALL, PROT.CINE,
+  // score.cine and a committed score; the shot rules below stay the steal's own)
+  function outcome(p, q, { ability = false, pierce = [], attack = null } = {}) {
+    const dec = play.contest?.attempt ? play.contest.attempt('steal', { defender: p, target: q, ability, pierce, attack }) : null;
+    if (dec) {
+      if (dec.out === 'punish') return { out: STEAL_OUT.ANKLE, why: dec.why, dec };
+      if (dec.out === 'refused') return { out: STEAL_OUT.REFUSED, why: dec.why === PROT.BALL ? 'ball' : dec.why || 'protected', dec };
+    } else {
+      if (play.protect.has(q, PROT.BALL)) return { out: STEAL_OUT.REFUSED, why: 'ball' };
+      const o = play.protect.stealOutcome(p, q, { ability, pierce });
+      if (o.out !== STEAL_OUT.OPEN) return { out: o.out, why: o.window?.kind || 'protected' };
+    }
     if (!ability) {
       // the rules the research gives for shots, belt and braces (A5 opens the windows itself)
       // (the fake motion only: the root after it is stealable - bbz-gameplay §11, A5's i-frame window covers 'fake')
@@ -124,7 +134,7 @@ export function install(play) {
       if (fk && fk.phases[fk.i]?.[0] === 'fake' && P('fake.protect')) return { out: STEAL_OUT.REFUSED, why: 'pumpFake' };
       if (play.actions.is(q, ACT.SHOOT) && !P('steal.shotPrep')) return { out: STEAL_OUT.REFUSED, why: 'shotPrep' };
     }
-    return { out: STEAL_OUT.OPEN, why: null };
+    return { out: STEAL_OUT.OPEN, why: null, dec };
   }
 
   function resolveSteal(p, q, run, g) {
@@ -133,9 +143,13 @@ export function install(play) {
     if (airborne(q)) {
       // the ball in the air with its holder: a block-class deflection, never a steal
       if (P('steal.air') !== 'deflect') return false;
-      if (play.protect.has(q, PROT.BLOCK) || play.protect.has(q, PROT.BALL)) { run.data.result = 'refused'; toRecovery(run); report(p, q, 'refused', g.side, false, { why: 'block' }); return { result: 'refused' }; }
+      const refuse = (why) => { run.data.result = 'refused'; toRecovery(run); report(p, q, 'refused', g.side, false, { why }); return { result: 'refused', side: g.side }; };
+      const dec = play.contest?.attempt ? play.contest.attempt('deflect', { defender: p, target: q, ability: false }) : { out: play.protect.has(q, PROT.BLOCK) || play.protect.has(q, PROT.BALL) ? 'refused' : 'open' };
+      if (dec.out !== 'open') return refuse(dec.out === 'harden' ? 'hardened' : 'block');
+      // (the dunk side rule of the block: a dunk is never deflected from behind)
+      if (play.actions.is(q, ACT.DUNK) && play.block?.dunkSide?.(q, p) === 'rear') return refuse('side');
       const dx = q.ball.x - p.pos.x, dy = q.ball.y - p.pos.y, l = Math.hypot(dx, dy) || 1, pop = P('block.pop');
-      const r = play.ball.loose(q, { by: p, why: 'deflect', vel: { vx: (dx / l) * pop.back, vy: (dy / l) * pop.back, vz: pop.up } });
+      const r = play.ball.loose(q, { by: p, why: 'deflect', vel: { vx: (dx / l) * pop.back, vy: (dy / l) * pop.back, vz: pop.up }, contest: dec });
       if (!r.ok) return false;
       endBallRuns(q, 'deflected');
       run.data.result = 'deflect'; toRecovery(run);
@@ -154,8 +168,17 @@ export function install(play) {
       report(p, q, 'refused', g.side, false, { why: o.why });
       return { result: 'refused', side: g.side };
     }
-    const r = play.ball.transfer(q, p, 'steal');
-    if (!r.ok) return false;                                // (contested this frame: the window stays open)
+    const r = play.ball.transfer(q, p, 'steal', { contest: o.dec || { out: 'open' } });
+    if (!r.ok) {
+      // (q14-protect3: a gate that says no for good - a reservation's ball - answers 'refused' at once; anything else
+      // was contested this frame: the window stays open)
+      if (r.reason === REASON.RESERVED || r.reason === 'ball reserved' || r.reason === 'protected') {
+        run.data.result = 'refused'; toRecovery(run);
+        report(p, q, 'refused', g.side, false, { why: r.reason === 'protected' ? 'protected' : 'reserved' });
+        return { result: 'refused', side: g.side };
+      }
+      return false;
+    }
     run.data.result = 'steal';
     endBallRuns(q, 'stolen');
     play.actions.end(p, 'stole', ACT.STEAL);
@@ -184,17 +207,17 @@ export function install(play) {
   // frame and puts it back on dispose - reported to the lead.)
   const offHands = addHandFilter(() => false, world);
 
-  function resolveAbility(p, q, { pierce = [] } = {}) {
+  function resolveAbility(p, q, { pierce = [], attack = null } = {}) {
     if (!p || !q?.ball || q === p) return { ok: false, reason: REASON.NO_TARGET, out: null };
     if (p.ball) return { ok: false, reason: REASON.HAS_BALL, out: null };
-    const o = outcome(p, q, { ability: true, pierce });
+    const o = outcome(p, q, { ability: true, pierce, attack });
     if (o.out === STEAL_OUT.ANKLE) {
       report(p, q, 'ankle', null, true, { why: o.why });
       play.ankle?.trigger?.(p, q, { cause: CAUSE.FAILED_STEAL_ANKLE, source: 'ability' });
       return { ok: false, reason: 'ankle', out: o.out };
     }
     if (o.out === STEAL_OUT.REFUSED) { report(p, q, 'refused', null, true, { why: o.why }); return { ok: false, reason: 'protected', out: o.out }; }
-    const r = play.ball.transfer(q, p, 'steal');
+    const r = play.ball.transfer(q, p, 'steal', { contest: o.dec || { out: 'open' } });
     if (!r.ok) return { ok: false, reason: r.reason, out: o.out };
     endBallRuns(q, 'stolen');
     defStats(play, p).attempts++;

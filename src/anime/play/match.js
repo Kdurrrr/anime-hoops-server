@@ -225,6 +225,8 @@ export class AnimeMatch {
     const p = scorer || this.restarterOf(team) || this.restarterOf(1 - team);
     this.setState('restart', 'after a score', { who: p, team });
     this.endActions('restart');
+    // (request 14 §28: the ball-bound ability runs and the score transactions of the old possession end here)
+    this.play.endBallWork?.('restart');
     this.clearBalls();
     if (this.rules.reposition) this.formation(team);
     if (scorer) this.play.inbound?.place?.(this, scorer, team);
@@ -258,7 +260,7 @@ export class AnimeMatch {
     }
     this.score[team] += v;
     this.log.push({ team, pts: v, by: by || rec?.by || null, t: this.time, clock: this.clock, buzzer, what: rec?.tech || rec?.cat || null });
-    this.play.emit(EV.MATCH + 'score', { who: by || rec?.by || null, team, pts: v, buzzer, score: [this.score[0], this.score[1]] });
+    this.play.emit(EV.MATCH + 'score', { who: by || rec?.by || null, team, pts: v, buzzer, score: [this.score[0], this.score[1]], key: key && typeof key === 'object' ? key : null });
     // who restarts: the inbound rule first ('scoredOn': the team scored on; 'scorer': the scoring team, its scorer
     // passes it in), else parity match.afterScore
     const scorer = by || rec?.by || null, I = this.rules.inbound;

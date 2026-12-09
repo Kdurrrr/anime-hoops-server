@@ -6,6 +6,7 @@
 // beyond the arc), a determinism hash, no leaks.
 //   node tools/anime-test.mjs play-switcher
 import { makeSim } from './harness.js';
+import { probeAt, refusedOrPunish } from './q14-probe.js';
 import { EV, PROT, ACT } from '../play/contracts.js';
 import { rimOf } from '../play/shoot.js';
 import { DEV } from '../balance.js';
@@ -150,6 +151,24 @@ export const tests = {
       const held = await court({ at: { d: 26, s: 0 } }, async (q) => q.awaken());
       const ok = r.ok && off[0] === 'switcher.cursedDash' && off[1] === 'switcher.switch' && on[0] === 'switcher.brothers' && on[1] === 'switcher.imagination' && !held.ok;
       return { ok, r: r.ok ? 'ok' : r.reason, off, on, held: held.reason };
+    });
+  },
+  // q14-protect3 (n4 / n22): Brothers' steal frames go on INTO its dunk (an ability steal there is refused - it was
+  // open between the slot's release and the rim); the dunk itself stays the ordinary dunk resolution, so an ordinary
+  // jump block is open (docs/anime/switcher.md "Brothers' dunk goes through the ordinary dunk resolution")
+  async brothersDunkSteals() {
+    return inMatch(async ({ sim, m, p, L, pl, h, A }) => {
+      pl.ball.restart(A, { why: 'test' }); sim.run(0.05, null, NO_STOP);
+      L.meters.add(p, 'awaken', 1); L.activate(p, 'awaken'); sim.run(AWAKEN.hold + 0.25, null, NO_STOP);
+      pl.ball.restart(p, { why: 'test' }); sim.run(0.05, null, NO_STOP);
+      place(sim, p, h.x + h.dir * 30, h.y + 4, h.dir > 0 ? Math.PI : 0); place(sim, A, h.x + h.dir * 40, h.y - 20, 0);
+      sim.run(0.05, null, NO_STOP);
+      m.needClear = [false, false];
+      const pr = probeAt(sim, p, A);
+      const r = L.activate(p, 'a1', {});
+      sim.run(4, null, NO_STOP); pr.off();
+      const ok = r.ok && pr.seen && refusedOrPunish(pr.ordinarySteal) && pr.abilitySteal === 'refused' && pr.ordinaryBlock === 'open';
+      return { ok, r: r.ok || r.reason, probe: pr };
     });
   },
   async brothersDunk() {

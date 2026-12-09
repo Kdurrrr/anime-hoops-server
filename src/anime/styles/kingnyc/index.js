@@ -40,6 +40,7 @@ import { startFloater, shotInPrep } from './floater.js';
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
 import LIVE from './live.js';
+import { moveBusy, dashPlan, dashInto } from '../../core/moves.js';
 
 const at = (p) => ({ x: p.pos.x, y: p.pos.y, z: p.z || 0 });
 const NEED_PLAY = 'needs the play layer';
@@ -113,7 +114,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEED_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (!redlineSpot(p, ctx.engine)) return REDLINE.toast;
     return slotBusy(ctx);
   },
@@ -191,13 +192,24 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEED_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
-    if (!counterTarget(p, ctx.engine)) return COUNTER.toast;
+    if (moveBusy(p)) return 'busy';
+    // (request 14 §16 F-C: a directional move - nobody in front is no refusal; the step goes into the open)
     return slotBusy(ctx);
   },
   start(ctx) {
     const p = ctx.p, D = ctx.data, q = counterTarget(p, ctx.engine);
     D.eid = eidOf(ctx, 'counterStep'); D.from = at(p); D.q = q;
+    if (!q) {
+      // the open step: along the stick (else the rim line), the first defender met on the way is the one stunned
+      const s0 = ctx.intent?.dir && (ctx.intent.dir.x || ctx.intent.dir.y) ? ctx.intent.dir : rimAng(p, ctx.engine);
+      D.plan = dashPlan(p, ctx.engine, { dir: s0, dist: COUNTER.open });
+      D.F = D.plan.dir;
+      occupy(ctx, [['turn', COUNTER.turn], ['wrap', COUNTER.wrap], ['out', COUNTER.out]], { protect: DRIB(['turn', 'wrap']), move: 'scripted' });
+      faceBody(p, Math.atan2(D.F.y, D.F.x));
+      gcd(ctx);
+      ctx.emit('kingnyc:counterStep', { stage: 'turn', at: D.from, victim: null, victimAt: null, side: 0, dir: D.F, eid: D.eid, open: true });
+      return;
+    }
     D.F = unit(q.pos.x - p.pos.x, q.pos.y - p.pos.y); D.R = { x: -D.F.y, y: D.F.x };
     D.s = sideOf(ctx, D.R);
     occupy(ctx, [['turn', COUNTER.turn], ['wrap', COUNTER.wrap], ['out', COUNTER.out]], { protect: DRIB(['turn', 'wrap']), move: 'scripted' });
@@ -211,14 +223,35 @@ registerAbility({
   enter: {
     wrap(ctx) {
       const p = ctx.p, D = ctx.data, q = D.q;
+      if (D.plan) {
+        const E = ctx.engine, pl = playOf(ctx.layer);
+        D.dash = dashInto(ctx, D.plan, { dur: COUNTER.wrap + COUNTER.out * 0.9, face: Math.atan2(D.F.y, D.F.x), act: slotId(ctx.ab.id), onMeet: (m) => {
+          D.q = m;
+          if (E.inPlay(m) && !m.down && guardOpen(pl, m, 'kingnyc.counterStep', p)) { E.stun(m, COUNTER.stun, { by: p, source: ctx.ab.id, name: 'COUNTER STEP' }); D.stunned = true; }
+        } });
+        ctx.data.leg = D.dash.handle;
+        ctx.emit('kingnyc:counterStep', { stage: 'wrap', at: at(p), to: D.plan.to, around: null, side: 0, eid: D.eid, open: true });
+        return;
+      }
       const W = { x: q.pos.x + D.R.x * D.s * COUNTER.wrapR, y: q.pos.y + D.R.y * D.s * COUNTER.wrapR };
       D.W = leg(ctx, W, COUNTER.wrap * 0.9, Math.atan2(D.F.y, D.F.x));
       ctx.emit('kingnyc:counterStep', { stage: 'wrap', at: at(p), to: D.W, around: at(q), side: D.s, eid: D.eid });
     },
   },
+  step(ctx) { ctx.data.dash?.step(); },
   resolve(ctx) {
     const p = ctx.p, D = ctx.data, q = D.q, pl = playOf(ctx.layer), E = ctx.engine;
     if (!p.ball) return { ok: false, reason: 'ball lost' };
+    if (D.plan) {
+      // (the open step: the speed burst only after a defender was met; the whiff rule otherwise - checked at the end)
+      if (D.q) {
+        ctx.layer.status.apply(p, { id: 'kingnyc.counterStep.speed', name: 'COUNTER STEP', cat: 'buff', family: 'kingnyc.speed', show: false, dur: COUNTER.speedDur, source: ctx.ab.id, by: p,
+          caps: { 'pp.move.run': { mul: COUNTER.speed }, 'pp.move.ballRun': { mul: COUNTER.speed } } });
+        refreshMods(pl, p);
+      }
+      ctx.emit('kingnyc:counterStep', { stage: 'out', at: at(p), to: D.plan.to, victim: D.q, victimAt: D.q ? at(D.q) : null, stunned: !!D.stunned, dir: D.F, eid: D.eid, open: true });
+      return { ok: true, result: { victim: D.q?.name ?? null, stunned: !!D.stunned, open: true } };
+    }
     // past him: that defender alone is stunned
     let stunned = false;
     if (q && E.inPlay(q) && !q.down && D2(q.pos, p.pos) <= COUNTER.wrapR + 3 && guardOpen(pl, q, 'kingnyc.counterStep', p)) { E.stun(q, COUNTER.stun, { by: p, source: ctx.ab.id, name: 'COUNTER STEP' }); stunned = true; }
@@ -230,7 +263,11 @@ registerAbility({
     ctx.emit('kingnyc:counterStep', { stage: 'out', at: at(p), to, victim: q, victimAt: at(q), stunned, dir: D.F, eid: D.eid });
     return { ok: true, result: { victim: q?.name ?? null, stunned } };
   },
-  end(ctx) { stopLeg(ctx, 'end'); },
+  end(ctx, why) {
+    // (an open step that ran its course and met nobody: the whiff rule - Counter Step's is 'refund')
+    if (ctx.data.plan && !ctx.data.q && why === 'done') ctx.whiff('nobody met');
+    stopLeg(ctx, 'end');
+  },
 });
 
 // ================================================================ V (off ball): CLASH (the movement QTE)
@@ -327,7 +364,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEED_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (!driveSpot(p, ctx.engine)) return DRIVE.toast;
     return slotBusy(ctx);
   },
@@ -367,7 +404,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEED_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (!oppHalf(p, ctx.engine)) return FLOATER.toastSide;
     return slotBusy(ctx);
   },
@@ -464,7 +501,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEED_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     const T = clutchTarget(p, ctx.engine);
     if (T.why) return T.why;
     return slotBusy(ctx);

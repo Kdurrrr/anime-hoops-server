@@ -7,9 +7,12 @@ import { ID, PALETTE as C } from './config.js';
 import { KAGUNE } from './index.js';
 import { defineV } from '../../fx/prims.js';
 import { definePose, H } from '../../anim/pose.js';
+import { registerUlt } from '../../live/ult.js';
+import { ultKit } from './live.js';
 import { PPF, HZ } from '../../../config.js';
+import { tendril, FOUR } from './kagune.js';
 
-const HAND = 1.9, HEAD = 3.4, CHEST = 2.6, TAU = Math.PI * 2;
+const HAND = 1.9, HEAD = 3.4, CHEST = 2.6;
 let defined = false;
 function defineAll() {
   if (defined) return;
@@ -33,47 +36,16 @@ definePose('ghoul.lunge', { in: 0.04, out: 0.16, dur: 0.4, at(p, u, t, o, P) {
 } });
 
 // ------------------------------------------------------------ the kagune (the 'ghoul.kagune' prop kind)
-const chains = new Map();
-const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h; };
-function pxLine(c, x0, y0, x1, y1, w) {
-  const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0))), r = Math.max(1, Math.round(w));
-  for (let i = 0; i <= n; i++) { const k = i / n; c.fillRect(Math.round(x0 + (x1 - x0) * k - r / 2), Math.round(y0 + (y1 - y0) * k - r / 2), r, r); }
-}
-// a snappy sway: holds near its extremes and whips across (tense, not a smooth sine)
-const snap = (x) => { const s = Math.sin(x); return Math.sign(s) * Math.pow(Math.abs(s), 0.35); };
-export function drawKagune(c, X, Y, pr, { p, t, form }) {
-  const n = pr.n || 1, segs = 6, L = ((pr.h ?? 3) * PPF) / segs, back = Math.cos(p.facing || 0) >= 0 ? -1 : 1;
+// (q14) Drawn by kagune.js tendril(): the same tapering, segmented, pointed limbs as the Awakening and the ultimate,
+// rooted at the anchor on his lower back, each on its own sway clock, leaning away from where he runs. Pure: no chain
+// state. One kagune rises behind him; two or more fan out in pairs (low ones sideways, high ones up and curling).
+const SOLO = { side: 1, elev: 1.25, curl: 0.5, f: 0.75, ph: 1.3, L: 1 };
+export function drawKagune(c, X, Y, pr, { p, t }) {
+  const n = Math.min(4, pr.n || 1), vx = p.vel?.x ?? p.vx ?? 0, lean = Math.max(-0.5, Math.min(0.5, -vx / 30));
+  const map = (dx, dy, dz) => [X + dx * PPF, Y + (dy - dz * HZ) * PPF];
   for (let k = 0; k < n; k++) {
-    const key = `${form?.uid ?? 0}|${pr.id}|${k}`, h = hash(key);
-    let S = chains.get(key);
-    if (!S) { S = { pts: Array.from({ length: segs + 1 }, () => [X, Y]), t }; chains.set(key, S); }
-    const dt = Math.min(0.1, Math.max(0, t - S.t)); S.t = t;
-    // four kagune: two high, two low, in pairs to either side of the spine
-    const side = n > 1 ? (k % 2 ? 1 : -1) : 0, lvl = n > 2 ? (k < 2 ? -0.9 : -0.35) : -0.7;
-    const f = 0.7 + ((h % 89) / 89) * 0.9, ph = ((h >> 8) % 628) / 100, amp = 0.25 + ((h >> 16) % 25) / 100;
-    const P = S.pts; P[0][0] = X + side * 2; P[0][1] = Y;
-    const follow = 1 - Math.exp(-dt * 22);
-    for (let i = 1; i <= segs; i++) {
-      const w = snap(t * f * TAU * 0.5 + ph - i * 0.4) * amp * (i / segs);
-      const a = Math.atan2(lvl, back) + side * 0.55 * (back < 0 ? -1 : 1) + w;
-      const tx = P[i - 1][0] + Math.cos(a) * L, ty = P[i - 1][1] + Math.sin(a) * L;
-      P[i][0] += (tx - P[i][0]) * follow; P[i][1] += (ty - P[i][1]) * follow;
-      const dx = P[i][0] - P[i - 1][0], dy = P[i][1] - P[i - 1][1], d = Math.hypot(dx, dy) || 1;
-      P[i][0] = P[i - 1][0] + (dx / d) * L; P[i][1] = P[i - 1][1] + (dy / d) * L;
-    }
-    const w0 = (pr.px || 3) * Math.max(1, PPF / 8);
-    for (let i = 1; i <= segs; i++) {
-      const taper = i === segs ? 0.35 : 1 - (i - 1) / (segs + 1);
-      c.globalAlpha = 0.95;
-      c.fillStyle = C.black; pxLine(c, P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], w0 * taper + 1);
-      c.fillStyle = i === segs ? pr.col2 || C.red : pr.col || C.crimson; pxLine(c, P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], w0 * taper);
-      if (i < segs) {
-        // a dark plate at each joint (the segmented look) and a pale glint along the core
-        c.fillStyle = C.burgundy; const r = Math.max(1, Math.round(w0 * taper * 0.8)); c.fillRect(Math.round(P[i][0] - r / 2), Math.round(P[i][1] - r / 2), r, r);
-        c.fillStyle = C.red; c.globalAlpha = 0.6; pxLine(c, P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], 1);
-      }
-    }
-    c.globalAlpha = 1;
+    const K = n === 1 ? SOLO : FOUR[n === 2 ? k * 2 + 1 : k];
+    tendril(c, map, { ...K, n: 7, L: (pr.h ?? 3) * K.L, grow: 1, t, elev: K.elev + lean * K.side, sway: 0.28, w0: (pr.px || 3) + 1, back: 0.3, a: 0.95 });
   }
 }
 
@@ -83,16 +55,19 @@ function auraProfile(awake) {
     clocks: { fast: 9, med: 1.4, slow: 0.12, slowDepth: 0.14, expand: 0.05 },
     base: {
       outline: { cols: [C.black, C.crimson], thick: [0.2, awake ? 0.7 : 0.45], pulse: 1.1, protrude: [1, awake ? 4 : 2], alpha: [0.5, 1], add: false },
-      tongues: [{ variant: 'flame', rate: [1, awake ? 6 : 3], max: [1, 3], len: [0.5, awake ? 1.2 : 0.8], w: [1, 2], life: [0.18, 0.3], cols: [C.red, C.crimson, C.burgundy], rise: 1, bend: 0.5, spread: 0.6, curl: 0.3, stretch: 0.6, h: [0.3, 0.9], front: 0.45 }],
+      tongues: [],
       light: { col: C.crimson, r: [1, 1.6], k: [0.08, 0.22] },
     },
-    comps: [{ type: 'pressureDisc', r: [0.6, 0.85], col: C.black, col2: C.burgundy, density: [0.3, 0.5] }, { type: 'emit', def: 'ghoul.mote', rate: [2, 7], at: 'body', clock: 'med' }],
-    trail: { style: 'blade', joint: 'feet', cols: ['#ffffff', C.red, C.crimson], core: '#ffffff', width: 0.14, life: 0.2, minSpeed: 6, maxSpeed: 15, k: [0.3, 1] },
+    // (q14) the ORGANIC family: kagune rooted at the hips - tapering, tense (whip, not rubber), pointed, curling - never
+    // a creature. One short one flickers out at rest; four long ones awakened. Idle low, awakened high.
+    family: { type: 'organic', n: awake ? [2, 4] : [0, 1], roots: 'hips', len: awake ? [1.4, 2.8] : [0.6, 1.3], thick: [4, 1], segs: 8, sway: 0.3, swayFreq: 1.1, cycle: awake ? [1.6, 2.6] : [1.2, 2.0], extend: 0.25, retract: 0.12, tension: 0.85, curl: 0.8, up: 0.45, tip: 'point', lag: 1.2, cols: ['#ff6f8f', C.crimson, C.black], front: 0.2 },
+    states: { idle: 0.3, walk: 0.4, sprint: 0.75, dribble: 0.5, awakened: 0.3 },
+    comps: [{ type: 'emit', def: 'ghoul.mote', rate: [1, awake ? 5 : 2], at: 'body', clock: 'med' }],
+    trail: { style: 'segments', joint: 'feet', cols: [C.red, C.crimson, C.black], core: C.pale, width: 0.1, life: 0.22, minSpeed: 7, maxSpeed: 15, k: [0.2, 0.8] },
     motion: { tear: { thr: 2.6, minSpeed: 8, every: 0.2, acts: [{ v: 'ghoul.ghost', n: 1 }] } },
     react: { takeoff: [{ v: 'ghoul.floor', scale: 0.8 }], land: [{ v: 'ghoul.floor', scale: 0.9 }, { v: 'ghoul.dust', n: 2 }] },
     impacts: {},
   };
-  if (awake) P.comps.push({ type: 'ring', period: 1.0, n: 1, r0: 0.6, r1: [1.1, 1.4], w: 0.03, col: C.crimson, alpha: [0.3, 0.55] });
   return P;
 }
 
@@ -100,6 +75,9 @@ export function installFx(anime) {
   const fx = anime.fx, layer = anime.layer, v2 = fx?.v2, v3 = fx?.v3;
   if (!fx || !layer || !v2 || !v3) return null;
   defineAll();
+  // (q14) his live ultimate overlay (live.js ultKit): registered here, the page only
+  let ultOff = null;
+  try { ultOff = registerUlt(ID, ultKit, { impactFrames: false }); } catch (e) { layer.report?.(e, 'ghoul ult'); }
   const offProp = fx.v4?.registerProp?.(KAGUNE, drawKagune);
   const isMe = (p) => layer.styleOf?.(p)?.id === ID;
   const pt = (a, z = 0, dir = 0) => (a ? { x: a.x ?? a.pos?.x, y: a.y ?? a.pos?.y, z: (a.z || 0) + z, dir } : null);
@@ -121,7 +99,6 @@ export function installFx(anime) {
       r.au?.setLevel?.(awake ? 'max' : zone || (st?.runs || []).some((x) => !x.done && x.ab?.id?.startsWith('ghoul.')) ? 'active' : 'hint');
     }
     for (const [p, r] of recs) if (!anime.world.athletes.includes(p)) { r.au?.detach?.(); recs.delete(p); }
-    if (chains.size > 64) chains.clear();
   }
   anime.hooks.frame.push(() => { try { sync(); } catch (e) { layer.report?.(e, 'ghoul fx sync'); } });
 
@@ -184,29 +161,20 @@ export function installFx(anime) {
   // the move kagune in the air pass: segmented lashes from his back to the point, out and back in `dur`
   anime.hooks.draw.air?.push?.((c) => {
     if (!lashes.length) return;
-    const t = tn(), HZc = HZ;
+    const t = tn();
     for (let i = lashes.length - 1; i >= 0; i--) {
       const L = lashes[i], k = (t - L.t0) / L.dur;
       if (k >= 1 || !anime.world.athletes.includes(L.p)) { lashes.splice(i, 1); continue; }
-      const out = k < 0.45 ? k / 0.45 : 1 - (k - 0.45) / 0.55, p = L.p;
-      const x0 = p.pos.x * PPF, y0 = (p.pos.y - CHEST * HZc) * PPF, x1 = L.to.x * PPF, y1 = (L.to.y - HAND * HZc) * PPF;
-      for (let j = 0; j < L.n; j++) {
-        const bend = (j - (L.n - 1) / 2) * 0.35, segs = 7;
-        let px = x0, py = y0;
-        for (let s = 1; s <= segs; s++) {
-          const u = (s / segs) * out, mx = x0 + (x1 - x0) * u, my = y0 + (y1 - y0) * u, nx = -(y1 - y0), ny = x1 - x0, nl = Math.hypot(nx, ny) || 1;
-          const off = Math.sin(u * Math.PI) * bend * 5;
-          const qx = mx + (nx / nl) * off * PPF / 2, qy = my + (ny / nl) * off * PPF / 2, w = Math.max(1, Math.round(3 * (1 - s / (segs + 1))));
-          c.fillStyle = C.black; pxLine(c, px, py, qx, qy, w + 1);
-          c.fillStyle = s === segs ? C.red : C.crimson; pxLine(c, px, py, qx, qy, w);
-          px = qx; py = qy;
-        }
-      }
+      // (q14) the same limbs as the Awakening (kagune.js), shot out of the lower back at the point and drawn back
+      const out = k < 0.4 ? 1 - (1 - k / 0.4) ** 3 : 1 - ((k - 0.4) / 0.6) ** 3, p = L.p, X = p.pos.x * PPF, Y = (p.pos.y - CHEST * HZ) * PPF;
+      const aim = { dx: L.to.x - p.pos.x, dy: L.to.y - p.pos.y, dz: HAND - CHEST }, D = Math.hypot(aim.dx, aim.dy) + 0.5;
+      const map = (dx, dy, dz) => [X + dx * PPF, Y + (dy - dz * HZ) * PPF];
+      for (let j = 0; j < L.n; j++) tendril(c, map, { n: 8, L: Math.min(16, D) * 1.05, grow: out, side: (Math.sign(aim.dx) || 1) * (j % 2 ? -1 : 1), elev: 0.4 + j * 0.22, curl: 0.4, back: 0.1, t: t + j, f: 1.4, ph: j * 2, sway: 0.12, w0: 3, aim, aimK: 0.9 });
     }
   });
 
   const bus = layer.bus;
   const offs = [bus.on('ability:fail', (e) => { try { if (e.ab?.id?.startsWith('ghoul.') && e.who?.isPlayer) sfx('ghoul.whiff', e.who, { v: 0.35 }); } catch { /* */ } })];
   sync();
-  return { recs, off: () => { offCues(); offProp?.(); for (const o of offs) o(); for (const p of [...ghosts.keys()]) ghostOff(p); lashes.length = 0; chains.clear(); } };
+  return { recs, off: () => { ultOff?.(); offCues(); offProp?.(); for (const o of offs) o(); for (const p of [...ghosts.keys()]) ghostOff(p); lashes.length = 0; } };
 }

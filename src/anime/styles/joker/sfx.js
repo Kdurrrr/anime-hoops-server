@@ -1,6 +1,7 @@
 // JOKER sounds (request 13 s.13): soft smoke hisses, a card flick, a coin-flip shimmer, a deflating fizzle, a laugh-like
 // run of short pitched bursts (original synthesis: a buzzy tone through a vowel-ish band, falling - no recording), a
-// squeaky toy for the duck. All synthesized (fx/sfx.js helpers): original sounds only.
+// squeaky toy for the duck. (q14 s.21 timbre family: THE CLUB ACT - the cackle, paper card riffles and flicks, toy
+// squeaks, a slide whistle, a record scratch, a rimshot, a clown horn; the Awakening's own are live.joker.*.) All synthesized (fx/sfx.js helpers): original sounds only.
 import { defineSfx } from '../../fx/index.js';
 
 // a laugh-like run: n short buzzy bursts, each a little lower, through a moving band (not a voice: a toy-box cackle)
@@ -40,8 +41,10 @@ export function installSfx() {
   defineSfx('joker.throw', (s) => { s.sweep(800, 2200, 0.22, { gain: 0.07, q: 2 }); return 0.24; });
   defineSfx('joker.morph', (s) => { s.sweep(900, 3200, 0.2, { gain: 0.06, q: 3 }); s.bell(2637, 0.3, { gain: 0.04, index: 1, ratio: 2, at: 0.08 }); return 0.4; });
   defineSfx('joker.release', (s) => { s.sweep(1400, 3000, 0.08, { gain: 0.08, q: 2.5 }); s.noise(0.015, { type: 'bandpass', f0: 1600, q: 2, gain: 0.2 }); return 0.1; });
-  // a score: a wobbly carnival chord and a short cackle
+  // a score: the punchline (q14) - the deck riffled up, a rimshot under it, a wobbly carnival chord and a short cackle
   defineSfx('joker.score', (s) => {
+    for (let i = 0; i < 12; i++) s.noise(0.006, { type: 'highpass', f0: 3000 + i * 110, gain: 0.06, at: i * 0.011, attack: 0.0004 });
+    s.osc('sine', 190, 150, 0.1, { gain: 0.22 }); s.osc('sine', 140, 105, 0.12, { gain: 0.24, at: 0.1 }); s.noise(0.3, { type: 'highpass', f0: 6500, gain: 0.05, at: 0.21 });
     s.osc('sawtooth', 262, 247, 0.45, { gain: 0.035, lp: 1500, attack: 0.02 });
     s.osc('sawtooth', 330, 311, 0.45, { gain: 0.03, lp: 1600, attack: 0.03 });
     return Math.max(0.5, cackle(s, { n: 4, f0: 500, step: 0.92, gain: 0.035, at: 0.15 }));

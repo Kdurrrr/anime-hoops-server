@@ -3,6 +3,7 @@
 import { COURT } from '../../../config.js';
 import { CAL } from '../../../shoot/calibration.js';
 import { ARROWS } from '../../../dribble/gestures.js';
+import { FRONT, PICK } from '../../core/targeting.js';
 
 export const MID_X = COURT.x + COURT.w / 2;
 export const unit = (x, y) => { const l = Math.hypot(x, y); return l > 1e-9 ? { x: x / l, y: y / l } : { x: 1, y: 0 }; };
@@ -45,13 +46,15 @@ export function pressArrow(E, p, dir) {
 // Eligible: an opponent in play, on his feet, without the ball, inside `R` of the handler, in front of him (cone around
 // the handler's facing), facing the handler (only someone guarding him bites), and not already onto the new side
 // (`read` ft: he read it). Closest first, at most `max`.
+// (request 14 F-A, q14-protect3 n68: "in front" with core/targeting.js pickFront's forgiveness - the cone at least
+// FRONT.minCone, a body within PICK.touch at any angle, PICK.lead s of his motion; fallen bodies skipped)
 export function eligibleDefenders(p, E, status, { R, cone, facing, read, max, side = null }) {
-  const F = fwdOf(p.bodyFacing), out = [];
+  const F = fwdOf(p.bodyFacing), out = [], C = Math.max(cone, FRONT.minCone);
   for (const q of E.opponentsOf(p)) {
-    if (!E.inPlay(q) || q.down || !q.grounded || q.ball || status.noControl(q)) continue;
+    if (!E.inPlay(q) || q.down || !q.grounded || q.ball || status.noControl(q) || status.hasFlag?.(q, 'fallen')) continue;
     const dx = q.pos.x - p.pos.x, dy = q.pos.y - p.pos.y, d = Math.hypot(dx, dy);
     if (d > R || d < 1e-6) continue;
-    if (angleBetween(F, { x: dx, y: dy }) > cone) continue;
+    if (d > PICK.touch && Math.min(angleBetween(F, { x: dx, y: dy }), angleBetween(F, { x: dx + (q.vel?.x || 0) * PICK.lead, y: dy + (q.vel?.y || 0) * PICK.lead })) > C) continue;
     if (angleBetween(fwdOf(q.facing), { x: -dx, y: -dy }) > facing) continue;
     let lat = 0;
     if (side) { lat = dx * side.x + dy * side.y; if (lat > read) continue; }

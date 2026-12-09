@@ -54,9 +54,10 @@ export function reserve(ctx, who, { kind, prio = 0, ball = false, allow = [], st
 }
 // a finish through the universal dunk: Space where it reads 'dunk'; closer than the layup arc an ability dunk
 // (finish.alleyOop with ability: no gather, the rise from where he stands). -> { ok, reason }
-export function dunkNow(pl, p) {
+// (request 14: protect - play/finish.js protectFinish windows the dunk carries through its own phases)
+export function dunkNow(pl, p, protect = null) {
   const k = pl.finish.kind(p);
-  if (k === 'dunk') { const r = pl.input.press(p, ACT.DUNK, {}); return { ok: !!(r.ok || r.buffered), reason: r.reason }; }
-  if (k === 'layup') { const r = pl.finish.alleyOop(p, { ability: true, kind: 'dunk' }); return { ok: !!r.ok, reason: r.reason }; }
+  if (k === 'dunk') { const r = pl.input.press(p, ACT.DUNK, protect ? { protect } : {}); return { ok: !!(r.ok || r.buffered), reason: r.reason }; }
+  if (k === 'layup') { const r = pl.finish.alleyOop(p, { ability: true, kind: 'dunk', protect }); return { ok: !!r.ok, reason: r.reason }; }
   return { ok: false, reason: 'too far' };
 }

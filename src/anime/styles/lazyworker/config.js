@@ -28,6 +28,7 @@ export const PALETTE = {
 
 // ---------------------------------------------------------------- C off ball: TRAP
 export const TRAP = {
+  openWindow: 1,             // adaptation (request 14 §16 F-D): s - pressed before the ball is in the air: the pounce waits for it; it expires by the whiff rule
   cooldown: 70,          // community: 70 s
   toastBall: 'Not usable with the ball',     // observed (the toast at 0:02)
   toastAir: 'Ball must be in the air!',      // observed (paraphrase of the toast: the ball has to be flying)
@@ -50,8 +51,8 @@ export const TRAP = {
 export const CATCH = {
   cooldown: 60,          // community: 60 s
   toast: 'Must be at the three-point line!',  // adaptation (the reference's arc rule; its toast is not legible)
-  minD: 20.5,            // estimate: ft from the rim - at the arc (the back step takes him past it)
-  maxD: 29,              // estimate: ft
+  minD: 17.5,            // estimate: ft from the rim - at the arc (the back step takes him past it) (request 14: widened - an estimate band, not the reference)
+  maxD: 33,              // estimate: ft (request 14: widened - an estimate band, not the reference)
   antic: 0.12,           // adaptation: s - the lazy lean before it
   back: 0.22,            // observed: s - the dribble back (0:11-0:12)
   backDist: 3.2,         // estimate: ft
@@ -93,8 +94,8 @@ export const NEXT = {
   toastBall: 'Not usable with ball',         // observed
   toastAir: 'Ball must be in the air!',      // observed (paraphrase: he had to throw it away first)
   toastSpot: 'Must be at the three-point line!',  // community: "at the 3 point line"
-  minD: 19,              // estimate: ft from the rim he attacks
-  maxD: 31,              // estimate: ft
+  minD: 16,              // estimate: ft from the rim he attacks (request 14: widened - an estimate band, not the reference)
+  maxD: 33,              // estimate: ft (request 14: widened - an estimate band, not the reference)
   reach: 26,             // estimate: ft - how far away the flying ball may be (it comes to his hand)
   pull: 0.3,             // adaptation: s - the ball flies to his hand
   toss: 0.28,            // adaptation: s - the lazy one-hand toss

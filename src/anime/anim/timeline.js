@@ -149,6 +149,12 @@ export function createDirector(opts = {}) {
     for (const tl of [...D.list]) stepTl(tl, D.realDt, sdt);
   };
   D.holding = () => D.list.find((tl) => isHolding(tl)) || null;
+  // the real seconds left of the hold playing now (0 if none): the page's layer.pausedLeft (request 14 s.17)
+  D.holdLeft = () => {
+    const tl = D.holding(); if (!tl) return 0;
+    const h = tl.holds.find((x) => !x.done && x.simAt <= tl.simT + 1e-9);
+    return h ? Math.max(0, h.dur - h.played) / holdRate(tl) : 0;
+  };
   D.skipHolding = () => { for (const tl of D.list) if (isHolding(tl)) tl.skip(); };
   D.cancelAll = (why = 'stop') => { for (const tl of [...D.list]) tl.cancel(why); };
   D.freezeHook = (dt) => { D.realDt = dt; return D.holding() ? 0 : 1; };

@@ -216,7 +216,7 @@ export const tests = {
       const { sim, p } = o;
       const r0 = act(o, 'a3', {});                         // not awakened
       o.awaken(); sim.run(AWAKEN.hold + 0.2, null, NO_STOP);
-      o.put(p, { d: 6, s: 0 }); sim.run(0.05, null, NO_STOP);
+      o.put(p, { d: 3, s: 0 }); sim.run(0.05, null, NO_STOP);   // (request 14: the too-close band is 5 ft now)
       const r1 = act(o, 'a3', {});                         // too close
       o.put(p, { d: 27, s: 0 }); sim.run(0.05, null, NO_STOP);
       const r2 = act(o, 'a3', {});                         // the fade would land out of range

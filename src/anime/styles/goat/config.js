@@ -112,6 +112,7 @@ export const GREEN = {
   assist: 1,             // community: a sure shot; only enhanced counters stop it (Emperor's Reach, Sky Leap, Snatch
                          //   Block, Lockdown Target - all ability blocks): ordinary jump blocks are refused
   prot: 3.2,             // adaptation: s the ordinary-block protection lasts (the whole flight)
+  counters: ['emperor.reach', 'giant.snatch', 'genius.lockdownTarget'],   // request 14: the only blocks that reach it
 };
 
 // ---------------------------------------------------------------- awakened B: MOON SHOT (one use)
@@ -120,7 +121,7 @@ export const MOON = {
   toastFar: 'Too far away from hoop!',   // official (observed toast t=290-296)
   toastClose: 'Too close to the hoop!',  // adaptation: it is a three-point fadeaway
   toastBall: 'Not usable without ball!',   // official (observed "...sable without ball!" t=284)
-  minD: 22,              // adaptation: ft - a three (the arc's corner is 22 ft)
+  minD: 19,              // adaptation: ft - a three (the arc's corner is 22 ft) (request 14: widened - an estimate band, not the reference)
   maxD: 44,              // community: "usable from half court"
   spin: 1.5,             // adaptation: s of the lunar beat (the ball spun on a finger) under a reservation
   pts: 3,                // community: "scoring a 3" - a special scoring transaction, registered once

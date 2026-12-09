@@ -73,7 +73,7 @@ export const THREE = {
   uses: 1,                // community: "One use"
   pts: 3,                 // community: "lands as a 3" (a special scoring transaction: never the spot's own value)
   // "from the 2-point line": inside the arc counts 3; beyond it the shot was a three already. Too close in is refused
-  minD: 10,               // estimate: ft - a fadeaway needs room (a layup range spot is not "the 2-point line")
+  minD: 5,                // estimate: ft - a fadeaway needs room (a layup range spot is not "the 2-point line") (request 14: our own "too close", cut to the rim area)
   tooClose: 'Too close to the hoop!',  // adaptation
   range: 28,              // estimate: ft - where the fade lands, checked before it starts
   tooFar: 'Too far away from hoop!',

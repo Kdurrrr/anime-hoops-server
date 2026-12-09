@@ -8,6 +8,8 @@ import { PPF, HZ } from '../../../config.js';
 import { ID, PALETTE as C, CROWN } from './config.js';
 import { defineV } from '../../fx/prims.js';
 import { textSprite } from '../../fx/type.js';
+import { registerUlt } from '../../live/ult.js';
+import { ULT_KIT } from './ult.js';
 
 const HAND = 1.9, HEAD = 3.4, CHEST = 2.6;
 let defined = false;
@@ -53,36 +55,38 @@ function drawCrown(c, x, y, prop, o) {
   c.fillRect(Math.round(x - 4 * k), Math.round(y - k), 8 * k, k);
 }
 
-// the aura on every KING OF NYC wearer: a navy disc, a thin orange edge, orange and blue motes; the awakened form adds
-// rising light lines (city-structure verticals) and a slow orange ring
+// the aura on every KING OF NYC wearer. (q14 aura, fx.md s.18) ELECTRIC on the GROUND, the THIRD RAIL: short orange
+// and blue arcs crawling along the concrete round his feet (the subway under the city), and low grit kicked off the
+// floor when he moves (atmospheric mist, concrete grey, close to the ground). Quiet standing, live on the dribble and
+// the sprint; the shared lick tongue, the pressure disc and the ring are gone. The orange / blue foot blade stays.
 function auraProfile(awake) {
   const P = {
     id: awake ? 'kingnyc.awake' : 'kingnyc', blend: 3, restrain: 1.6, style: 'kingnyc', palette: C, awakened: awake,
     clocks: { fast: 8, med: 1.4, slow: 0.12, slowDepth: 0.14, expand: 0.05 },
     base: {
-      outline: { cols: [C.navy, C.orange], thick: [0.2, awake ? 0.7 : 0.45], pulse: 0.8, protrude: [1, awake ? 4 : 2], alpha: [0.5, 1], add: true },
-      tongues: [{ variant: 'geometric', rate: [1, awake ? 6 : 3], max: [1, 3], len: [0.5, awake ? 1.3 : 0.9], w: [1, 2], life: [0.2, 0.34], cols: [C.hot, C.orange, C.sky], rise: 1, bend: 0.2, spread: 0.5, curl: 0.05, stretch: 0.5, h: [0.3, 0.9], front: 0.45 }],
-      light: { col: C.orange, r: [1, 1.7], k: [0.08, 0.26] },
+      outline: { cols: [C.navy, C.orange], thick: [0.2, awake ? 0.5 : 0.35], pulse: 0.8, protrude: [1, awake ? 2 : 1], alpha: [0.35, awake ? 0.8 : 0.55], add: true },
+      tongues: [],
+      light: { col: C.orange, r: [0.6, awake ? 1.2 : 0.9], k: [0.04, awake ? 0.16 : 0.1] },
     },
+    family: [
+      { type: 'electric', n: [0, awake ? 3 : 2], regen: [0.04, 0.09], segs: 6, jag: 0.38, branches: [0, awake ? 1 : 0], branchLen: 0.3, r: 0.75, anchors: 'ground', reach: [0.45, awake ? 1.05 : 0.8], duty: [0.15, awake ? 0.6 : 0.4], crawl: 9, w: 1, pressure: 0.2, bend: 0.7, cols: ['#ffffff', C.orange, C.blue], front: 0.5 },
+      { type: 'atmospheric', mist: { n: [0, awake ? 4 : 3], r: [0.35, 0.6], spread: 0.9, col: '#6f6a61', density: [0.08, 0.24], drift: 1.6, life: [0.35, 0.6], h: 0.03 }, light: { col: C.orange, r: 0.9, k: [0.02, awake ? 0.1 : 0.06] }, front: 0.4 },
+    ],
+    states: { idle: 0.22, walk: 0.38, sprint: 0.9, dribble: 0.8, ability: 0.55, awakened: 0.2 },
+    bendGain: 1.25,                              // street-quick: it whips with every cut
     comps: [
-      { type: 'pressureDisc', r: [0.6, 0.85], col: C.navy, col2: C.blue, density: [0.3, 0.5] },
-      { type: 'emit', def: 'kingnyc.mote', rate: [2, 9], at: 'body', clock: 'med' },
+      { type: 'emit', def: 'kingnyc.mote', rate: [0.5, awake ? 4 : 2.5], at: 'body', clock: 'med' },
     ],
     trail: { style: 'blade', joint: 'feet', cols: ['#ffffff', C.hot, C.orange, C.blue], core: '#ffffff', width: 0.16, life: 0.24, minSpeed: 6, maxSpeed: 15, k: [0.3, 1] },
     motion: {
-      rise: { thr: 3, every: 0.1, acts: [{ v: 'kingnyc.rise', n: 2, z: 0.4 }] },
       tear: { thr: 2.6, minSpeed: 8, every: 0.18, acts: [{ v: 'kingnyc.ghost', n: 1 }, { v: 'kingnyc.skid', n: 2 }] },
     },
     react: {
-      takeoff: [{ v: 'kingnyc.floor', scale: 0.8 }, { v: 'kingnyc.rise', n: 3 }],
-      land: [{ v: 'kingnyc.floor', scale: 0.9 }, { v: 'kingnyc.dust', n: 2 }],
+      takeoff: [{ v: 'kingnyc.floor', scale: 0.8 }, { v: 'kingnyc.dust', n: 2 }],
+      land: [{ v: 'kingnyc.floor', scale: 0.9 }, { v: 'kingnyc.dust', n: 3 }],
     },
     impacts: {},
   };
-  if (awake) P.comps.push(
-    { type: 'emit', def: 'kingnyc.glint', rate: [1, 3], at: 'body', clock: 'med' },
-    { type: 'ring', period: 1.3, n: 1, r0: 0.6, r1: [1.1, 1.4], w: 0.03, col: C.orange, alpha: [0.3, 0.6] },
-  );
   return P;
 }
 
@@ -92,6 +96,9 @@ export function installFx(anime) {
   defineAll();
   let offProp = null;
   try { offProp = fx.v4?.registerProp?.('kingnyc.crown', drawCrown) || null; } catch { /* (no v4) */ }
+  // (q14) his live ultimate overlay (ult.js): registered here, the page only
+  let ultOff = null;
+  try { ultOff = registerUlt(ID, ULT_KIT); } catch (e) { layer.report?.(e, 'kingnyc ult'); }
   const Vis = layer.visibility;
   const seen = (p) => !p || !Vis ? true : Vis.view(p) > 0.01;
   const isMe = (p) => layer.styleOf?.(p)?.id === ID;
@@ -225,7 +232,8 @@ export function installFx(anime) {
           cx.play([{ v: 'kingnyc.skid', n: 4 }], A);
           sfx('kingnyc.crack', p, { v: 0.9 });
         } else if (S === 'release') { ghostOff(p); cx.play([{ v: 'kingnyc.flash', n: 1, z: 7 }, { v: 'kingnyc.streak', n: 3, z: 7 }], A); ballTrail(SHOT_TRAIL, 1500); sfx('kingnyc.release', p, { v: 1 }); }
-        else if (S === 'score') { cx.play([{ v: 'kingnyc.wave' }, { v: 'kingnyc.glint', n: 10 }], A); sfx('kingnyc.score', p, { v: 1 }); }
+        // (q14) the make: no ring - the ultimate overlay runs the train under him; here only grit and a few glints
+        else if (S === 'score') { cx.play([{ v: 'kingnyc.dust', n: 5 }, { v: 'kingnyc.glint', n: 6, z: 1 }], A); sfx('kingnyc.score', p, { v: 1 }); }
         break;
       default: break;
     }
@@ -279,6 +287,6 @@ export function installFx(anime) {
     on('play:pass.catch', () => { if (trails.size) stopTrails(); }),
   ];
   sync();
-  return { recs, off: () => { offCues(); offProp?.(); for (const o of offs) o(); for (const p of [...ghosts.keys()]) ghostOff(p); stopTrails(); clash.clear(); } };
+  return { recs, off: () => { offCues(); offProp?.(); ultOff?.(); for (const o of offs) o(); for (const p of [...ghosts.keys()]) ghostOff(p); stopTrails(); clash.clear(); } };
 }
 void HAND;

@@ -91,7 +91,7 @@ export const tests = {
   },
   // Sky Block with nobody shooting: refused
   async skyRefusal() {
-    const nb = await court({ others: [{ name: 'Car', d: 50, s: 0, ball: true }] }, (o) => o.L.check(o.p, 'a2', {}).reason);
+    const nb = await court({ others: [{ name: 'Car', d: 50, s: 0, ball: true }] }, (o) => o.L.check(o.p, 'a2', { noWindow: true }).reason);   // (request 14: without noWindow a window opens)
     return { ok: nb === TOAST.noShooter, nb };
   },
 
@@ -139,7 +139,7 @@ export const tests = {
   // a shooter near him: blocked (the ball goes loose); his other moves wait 10 s; nobody shooting: refused
   async skyBlock() {
     return court({ at: { d: 22, s: 0 }, others: [{ name: 'Sho', d: 30, s: 6, ball: true }] }, (o) => {
-      const none = o.L.check(o.p, 'a2', {}).reason;
+      const none = o.L.check(o.p, 'a2', { noWindow: true }).reason;
       const ev = listen(o.sim, ['valentine:sky']);
       const s = o.shoot(o.Sho);
       let r = null;

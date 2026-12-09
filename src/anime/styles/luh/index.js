@@ -38,6 +38,7 @@ import { enemyHolder, rhythmOk, fadeOk, attractTarget, recallTarget, tonkaTarget
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
 import LIVE from './live.js';
+import { moveBusy } from '../../core/moves.js';
 
 const at = (p) => ({ x: p.pos.x, y: p.pos.y, z: p.z || 0 });
 const bat = (b) => (b ? { x: b.x, y: b.y, z: b.z } : null);
@@ -118,7 +119,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEED_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     return rhythmOk(p, ctx.engine) || slotBusy(ctx);
   },
   start(ctx) {
@@ -269,7 +270,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEED_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     return slotBusy(ctx);
   },
   start(ctx) {
@@ -463,7 +464,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEED_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     return bellOk(p, ctx.engine) || slotBusy(ctx);
   },
   start(ctx) {

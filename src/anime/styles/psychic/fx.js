@@ -42,9 +42,17 @@ function profile(awake = false) {
     clocks: { fast: 4, med: 1.0, slow: 0.3, slowDepth: 0.14, expand: 0.03 },
     base: {
       outline: { cols: [C.violet, awake ? C.main : C.deep], thick: [0.2, 0.35], pulse: 0.7, protrude: [1, awake ? 2 : 1], alpha: [0.3, awake ? 0.8 : 0.45], add: true },
-      tongues: [{ variant: 'lick', rate: [0.4, awake ? 3 : 1.2], max: [1, awake ? 3 : 1], len: [0.25, awake ? 0.7 : 0.35], w: [1, 1], life: [0.3, 0.4], cols: awake ? [C.main, C.violet, C.white] : [C.violet, C.deep], rise: 0.9, bend: 0.4, spread: 0.6, curl: 0.4, stretch: 0.3, h: [0.4, 1.6], front: 0.3 }],
       light: { col: awake ? C.main : C.violet, r: [0.6, awake ? 1.4 : 0.8], k: [0.04, awake ? 0.16 : 0.07] },
     },
+    // (q14) the aura family: GEOMETRIC as floating rubble - small tumbling four-sided chips of the floor that ride slow
+    // tilted orbits at several heights up the body (two rings counter-turning, smooth, no snaps: fluid), with a soft
+    // violet light. Idle: two or three chips at the knees; awakened: a whole drifting field. (Honored One's spatial
+    // seams and Perfection's triangle crown are other shapes.)
+    family: [
+      { type: 'geometric', n: awake ? [4, 8] : [2, 4], sides: 4, size: [0.07, awake ? 0.12 : 0.1], r: [0.95, awake ? 1.5 : 1.2], h: awake ? [0.15, 0.85] : [0.15, 0.45], rings: 2, spin: awake ? 0.22 : 0.14, step: 0, selfSpin: 1.6, layout: 'orbit', converge: 0.4, lattice: false, fill: 0.7, cols: [C.white, C.violet, C.deep], front: 0.55 },
+      { type: 'atmospheric', mist: null, smoke: null, light: { col: awake ? C.main : C.violet, r: [0.6, awake ? 1.2 : 0.8], k: [0.03, awake ? 0.12 : 0.06] } },
+    ],
+    states: { idle: 0.3, walk: 0.45, sprint: 0.8, dribble: 0.5, ability: 0.4, awakened: 0.25 },
     comps: [
       { type: 'emit', def: 'psychic.mote', rate: [0.4, awake ? 4 : 1.2], at: 'feet', clock: 'slow' },
       { type: 'emit', def: 'psychic.orbit', rate: [0.1, awake ? 1.5 : 0.4], at: 'body', clock: 'slow' },

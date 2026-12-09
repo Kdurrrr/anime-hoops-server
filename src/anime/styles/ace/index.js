@@ -42,6 +42,7 @@ import { playOf, slotId, slotBusy, occupy, release, protectRun } from './play.js
 import { unit, fwdOf, D2, wrap, turnToward, aimOf, rimOfP, rimDist, whereOf, inPaint, inFront, opponentInFront, routeLen, ownSide } from './court.js';
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
+import { moveBusy } from '../../core/moves.js';
 
 const at = (p) => ({ x: p.pos.x, y: p.pos.y });
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -161,7 +162,7 @@ registerAbility({
   copy: { ok: true, why: 'works alone: a steered drive with dribble frames on the borrower', followups: 'none' },
   check(ctx) {
     const p = ctx.p;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     return slotBusy(ctx);
   },
   start(ctx) {
@@ -280,7 +281,7 @@ registerAbility({
   copy: { ok: true, why: 'works alone: a pursuit dash of the borrower', followups: 'none' },
   check(ctx) {
     const p = ctx.p;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (!p.grounded) return 'in air';
     return null;
   },
@@ -377,7 +378,7 @@ registerAbility({
   copy: { ok: true, why: 'works alone: two crosses, a dash and the borrower\'s own jump shot', followups: 'none' },
   check(ctx) {
     const p = ctx.p, E = ctx.engine;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     const h = E.attackHoop(p);
     if (!h) return 'no hoop';
     if (rimDist(p, E) > FADE.range) return 'Too far away from hoop!';
@@ -486,7 +487,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p, E = ctx.engine, pl = playOf(ctx.layer);
     if (!pl?.plan) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (!ownSide(p, E, HUNDRED.halfcourtDepth)) return HUNDRED.wrongSide;
     if (pl.plan.active()) return 'busy';
     return slotBusy(ctx);
@@ -620,7 +621,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p, pl = playOf(ctx.layer);
     if (!pl) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (!inPaint(p, ctx.engine)) return TOO_EASY.needPaint;
     if (!tooEasyDefender(p, ctx)) return TOO_EASY.needClose;
     return slotBusy(ctx);
@@ -726,7 +727,7 @@ registerAbility({
   copy: { ok: false, why: 'a once-per-Awakening ultimate tied to Ace\'s Awakening' },
   check(ctx) {
     const p = ctx.p, E = ctx.engine;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (!E.attackHoop(p) || rimDist(p, E) > MISSILE.range || E.half(p) !== 'attack') return MISSILE.tooFar;
     return slotBusy(ctx);
   },

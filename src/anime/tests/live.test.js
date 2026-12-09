@@ -23,6 +23,12 @@ import { ULT, BEATS, EXTRA, BRIEF, installUlt } from '../live/ult.js';
 import { AWAKEN_HOLD, awakenHoldOf } from '../net/hold.js';
 import { getStyle } from '../core/style.js';
 import { superDefs, fingerprint, stubCanvas, body } from './animhd.test.js';
+// (q14) every Style registers its own live script on import: load them all, so these checks see every script whichever
+// other test files share the run (they used to see only what another file happened to import)
+import { loadStyles, ALL_STYLE_IDS } from '../styles/index.js';
+await loadStyles(() => {});
+// (and those that register theirs when the page installs their effects: live.js registerLive(anime), headless-safe)
+for (const id of ALL_STYLE_IDS) { try { const m = await import(`../styles/${id}/live.js`); if (typeof m.registerLive === 'function') m.registerLive(null); } catch { /* (no live.js) */ } }
 
 const HERE = dirname(fileURLToPath(import.meta.url)), DIR = join(HERE, '..', 'live', 'scripts');
 const STYLES = ['jackpot', 'sniper', 'lock', 'flash', 'emperor', 'copycat', 'giant', 'phantom', 'ace', 'star', 'gold', 'thief'];
@@ -103,7 +109,7 @@ export const tests = {
       if (sc.aura?.k) chk('aura.k', ev(sc.aura.k, T), 0);
       // and never out of range on the way
       for (let t = 0; t <= T; t += 1 / 30) {
-        const z = ev(L.z, t, 1); if (z > 2.06 || z < 0.94) { bad.push({ id: sc.id, what: 'lens.z range', t, z }); break; }
+        const z = ev(L.z, t, 1); if (z > 2.06 || z < 0.5) { bad.push({ id: sc.id, what: 'lens.z range', t, z }); break; }   // (q14: under 1 = a pull-out)
         const hA = S.heroA ? ev(S.heroA, t) : 1; if (hA < 0 || hA > 1.001) { bad.push({ id: sc.id, what: 'heroA range', t, hA }); break; }
       }
     }
@@ -242,7 +248,9 @@ export const tests = {
       if (sc.body || sc.lens || sc.shake || sc.flash || sc.title || sc.cues) bad.push({ id, why: 'an overlay takes nothing over' });
       if (!(sc.stage?.dark > 0.3 && sc.stage.dark < 0.7) || !(sc.stage.pool >= 30)) bad.push({ id, why: 'stage: play must stay readable', stage: sc.stage });
       if (!sc.trail?.col || !(sc.aura?.h >= 8) || sc.aura.k != null) bad.push({ id, why: 'trail or aura' });
-      if (!(sc.impactFrames?.length >= 1) || sc.impactFrames.some((f) => !f.sil || !f.bg || /^#f/i.test(f.bg))) bad.push({ id, why: 'impact frame: a real silhouette on a dark field' });
+      // request 14: a kit may drop the shared finish frame (impactFrames null, a Style-shaped finish); if it has frames,
+      // they are a real silhouette on a dark field
+      if (sc.impactFrames != null && (!(sc.impactFrames.length >= 1) || sc.impactFrames.some((f) => !f.sil || !f.bg || /^#f/i.test(f.bg)))) bad.push({ id, why: 'impact frame: a real silhouette on a dark field' });
       for (const kind of [...BEATS, 'dash']) {
         const list = kind === 'dash' ? sc.dash() : sc.beat(kind);
         if (!Array.isArray(list) || !list.length) { bad.push({ id, kind, why: 'no items' }); continue; }

@@ -7,7 +7,8 @@
 //   ol.k = 0..1 (intensity);  ol.flash('#ffffff', 0.15);  ol.stop()
 import { line } from './raster.js';
 import { Pool } from './pool.js';
-import { V, hash, R } from './util.js';
+import { V, hash } from './util.js';
+import { prng } from './prng.js';
 
 const R1 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const R2 = [[2, 0], [-2, 0], [0, -2], [0, 2], [1, 1], [-1, 1], [1, -1], [-1, -1], [2, -1], [-2, -1], [1, -2], [-1, -2]];
@@ -19,6 +20,7 @@ export function createOutlines(core, sil) {
   const A = sil.mk(), B = sil.mk(), O = { x: 0, y: 0 };
   const prots = new Pool(() => ({ owner: null, j: 0, ang: 0, len: 3, age: 0, life: 0.2, col: '#fff' }), 48);
   let clock = 0;
+  const rnd = prng(0x0b1e);                  // presentation stream (prng.js), never Math.random
   // a cap on outlines drawn per frame (Q.budget.outlines, default none): each costs a silhouette render plus ~20
   // additive blits, so a 10-Style 5v5 sets one. The strongest are kept (the human first on ties); chosen in update().
   let allowed = null;
@@ -26,7 +28,7 @@ export function createOutlines(core, sil) {
   function outline(p, cfg = {}) {
     const st = {
       p, cfg: { cols: ['#22e978', '#c8ffdc'], thick: [0.25, 1], pulse: 1.4, protrude: [0, 6], alpha: [0.45, 1], add: true, ...cfg },
-      k: 1, flashT: 0, flashMax: 0, flashCol: '#ffffff', seed: (Math.random() * 1000) | 0, protAcc: 0, alive: true,
+      k: 1, flashT: 0, flashMax: 0, flashCol: '#ffffff', seed: (rnd() * 1000) | 0, protAcc: 0, alive: true,
       flash(col = '#ffffff', dur = 0.15) { this.flashCol = col; this.flashT = this.flashMax = dur; },
       stop() { this.alive = false; },
     };
@@ -53,8 +55,8 @@ export function createOutlines(core, sil) {
         s.protAcc -= 1;
         const q = prots.get();
         if (!q) break;
-        q.owner = s; q.j = (Math.random() * PROT_J.length) | 0; q.ang = -Math.PI / 2 + (Math.random() - 0.5) * 2.2;
-        q.len = 2 + Math.random() * 4 * (0.5 + s.k); q.age = 0; q.life = R([0.1, 0.24]); q.col = s.cfg.cols[0];
+        q.owner = s; q.j = (rnd() * PROT_J.length) | 0; q.ang = -Math.PI / 2 + (rnd() - 0.5) * 2.2;
+        q.len = 2 + rnd() * 4 * (0.5 + s.k); q.age = 0; q.life = rnd.range(0.1, 0.24); q.col = s.cfg.cols[0];
       }
     }
     for (let i = prots.n - 1; i >= 0; i--) { const q = prots.items[i]; q.age += dtS; if (q.age >= q.life) { q.owner = null; prots.kill(i); } }
@@ -73,7 +75,9 @@ export function createOutlines(core, sil) {
       if (s.k <= 0.01 || (allowed && !allowed.has(s)) || (rigs && rigs.indexOf(p) < 0)) continue;
       const fl = s.flashT > 0 ? s.flashT / s.flashMax : 0;
       const outer = fl > 0.3 ? s.flashCol : s.cfg.cols[0], inner = fl > 0 ? s.flashCol : s.cfg.cols[1] || s.cfg.cols[0];
-      if (!sil.render(A, p, inner, O)) continue;
+      // (q14) the body as drawn: a cinematic poses (and may slide) a render proxy; the outline hugs that, not the real stance
+      const q = core.rigOf ? core.rigOf(p) || p : p;
+      if (!sil.render(A, q, inner, O)) continue;
       if (two) sil.retint(A, B, outer);
       const k = Math.min(1, s.k + fl);
       const ph = (clock * s.cfg.pulse) % 1, pulse = ph < 0.18 ? 1 - ph / 0.18 : 0;
@@ -88,14 +92,14 @@ export function createOutlines(core, sil) {
       // protrusions (tapered flicks off the body)
       c.fillStyle = outer;
       for (let n = 0; n < prots.n; n++) {
-        const q = prots.items[n];
-        if (q.owner !== s) continue;
-        const jt = jointOf(p, q.j);
+        const pr = prots.items[n];
+        if (pr.owner !== s) continue;
+        const jt = jointOf(q, pr.j);
         if (!jt) continue;
-        const X = jt.x * core.PPF, Y = (jt.y - (jt.z || 0) * core.HZ) * core.PPF - (q.j === 0 ? 4 : 0);
-        const e = Math.sin(Math.PI * (q.age / q.life)), L = q.len * e;
-        const ex = X + Math.cos(q.ang) * (L + 2), ey = Y + Math.sin(q.ang) * (L + 2);
-        line(c, X + Math.cos(q.ang) * 2, Y + Math.sin(q.ang) * 2, (X + ex) / 2, (Y + ey) / 2, 2);
+        const X = jt.x * core.PPF, Y = (jt.y - (jt.z || 0) * core.HZ) * core.PPF - (pr.j === 0 ? 4 : 0);
+        const e = Math.sin(Math.PI * (pr.age / pr.life)), L = pr.len * e;
+        const ex = X + Math.cos(pr.ang) * (L + 2), ey = Y + Math.sin(pr.ang) * (L + 2);
+        line(c, X + Math.cos(pr.ang) * 2, Y + Math.sin(pr.ang) * 2, (X + ex) / 2, (Y + ey) / 2, 2);
         line(c, (X + ex) / 2, (Y + ey) / 2, ex, ey, 1);
       }
       // inner tone: the tight radius-1 rim

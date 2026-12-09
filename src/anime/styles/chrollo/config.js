@@ -36,7 +36,7 @@ export const DRIB = {
   stunR: 9,               // observed "it stuns": the first use stuns the opponents within this (estimate: ft)
   oneR: 7,                // observed "2nd dribble only works near players": the second use's single target (estimate)
   stun: 1.1,              // unknown: s
-  near: 'Nobody close enough!',   // adaptation (the second use with nobody near)
+  near: 'Nobody close enough!',   // adaptation (no longer used: the second use runs with nobody near - request 14 n89)
 };
 
 // ---------------------------------------------------------------- C (no ball): CREATOR'S CUT -> CUT BACK
@@ -73,6 +73,7 @@ export const FLOAT = {
 
 // ---------------------------------------------------------------- V (no ball): CREATOR INTERCEPT
 export const ICPT = {
+  openWindow: 1,             // adaptation (request 14 §16 F-D): s - pressed before the pass: the intercept waits for it; it expires by the whiff rule
   cooldown: 65,           // community
   recency: 0.9,           // official "Ball must have been just passed!" (estimate: s since the release)
   r: 24,                  // official "Ball is too far away!" / community "good range" (estimate: ft)
@@ -141,7 +142,11 @@ export const CRIMSON = {
   stealCd: 0.7,           // official "increased steal speed" (amount unknown)
   prep: 0.6,              // official "time skip shooting": the jumper's prep is skipped this much (amount unknown)
   fade: 2.5,              // community "teleporting fadeaway": ft he blinks back as the jumper goes up (estimate)
-  // official "but you can't pumpfake": the fake press is taken out of his input
+  // official "but you can't pumpfake": the fake press is taken out of his input, and the shoot key has no tap window
+  // (parity shoot.tapMax 0.18 - 1 s, under any held time even a one-frame tap's -1: a K tap is a jumper, never a
+  // fake). That window also floored the prep at 0.18 s, so the 0.6 skip above only cut 0.02 s before (q14 zones:
+  // windup 0.55 -> 0.533 s measured)
+  tapCut: 1,
 };
 
 // ---------------------------------------------------------------- the play layer: protection windows per phase

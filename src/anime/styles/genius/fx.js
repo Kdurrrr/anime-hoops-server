@@ -18,6 +18,8 @@ import { zoneWear } from '../../fx/zonewear.js';
 import { definePose, pose, H } from '../../anim/pose.js';
 import { ID, IDS, PALETTE as C, SCREEN } from './config.js';
 import { hexCorners } from './index.js';
+import { registerUlt } from '../../live/ult.js';
+import { ULT_KIT } from './live.js';
 
 const TAU = Math.PI * 2, CHEST = 2.6;
 const W2S = (x, y, z = 0) => ({ x: Math.round(x * PPF), y: Math.round((y - z * HZ) * PPF) });
@@ -80,9 +82,14 @@ function profile(awake = false) {
         : { cols: [C.dark, C.mid, C.main], thick: [0.2, 0.35], pulse: 0.4, protrude: [1, 1.3], alpha: [0.25, 0.5], add: false },
       light: { col: C.main, r: [0.7, 1.0 * k], k: [0.03, 0.1] },
     },
-    comps: [{ type: 'emit', def: 'genius.mote', rate: [0.3, 1.5 * k], at: 'ring', r: 0.7, z: [0.4, 3], clock: 'fast' }],
-    trail: { style: 'thread', joint: 'body', cols: awake ? [C.white, C.main, C.mid] : [C.main, C.mid, C.dark], core: awake ? '#ffffff' : C.main, width: 0.08, life: 0.16, minSpeed: 7, maxSpeed: 16, k: [0.12, 0.7] },
-    react: { footPlant: [{ v: 'genius.ring', scale: 0.18 }] },
+    // (q14) aura family GEOMETRIC: THE SOLVED SPACE. A few small hexagons in a flat orbit that turn in exact steps
+    // (never smooth), joined by a thin lattice; when he holds still they converge to a tight ring (the answer). Edges
+    // only, no fill, no motes. The trail is angular segments: his path decimated into exact straight pieces.
+    family: { type: 'geometric', n: awake ? [3, 6] : [2, 4], sides: 6, size: [0.22, 0.3], r: [0.75, awake ? 1.1 : 0.9], h: [0.4, 1.6], rings: awake ? 2 : 1, spin: 0.5, step: 6, selfSpin: 0, layout: 'orbit', converge: 0.6, lattice: true, fill: 0, cols: [C.white, C.main, C.dark], front: 0.5 },
+    states: { idle: 0.3, walk: 0.45, sprint: 0.85, dribble: 0.55, ability: 0.9, awakened: 0.35 },
+    comps: [],
+    trail: { style: 'segments', joint: 'body', cols: awake ? [C.white, C.cyan, C.main] : [C.main, C.mid, C.dark], core: awake ? '#ffffff' : C.main, width: 0.06, life: 0.18, minSpeed: 7, maxSpeed: 16, k: [0.12, 0.7] },
+    react: { footPlant: [] },
     impacts: IMPACTS,
   };
 }
@@ -102,6 +109,9 @@ export function installFx(anime) {
   const fx = anime.fx, layer = anime.layer, v2 = fx?.v2, v3 = fx?.v3;
   if (!fx || !layer || !v2) return null;
   defineAll();
+  // (q14) his live ultimate overlay (live.js ULT_KIT): registered here, the page only
+  let ultOff = null;
+  try { ultOff = registerUlt(ID, ULT_KIT, { impactFrames: false }); } catch (e) { layer.report?.(e, 'genius ult'); }
   const PROFS = { base: profile(false), awake: profile(true) }, PROFZ = zoneProfile();
   const Vis = layer.visibility, E = layer.engine;
   const seen = (p) => !p || !Vis?.view ? true : Vis.view(p) > 0.01;
@@ -408,6 +418,6 @@ export function installFx(anime) {
 
   return {
     zones: zw,
-    off: () => { offCue?.(); offBus?.(); for (const r of recs.values()) { r.au?.detach?.(); r.z?.detach?.(); } recs.clear(); zw?.off(); marks.length = 0; grid = null; locks.clear(); },
+    off: () => { ultOff?.(); offCue?.(); offBus?.(); for (const r of recs.values()) { r.au?.detach?.(); r.z?.detach?.(); } recs.clear(); zw?.off(); marks.length = 0; grid = null; locks.clear(); },
   };
 }

@@ -1,10 +1,14 @@
 // fx-dunk (directive 09 A09: src/anime/fx/dunk/*), headless: `node tools/anime-test.mjs fx-dunk`.
 // Same seed -> same crater (at every quality), dedupe by id, pools bounded after 50 impacts, a monotone crater fade,
 // quality 0 draws nothing heavy, no Math.random in the crater or the particles, no throw for every tier x Style x
-// material on a stub canvas, late-join sync (craters only), the anticipation and ragdoll handlers.
+// material on a stub canvas, late-join sync (craters only), the anticipation and ragdoll handlers; request 14: every
+// Style has its own composition (shape and timing, not only colour) and draws deterministically.
 import { installDunkFx } from '../fx/dunk/index.js';
 import { makeCrater, craterEnv } from '../fx/dunk/crater.js';
 import { Q, setFx } from '../fx/quality.js';
+import { variantFor } from '../fx/dunk/variants.js';
+import { ALL_STYLE_IDS } from '../styles/index.js';
+import { createVfx } from '../live/vfx.js';
 
 // ---------------------------------------------------------------- fakes
 function mockCtx() {
@@ -222,6 +226,81 @@ export const tests = {
         dunk.test({ viaBus: true, tier: 'power', style: 'lock', seed: 4 });
       } catch (e) { err = String(e && e.stack || e); }
       return { ok: !err && dunk.stats.ingested >= 1 && dunk.stats.anticip >= 1, err, ingested: dunk.stats.ingested, anticip: dunk.stats.anticip };
+    });
+  },
+  // request 14: every Style resolves to its OWN dunk variant (never neutral), and the variants differ in shape and timing,
+  // not only in colour: a structural signature (fracture kind, depression, edge, delay, build, secondary pressure, marks,
+  // particles) is unique per Style, and so is the crater geometry from one seed
+  everyStyleOwnVariant() {
+    return withEnv(() => {
+      const bad = [], sigs = new Map(), geo = new Map(), dup = [];
+      for (const id of ALL_STYLE_IDS) {
+        const v = variantFor(id);
+        if (!v || v.id !== id || v.id === 'neutral') { bad.push(id); continue; }
+        const cp = v.cp;
+        const sig = [v.crack, v.shock, v.k4, cp ? [cp.dep, cp.edge, cp.delay, cp.build, cp.life, cp.depth, cp.flash, (cp.sec || []).map((e) => e.at).join('/'), (cp.freeze || []).join('/')].join(':') : '-', (v.p4 || []).join('+'), v.shape].join('|');
+        if (sigs.has(sig)) dup.push(`${sigs.get(sig)}=${id}`); else sigs.set(sig, id);
+        const imp = { R: 6, Rd: 3.4, v, mat: { shapes: [0], frag: ['#888888'] }, tn: 2, tier: 'super', seed: 4242, D: 1.7, dirA: 0.3 };
+        const h = fnv(geom(makeCrater(imp)));
+        if (geo.has(h)) dup.push(`geom ${geo.get(h)}=${id}`); else geo.set(h, id);
+      }
+      const vol4 = ALL_STYLE_IDS.slice(12), composed = vol4.filter((id) => variantFor(id).cp && variantFor(id).own).length;
+      return { ok: !bad.length && !dup.length && ALL_STYLE_IDS.length >= 57 && composed === vol4.length && !!variantFor('star').cp && !!variantFor('giant').cp, n: ALL_STYLE_IDS.length, composed, bad, dup };
+    });
+  },
+
+  // every Style's whole impact (crater, marks, particles, timing) on a stub canvas: no throw at low and high quality, no
+  // Math.random, the same draw trace twice from the same seeds, and the pools empty after the longest crater
+  everyStyleDrawsDeterministic() {
+    return withEnv((rc) => {
+      const trace = (quality) => withFx({ quality, reducedFlash: false, reducedMotion: false }, () => {
+        const { dunk } = rig(), ctx = mockCtx(), out = [];
+        let n = 0;
+        for (const style of ALL_STYLE_IDS) {
+          dunk.test({ id: `s4:${style}`, tier: n % 2 ? 'super' : 'ultimate', style, seed: 900 + n++ });
+          for (let f = 0; f < 50; f++) { ctx.calls.fillRect = 0; frame(dunk, ctx); if (f % 5 === 0) out.push(ctx.calls.fillRect); }
+          for (let f = 0; f < 400; f++) dunk.update(1 / 60, 1 / 60);
+        }
+        frame(dunk, ctx, 60);
+        return { h: fnv(out.join(',')), left: dunk.recs.length + dunk.particles.count };
+      });
+      let a, b, lo, err = null;
+      try { a = trace('high'); b = trace('high'); lo = trace('low'); } catch (e) { err = String(e && e.stack || e); }
+      return { ok: !err && a.h === b.h && a.left === 0 && lo.left === 0 && rc() === 0, err, a: a?.h, b: b?.h, low: lo?.h, mathRandom: rc() };
+    });
+  },
+  // request 14 primitives: the live kit's new shapes and particle options are pure functions of (lt, seed): the same
+  // call draws the same rects twice, no Math.random, no throw; attract / repel / anchor / size and alpha curves move
+  // and change what is drawn
+  primitivesPure() {
+    return withEnv((rc) => {
+      const me = athlete('me', 40, 25);
+      me.J = { head: { x: 40, y: 25, z: 5.6 }, hand: { '-1': { x: 39, y: 25, z: 3.4 }, 1: { x: 41, y: 25, z: 3.4 } } };
+      const g = createVfx({ W: 480, H: 270, engine: { PPF: 8 } });
+      const trace = (lt) => {
+        const rects = [], ctx = mockCtx();
+        ctx.fillRect = (x, y, w, h) => rects.push(`${Math.round(x)},${Math.round(y)},${w},${h}`);
+        g.begin(ctx, null, { x: 0, y: 0 }, 'front', lt, 1, 1);
+        g.taper({ x0: 40, y0: 25, z0: 2, x1: 44, y1: 26, z1: 3, w0: 3, w1: 1, col: '#ffffff' });
+        g.curved({ x: 40, y: 25, r: 3, a0: lt * 2, span: 1.2, w: 2, col: '#ff0000' });
+        g.wisp({ x: 40, y: 25, z: 1, h: 18, w: 5, lt, seed: 7 });
+        g.digital({ x: 42, y: 24, z: 2, w: 14, h: 3, lt, seed: 9 });
+        g.seam({ x0: 38, y0: 25, x1: 44, y1: 25, open: Math.min(1, lt * 3), w: 8, lt, seed: 3 });
+        g.waveform({ x: 40, y: 25, z: 4, len: 16, amp: 3, ph: lt * 10, col: '#00ffff' });
+        g.tendril({ x: 40, y: 25, tx: 44, ty: 24, tz: 4, w0: 5, w1: 1, bend: 0.4, tension: 0.6, extend: Math.min(1, lt * 2), lt, segs: 10, seed: 4, cols: ['#100810', '#802030', '#ff5060'] });
+        g.elastic({ x0: 36, y0: 25, z0: 2, x1: 46, y1: 25, z1: 2, lt, k: 26, damp: 5, sag: 6, w: 3, cols: ['#401020', '#ff60a0'] });
+        const n0 = rects.length;
+        for (const shape of ['taper', 'curve', 'wisp', 'digi', 'wave']) g.parts({ x: 40, y: 25, z: 1, n: 10, seed: 11, lt, life: 0.8, speed: 6, up: 3, grav: 10, shape, size: 3, cols: ['#ffffff', '#ff8000'] });
+        const n1 = rects.length;
+        g.parts({ x: 40, y: 25, n: 12, seed: 5, lt, life: 1, speed: 6, size: 2, sizeC: [0.5, 2, 0], alphaC: [1, 0.5], attract: { x: 40, y: 25, k: 4 } });
+        g.parts({ x: 40, y: 25, n: 12, seed: 5, lt, life: 1, speed: 0, size: 2, repel: { x: 40.5, y: 25, k: 3, r: 6 } });
+        g.parts({ n: 8, seed: 6, lt, life: 1, speed: 2, size: 2, anchor: { who: me, joint: 'hand', side: 1 } });
+        g.end();
+        return { h: fnv(rects.join(';')), n: rects.length, shapes: n1 - n0, prims: n0 };
+      };
+      let a, b, c2, err = null;
+      try { a = trace(0.3); b = trace(0.3); c2 = trace(0.55); } catch (e) { err = String(e && e.stack || e); }
+      return { ok: !err && a.h === b.h && a.h !== c2.h && a.prims > 50 && a.shapes > 20 && rc() === 0, err, a, c: c2 && c2.h, mathRandom: rc() };
     });
   },
 };

@@ -17,6 +17,7 @@
 // Reduced motion (localStorage 'anime.fx'.reducedMotion): no impulses, whips or punch-ins, focus eases slower.
 // 'anime.fx'.shake === false: no impulses or whips (focus and punch-ins stay: they are framing, not shake).
 import { clamp, lerp, smooth, fxSettings } from './util.js';
+import { DEVFX } from '../fx/quality.js';
 
 let A = null;                                     // window.anime (attach)
 export function bindCamera(anime) { A = anime; }
@@ -90,7 +91,7 @@ export function cameraHook(f) {
 // ---------------------------------------------------------------- the punch-in (hooks.post, before the top overlays)
 let scratch = null, sctx = null;
 export function punchPass(ctx, W, H) {
-  if (!PUNCH.on || !A) return;
+  if (!PUNCH.on || !A || DEVFX.camera === false) return;              // (DEVFX: the dev panel's camera switch)
   const k = PUNCH.k || 2, w2 = Math.ceil(W / k), h2 = Math.ceil(H / k);
   if (!scratch || scratch.width !== w2 || scratch.height !== h2) {
     scratch = document.createElement('canvas'); scratch.width = w2; scratch.height = h2;

@@ -27,6 +27,7 @@ import { playOf, slotId, slotBusy, occupy, release } from './play.js';
 import { unit, D2, at, r2, rimOfP, rimDist, toRim, opponentInFront, nearestOpponent, wrap, turnToward } from './court.js';
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
+import { moveBusy } from '../../core/moves.js';
 
 const NEEDS_PLAY = 'needs the play layer';
 const eidOf = (ctx, move) => `basketballunc.${move}@${ctx.p.anime?.key ?? ctx.p.name}@${Math.round(ctx.layer.now() * 120)}`;
@@ -97,15 +98,15 @@ registerAbility({
   check(ctx) {
     const p = ctx.p, E = ctx.engine;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.ball) { if (!oppsWithin(p, E, CANE.onR).length) return CANE.onNear; }
-    else if (!caneHandler(p, E)) return CANE.offNear;
+    if (p.ball) { if (!oppsWithin(p, E, CANE.onR).length) return CANE.onNear; }   // (observed toast: kept)
+    // (request 14 §16: off the ball the slams start with nobody near - an invented refusal; the resolve whiffs)
     return slotBusy(ctx);
   },
   start(ctx) {
     const p = ctx.p, D = ctx.data, E = ctx.engine;
     D.eid = eidOf(ctx, 'cane'); D.on = !!p.ball;
     D.q = D.on ? oppsWithin(p, E, CANE.onR)[0]?.q : caneHandler(p, E);
-    occupy(ctx, [['tap1', CANE.tap1], ['tap2', CANE.tap2]], { move: 'locked' });
+    occupy(ctx, [['tap1', CANE.tap1], ['tap2', CANE.tap2]], { move: 'locked', protect: D.on ? PLAY.caneBall : [] });
     caneProp(ctx, CANE.tap1 + CANE.tap2 + CANE.tail + 0.05);
     if (D.q) faceBody(p, Math.atan2(D.q.pos.y - p.pos.y, D.q.pos.x - p.pos.x));
     ctx.emit('basketballunc:cane', { stage: 'tap1', variant: D.on ? 'ball' : 'slam', at: at(p), victim: D.q || null, eid: D.eid });
@@ -167,7 +168,7 @@ registerAbility({
     const p = ctx.p, E = ctx.engine;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
     if (!relayMate(p, E) && rimDist(p, E) > RELAY.soloRange) return RELAY.soloFar;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     return slotBusy(ctx);
   },
   resolve(ctx) {
@@ -388,7 +389,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     return stillCheck(p, ctx.engine) || slotBusy(ctx);
   },
   start(ctx) {

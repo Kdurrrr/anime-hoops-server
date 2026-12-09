@@ -35,7 +35,7 @@ export function createV2(core, deps = {}) {
   const mists = createMist(core, { prims, rng });
   const v2 = {};
   const auras = createAuras3(core, {
-    prims, trails, mist: mists, classic: deps.classicAura || null,
+    prims, trails, mist: mists, classic: deps.classicAura || null, compose: deps.compose || null,
     seed: () => seed, get observerVisible() { return observerVisible; }, athletes: () => (athletes ? athletes() : null),
     play: (acts, at, who, au) => play(acts, at, who, au),
   });
@@ -101,7 +101,7 @@ export function createV2(core, deps = {}) {
     get seed() { return seed; }, setSeed(s) { seed = s >>> 0; rng.seed = seed ^ 0x51ed; prims.master.seed = seed; },
     setObserverVisible(fn) { observerVisible = fn || null; },
     observerVisible: (p) => (observerVisible && p && p.J ? observerVisible(p) !== false : true),
-    setAthletes(fn) { athletes = fn; },
+    setAthletes(fn) { athletes = fn; }, listAthletes: () => (athletes ? athletes() : null),
     // ---- the D unit
     D: dOf, dPx: (p, k = 1) => dPx(p, core, k), ft,
     // ---- primitives

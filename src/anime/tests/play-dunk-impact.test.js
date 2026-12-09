@@ -405,8 +405,8 @@ export const tests = {
         const m = sim.m, G = guard(sim), ev = listen(sim, [RAGDOLL_EV.START, RAGDOLL_EV.END, IMPACT_EV.DUNK]);
         const all = [...m.teams[0], ...m.teams[1]];
         const tiers = P('dunk.victimOrder'), rng = sim.play.rng(null, 'test.soak');
-        const lastEnd = new Map(), moved = new Map();
-        const offEnd = sim.layer.bus.on(RAGDOLL_EV.END, (e) => { lastEnd.set(e.who, sim.world.time); moved.set(e.who, false); });
+        const lastEnd = new Map(), moved = new Map(), liveSince = new Map();   // liveSince: live play since his last ragdoll
+        const offEnd = sim.layer.bus.on(RAGDOLL_EV.END, (e) => { lastEnd.set(e.who, sim.world.time); moved.set(e.who, false); liveSince.set(e.who, 0); });
         let nextHit = 3, overLock = 0;
         sim.run(90, (S) => {
           const t = S.world.time;
@@ -418,6 +418,7 @@ export const tests = {
           }
           for (const q of all) {
             const v = ragdollView(q);
+            if (m.state === 'live' && liveSince.has(q)) liveSince.set(q, liveSince.get(q) + 1 / 60);   // (sim.run steps at 60 fps)
             if (v && v.t > v.dur + MARGIN) overLock++;
             if (!v && moved.get(q) === false && Math.hypot(q.vel.x, q.vel.y) > 0.5) moved.set(q, true);
           }
@@ -426,8 +427,9 @@ export const tests = {
         const pr = pairs(ev);
         // (a ragdoll still open at the end of the run is fine if it is still inside its duration)
         const openLate = all.filter((q) => { const v = ragdollView(q); return v && v.t > v.dur + MARGIN; }).length;
-        // (an athlete whose last ragdoll ended in the final second may not have moved yet)
-        const frozen = all.filter((q) => moved.get(q) === false && sim.world.time - (lastEnd.get(q) ?? 0) > 3).map((q) => q.name);
+        // (an athlete whose last ragdoll ended in the final seconds may not have moved yet; a dead ball - a score reset -
+        // does not count: he waits for the restart standing)
+        const frozen = all.filter((q) => moved.get(q) === false && sim.world.time - (lastEnd.get(q) ?? 0) > 3 && (liveSince.get(q) ?? 0) > 3).map((q) => q.name);
         const stillRag = all.filter((q) => sim.layer.status.get(q, RAGDOLL_STATUS) && ragdollView(q).t > ragdollView(q).dur + MARGIN).map((q) => q.name);
         rows.push({ mode, seed, hits: pr.ended.length, impacts: ev.filter((e) => e.type === IMPACT_EV.DUNK).length, open: pr.open.length, openLate, late: pr.ended.filter((x) => x.late).length, overLock, frozen, stillRag, why: [...new Set(pr.ended.map((x) => x.why))], score: [...m.score], ok: pr.ended.every((x) => !x.late) && !openLate && overLock === 0 && !frozen.length && !stillRag.length && G.ok() && pr.ended.length >= 8 });
       } finally { sim.dispose(); }

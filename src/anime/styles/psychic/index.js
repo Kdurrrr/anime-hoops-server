@@ -25,6 +25,7 @@ import { registerAbility, getAbility } from '../../core/ability.js';
 import { PROT } from '../../play/contracts.js';
 import { GUARD_CATS } from '../../play/guard.js';
 import { faceBody, launch, rimOf, flightTime } from '../../play/shoot.js';
+import { protectFinish } from '../../play/finish.js';
 import { P } from '../../parity/index.js';
 import { ID, PALETTE, SHOT, TELE, TPASS, CONF, AWAKEN, BLITZ, SELF, TRUE, ORDINARY, PLAY, STATUS, RNG } from './config.js';
 import { playOf, slotBusy, occupy, release, protectRun } from './play.js';
@@ -32,6 +33,8 @@ import { unit, D2, at, r2, rimOfP, rimDist, toRim, angleBetween, fwdOf } from '.
 import { NEEDS_PLAY, notCleared, eidOf, ang, lookDir, leg, stopLeg, stickDir, clampLeg, throwTo, holderNear, watchFinish, followShot, scoreBound, sayScore, dunkNow } from './kit.js';
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
+import { moveBusy } from '../../core/moves.js';
+import { pickFront } from '../../core/targeting.js';
 
 // the afterimage a teleport leaves where he was (a cosmetic actor: his own snapshot, magenta, fading)
 function ghost(ctx, from, dur = 0.4) {
@@ -70,16 +73,12 @@ function pickMate(p, E, pl, dir) {
   return best;
 }
 // the opponent he looks at (Confusion): the nearest standing one in the cone. -> { q } | { why }
+// (request 14 F-A: the forgiving front pick - a touch radius, prediction, cones of at least 0.8 rad; the holder is
+// still skipped, and named in the refusal)
 function lookedAt(p, E, dir) {
-  let best = null, bd = Infinity, holder = false;
-  for (const q of E.opponentsOf(p)) {
-    if (!E.inPlay(q) || q.down) continue;
-    const dx = q.pos.x - p.pos.x, dy = q.pos.y - p.pos.y, d = Math.hypot(dx, dy);
-    if (d > CONF.r || d < 0.2 || angleBetween(dir, { x: dx, y: dy }) > CONF.cone) continue;
-    if (q.ball) { holder = true; continue; }
-    if (d < bd) { bd = d; best = q; }
-  }
-  return best ? { q: best } : { why: holder ? CONF.ball : CONF.none };
+  const r = pickFront(p, E, { dir, range: CONF.r, cone: CONF.cone, filter: (q) => !q.ball });
+  if (r) return { q: r.q };
+  return { why: pickFront(p, E, { dir, range: CONF.r, cone: CONF.cone }) ? CONF.ball : CONF.none };
 }
 const confused = (q) => (q?.anime?.statuses || []).some((s) => s.id === STATUS.confused);
 // the input transform (one per layer, on the gate's forced-input slot): a confused athlete's stick is inverted -
@@ -128,7 +127,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (rimDist(p, ctx.engine) > SHOT.maxD) return SHOT.far;
     return notCleared(ctx) || slotBusy(ctx);
   },
@@ -136,7 +135,7 @@ registerAbility({
     const p = ctx.p, D = ctx.data, E = ctx.engine, pl = playOf(ctx.layer);
     D.eid = eidOf(ctx, 'shot');
     faceBody(p, ang(toRim(p, E)));
-    occupy(ctx, [['lift', SHOT.lift]], { move: 'locked' });
+    occupy(ctx, [['lift', SHOT.lift]], { protect: PLAY.lift, move: 'locked' });
     // the counter categories: ability blocks refused from the lift to the judgment; the ordinary jump block is not
     protectRun(ctx, SHOT.protect, { dur: SHOT.lift + 4.5, tag: 'shot' });
     // an ordinary jump block reaches the ball while it is still in his hand and on the first part of its rise
@@ -224,7 +223,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p, pl = playOf(ctx.layer);
     if (!pl) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (!pickMate(p, ctx.engine, pl, aimDir(ctx))) return TPASS.none;
     return slotBusy(ctx);
   },
@@ -375,7 +374,8 @@ registerAbility({
       stopLeg(ctx); release(ctx, 'finish');
       if (!D.flying) return;
       if (!p.ball) { ctx.emit('psychic:blitz', { stage: 'lost', at: at(p), eid: D.eid }); return; }
-      const r = dunkNow(ctx);
+      // (request 14: the flight's protection carried into the dunk itself)
+      const r = dunkNow(ctx, { protect: protectFinish(PLAY.blitzFly.filter((w) => w[2] === 'fly')) });
       D.launched = r.ok;
       ctx.emit('psychic:blitz', { stage: 'launch', at: at(p), ok: r.ok, why: r.why, eid: D.eid });
     },
@@ -398,7 +398,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     return slotBusy(ctx);
   },
   start(ctx) {
@@ -550,7 +550,8 @@ registerAbility({
       stopLeg(ctx); release(ctx, 'slam');
       if (!D.flying) return;
       if (!p.ball) { ctx.emit('psychic:true', { stage: 'lost', at: at(p), eid: D.eid }); return; }
-      const r = dunkNow(ctx);
+      // (request 14: the flight's protection carried into the dunk itself)
+      const r = dunkNow(ctx, { protect: protectFinish(PLAY.trueFly.filter((w) => w[2] === 'fly')) });
       D.launched = r.ok;
       ctx.emit('psychic:true', { stage: 'launch', at: at(p), ok: r.ok, why: r.why, eid: D.eid });
       // the victim thrown at the slam (heavy; the dunk's own impact may throw him first: one throw only)

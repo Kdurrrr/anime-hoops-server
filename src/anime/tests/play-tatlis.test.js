@@ -128,8 +128,8 @@ export const tests = {
       sim.run(PHANTOM.dur + 0.2, null, NO_STOP);
       ev.off();
       const past = o.rimD(p) < dA0, st = L.abilities.stateOf(p, getAbility('tatlis.phantomStep'));
-      const nobody = await court({ at: { d: 22, s: 0 }, others: [{ name: 'A', d: 40, s: 18 }] }, async (q) => act(q, 'a1', {}));
-      const ok = r.ok && !!prot && past && !!p.ball && st.charges === PHANTOM.charges - 1 && ev.of('tatlis:phantom', (e) => e.stage === 'end').length === 1 && !nobody.ok && nobody.reason === PHANTOM.front && o.leaks().length === 0 && G.ok();
+      const nobody = await court({ at: { d: 22, s: 0 }, others: [{ name: 'A', d: 40, s: 18 }] }, async (q) => { const r = act(q, 'a1', {}); q.sim.run(PHANTOM.dur + 0.2, null, NO_STOP); return r; });   // (request 14: an open-space step)
+      const ok = r.ok && !!prot && past && !!p.ball && st.charges === PHANTOM.charges - 1 && ev.of('tatlis:phantom', (e) => e.stage === 'end').length === 1 && nobody.ok && o.leaks().length === 0 && G.ok();
       return { ok, r: r.ok ? 'ok' : r.reason, prot: !!prot, me: r3(o.rimD(p)), him: r3(dA0), charges: st.charges, nobody: nobody.reason, leaks: o.leaks() };
     });
   },

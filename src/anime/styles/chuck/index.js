@@ -34,6 +34,7 @@ import { playOf, slotId, slotBusy, occupy, release } from './play.js';
 import { unit, D2, at, r2, rimOfP, rimDist, toRim, opponentInFront } from './court.js';
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
+import { moveBusy } from '../../core/moves.js';
 
 const NEEDS_PLAY = 'needs the play layer';
 // the move's event id (cine keys, late joiners): chuck.<move>@<athlete key>@<tick at 120 Hz>
@@ -100,7 +101,7 @@ registerAbility({
   copy: { ok: true, why: 'works alone: a hop back and the borrower\'s own jump shot (his own Heat Check record)', followups: 'none' },
   check(ctx) {
     const p = ctx.p, E = ctx.engine;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (!E.attackHoop(p)) return 'no hoop';
     // the hop lands backDist further out: the range is checked where the shot will go up
     if (rimDist(p, E) + HEAT.backDist > heatRange(heatOf(ctx.layer, p)) + 1e-9) return HEAT.tooFar;
@@ -221,7 +222,7 @@ registerAbility({
   copy: { ok: true, why: 'works alone: the borrower rolls his own coin (his own stream)', followups: 'none' },
   check(ctx) {
     const p = ctx.p;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     return slotBusy(ctx);
   },
   start(ctx) {
@@ -398,7 +399,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p, E = ctx.engine, pl = playOf(ctx.layer);
     if (!pl) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (!E.attackHoop(p) || E.half(p) !== 'attack') return COOK.needHalf;
     if (!cookDefender(ctx)) return COOK.needFront;
     return slotBusy(ctx);

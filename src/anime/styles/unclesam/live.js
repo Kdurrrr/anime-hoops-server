@@ -1,174 +1,286 @@
-// UNCLE SAM's Awakening, "I WANT YOU FOR BASKETBALL: ZERO", with the real player (live/index.js plays it on the athlete).
-// The idea: THE CALL-UP. The court goes dark under a heavy rhythmic beat from above; a long moving shadow sweeps over the
-// floor with the light streaks of turning blades (no vehicle is drawn: a shadow and light only) and kicks up dust. Red,
-// white and blue light rises at his feet with small white stars; he squares up and raises his strong arm - the point,
-// straight at the camera - while three ribbons (red, white, blue) wind up round his body. White-gold light compresses
-// into him, then a red-white-blue pressure wave runs out along the floor; star fragments drift away and the camera lets go.
-// The top hat (his passive, Top Hat of Freedom) sits on his head the whole time: a pixel prop, red-white stripes, a blue
-// band and one gold star. Reference: docs/research/bbz-styles4-unclesam.md, request 13 s.15 (helicopter, eagle, "AMERICA
-// NEEDS US!"). No figures, no faces, no birds, no vehicle body: shapes, light and a prop.
-import { TAU, sat, lerp, EASE } from '../../live/kit.js';
+// UNCLE SAM's Awakening, "I WANT YOU FOR BASKETBALL: ZERO", with the real player (live/index.js plays it on the athlete;
+// registered by index.js, script id = the Style id, length = the room's hold, AWAKEN.hold), and his live ultimate kit
+// (registered from fx.js). No portrait, no likeness: the customised player himself is the recruiter.
+// (q14) The idea: THE RECRUITER. A parade, not a power-up: a snare roll, three marching stomps in place (a bass drum and
+// a small white star kicked up off every boot), the hat off in the weak hand and raised high on a bugle call while
+// stars gather to it, the hat slapped back on - and THE POINT: he turns to the side he faces and the strong arm snaps
+// straight out, and the stripes unroll along the floor from his boots to the recruit's spot, red and white, rippling
+// like cloth, stars popping off the crests. A ring of white stars drops onto the spot: YOU. The top hat (his passive, Top Hat
+// of Freedom) is a prop with volume and a shadow (hat.js), on his real head and in his real hand. Stars and stripes are
+// shapes, never a flag: no canton, no pole, no eagle, no figures.
+//
+// Six phases (2.9 s = awakening.hold), a marching grid that stops dead:
+//   ESTABLISHMENT 0 - 0.5    at attention: wide and low on him and the defender ('pair:defender', z 0.8), a snare
+//                            roll, navy dark coming in
+//   ANTICIPATION  0.5 - 1.15 the march in place: stomps at 0.55 (S), 0.80 (W), 1.05 (S), arms swinging; a bass drum,
+//                            a white star off each boot, a small kick down; the camera tracks sideways like a parade
+//   ESCALATION    1.15 - 1.72 the hat: the weak hand takes it (1.3), raises it overhead (1.5) on a bugle call; stars
+//                            spiral in to the raised hat, the camera cranes up to it
+//   CLIMAX        1.72 - 2.0 the hat slapped back on (1.72), THE POINT (1.8): the arm straight out, a hard push in on
+//                            him, a crash and a drum; the stripes unroll 7 ft to the recruit's spot, the camera eases
+//                            out along them
+//   AFTERMATH     2.0 - 2.5  drafted: a ring of white stars drops on the spot and turns; the title; the arm holds
+//   RETURN        2.5 - 2.9  the arm down, the stripes roll away, light and camera home
+import { sat, lerp, EASE } from '../../live/kit.js';
+import { PPF, HZ } from '../../../config.js';
+import { drawHat, star5 } from './hat.js';
 
-const P = { core: '#ffffff', red: '#d8283a', deep: '#8e1324', white: '#f6f6f2', blue: '#2a4fd0', navy: '#142a6e', gold: '#f0c24a', pale: '#fff4cc', steel: '#5b6470', bright: '#f0c24a' };
-const T_SHADOW = 0.3, T_RWB = 0.8, T_POINT = 1.3, T_COMP = 1.8, T_BOOM = 2.2, T_END = 2.9;
+const P = { core: '#ffffff', red: '#d8283a', deep: '#8e1324', white: '#f6f6f2', blue: '#2a4fd0', navy: '#142a6e', ink: '#0a0c18', pale: '#e8ecf8', gold: '#f0c24a', dust: '#9a948a' };
 const HOLD = 'hold';
+const MARCH = [0.55, 0.8, 1.05];
+const T_REACH = 1.18, T_DOFF = 1.3, T_SALUTE = 1.5, T_ON = 1.72, T_POINT = 1.8, T_DRAFT = 1.98, T_DOWN = 2.45, DUR = 2.9;
 
-// where his head is (the posed rig if there is one, else an upright body's head height)
-const headOf = (C) => {
-  const r = C.anime?.anim?.rigFor ? C.anime.anim.rigFor(C.who) : C.who, h = r?.J?.head;
-  return h && Number.isFinite(h.z) ? { x: h.x, y: h.y, z: h.z } : { x: C.hx, y: C.hy, z: C.hz + 5.6 };
-};
-// the top hat: a brim, a striped crown, a blue band with one gold star (a pixel prop on his head)
-export const hat = (g, H, k) => {
-  if (k <= 0.02) return;
-  const x = H.x, y = H.y, z = H.z + 0.42;
-  g.lineW(x - 0.62, y, z, x + 0.62, y, z, P.navy, 2, k);
-  g.lineW(x - 0.6, y, z + 0.05, x + 0.6, y, z + 0.05, P.blue, 1, k);
-  for (let i = 0; i < 5; i++) {
-    const zz = z + 0.12 + i * 0.2;
-    g.lineW(x - 0.36, y, zz, x + 0.36, y, zz, i === 0 ? P.blue : i % 2 ? P.white : P.red, 3, k);
+const J0 = {}, J1 = {}, J2 = {}, S0 = {}, F0 = {};
+const jt = (C, name, out, z = 3) => (C.joint ? C.joint(name, out) : ((out.x = C.hx), (out.y = C.hy), (out.z = z), (out.px = C.hx * PPF), (out.py = (C.hy - z * HZ) * PPF), out));
+const wx = (x) => Math.round(x * PPF), wy = (y, z = 0) => Math.round((y - z * HZ) * PPF);
+const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+// the man he drafts (the defender), or a spot in front of him
+function foe(C, out) {
+  const s = C.subject ? C.subject('defender', S0) : null;
+  if (s && Number.isFinite(s.x) && Math.hypot(s.x - C.x, s.y - C.y) > 1.5 && Math.hypot(s.x - C.x, s.y - C.y) < 30) { out.x = s.x; out.y = s.y; out.ok = true; return out; }
+  out.x = C.x + 7 * (C.m || 1); out.y = C.y; out.ok = false; return out;
+}
+// the recruit's spot: where he points - out to the side he faces, a few strides off, on the floor
+const SPOT = 7;
+function spot(C, out) { out.x = C.x + (C.m || 1) * SPOT; out.y = C.y + 0.4; out.ok = true; return out; }
+// a five-pointed pixel star at a world point (feet), k = pixel scale
+function star(g, x, y, z, col, a, k = 1) {
+  if (a <= 0.03) return;
+  // (q14 signal) a dark copy one step down-right under it (its edge), so a white star reads on the lit floor in grey too
+  const c = g.c; c.globalAlpha = Math.round(Math.min(1, a) * 8) / 8; c.fillStyle = P.ink; star5(c, wx(x) + k, wy(y, z) + k, k); c.fillStyle = col; star5(c, wx(x), wy(y, z), k); c.globalAlpha = 1;
+}
+// the hat: on the head (the 'top' joint) or held by the brim in the weak hand; part 'shadow' (ground pass) or 'hat'
+function hatAt(g, C, T, part) {
+  const a = sat(T / 0.08) * (1 - sat((T - DUR + 0.06) / 0.06)), b = jt(C, 'base', J2, 0);
+  let bx, by, lift = 0;
+  if (T < T_DOFF || T >= T_ON) { const h = jt(C, 'top', J0, 6); bx = h.px; by = h.py + 2; }
+  else { const h = jt(C, 'handW', J1, 6); bx = h.px; by = h.py - 1; lift = sat((T - T_DOFF) / 0.15) * (1 - sat((T - T_ON + 0.1) / 0.1)); }
+  drawHat(g.c, bx, by, { s: 1, a, floorY: b.py + 1, lift, part });
+}
+// the stripes: seven bands, red and white, from (ax, ay) toward (bx, by), unrolled to u, rippling like cloth
+function stripes(g, ax, ay, bx, by, u, a, T, n = 7, half = 1.05, flare = 1, bw = 2) {
+  if (u <= 0.01 || a <= 0.02) return;
+  const L = Math.hypot(bx - ax, by - ay) || 1, ux = (bx - ax) / L, uy = (by - ay) / L, nx = -uy, ny = ux, segs = 16;
+  for (let i = 0; i < n; i++) {
+    const off = -half + (2 * half * i) / (n - 1), col = i % 2 ? P.white : P.red;
+    let px = 0, py = 0;
+    for (let s = 0; s <= segs; s++) {
+      const d = (s / segs) * L * u, rip = 0.16 * Math.sin(d * 1.9 - T * 10 + i * 0.35) * sat(d / 1.5), w = off * (0.55 + 0.45 * sat(d / 2)) * (1 + (flare - 1) * (d / L));
+      const x = ax + ux * d + nx * (w + rip), y = ay + uy * d + ny * (w + rip);
+      if (s) g.floorLine({ x0: px, y0: py, x1: x, y1: y, u: 1, col, w: bw, alpha: a * (i % 2 ? 0.8 : 0.9) });
+      px = x; py = y;
+    }
   }
-  g.lineW(x - 0.4, y, z + 1.08, x + 0.4, y, z + 1.08, P.navy, 1, k);
-  g.star({ x, y, z: z + 0.14, r: 1, col: P.gold, alpha: k });
-};
-// the moving shadow overhead: a long dark shape crossing the floor, two blade streaks turning over it
-const shadow = (g, lt, C, k) => {
-  const u = sat(lt / 0.9), sx = C.x + lerp(-16, 16, EASE.io(u)), sy = C.y - 1.5 + lerp(-2, 2, u);
-  g.pool({ x: sx, y: sy, r: 4.2, col: '#000000', alpha: 0.5 * k, dither: true });
-  g.pool({ x: sx - 3.2, y: sy, r: 1.4, col: '#000000', alpha: 0.4 * k, dither: true });
-  for (let b = 0; b < 2; b++) {
-    const a = lt * 26 + b * (TAU / 4);
-    g.floorLine({ x0: sx - Math.cos(a) * 6, y0: sy - Math.sin(a) * 3.6, x1: sx + Math.cos(a) * 6, y1: sy + Math.sin(a) * 3.6, u: 1, col: b ? P.steel : P.white, w: 1, alpha: 0.35 * k });
-  }
-  return { sx, sy };
-};
+  // the unrolling edge: a white crease
+  const d = L * u, ex = ax + ux * d, ey = ay + uy * d;
+  const hf = half * flare; if (u < 0.999) g.floorLine({ x0: ex - nx * hf, y0: ey - ny * hf, x1: ex + nx * hf, y1: ey + ny * hf, u: 1, col: P.core, w: 1, alpha: a });
+}
 
 export default {
-  id: 'unclesam', name: 'unclesam.iWantYou', dur: T_END, tail: 2.6, pal: P,
-  title: { t: 2.24, d: 0.66, text: 'AMERICA NEEDS US!', scale: 2, y: 0.8, pal: [P.white, P.red], bar: P.navy },
+  id: 'unclesam', name: 'unclesam.iWantYou', dur: DUR, tail: 1.6, pal: P,
+  title: { t: T_DRAFT + 0.04, d: 0.62, text: 'AMERICA NEEDS US!', scale: 2, y: 0.8, pal: [P.white, P.red], bar: P.navy },
 
-  // ---------------------------------------------------------------- the body: braced under the beat, the raised point
+  // ---------------------------------------------------------------- the body: at attention, the march, the hat, the point
   body: {
-    face: [[0, 0.2], [T_RWB, 0.05, 'io'], [T_POINT - 0.1, 0.25, 'io'], [T_POINT, -0.05, 'snap'], [T_END, 0]],
-    lift: [[0, 0], [T_END, 0]],
-    crouch: [[0, 0.25], [T_SHADOW + 0.2, 0.45, 'io'], [T_RWB, 0.3, 'io'], [T_POINT, 0.1, 'snap'], [T_COMP, 0.25, 'io'], [T_BOOM, 0.5, 'snap'], [2.6, 0.3, 'out3'], [T_END, 0.2]],
-    drop: [[0, 0], [T_BOOM, 0.15, 'snap'], [2.6, 0, 'out3']],
-    lf: [[0, 0], [T_RWB, 0.15, 'io'], [T_POINT, 0.35, 'snap'], [T_BOOM, 0.3], [2.6, 0.1, 'io']],
-    twist: [[0, 0], [T_SHADOW + 0.2, 0.2, 'io'], [T_POINT - 0.1, -0.25, 'io'], [T_POINT, 0.3, 'snap'], [T_BOOM, 0.2], [T_END, 0, 'io']],
-    nod: [[0, 0], [T_SHADOW + 0.2, 0.2, 'io'], [T_RWB, 0, 'io'], [T_POINT, -0.2, 'snap'], [T_BOOM, -0.1], [2.6, 0, 'io']],
-    wide: [[0, 0.35], [T_RWB, 0.55, 'io'], [T_POINT, 0.7, 'snap'], [T_BOOM, 0.9, 'snap'], [2.6, 0.6, 'out3'], [T_END, 0.5]],
-    jit: [[0.1, 0.01], [T_SHADOW, 0.02], [0.8, 0.005], [T_COMP, 0.03], [T_BOOM, 0.07, HOLD], [T_BOOM + 0.1, 0.02], [2.6, 0.005], [T_END, 0]],
-    // the strong hand: shading his eyes from the beat above, then the point - up and straight out at the camera
-    hS: [[0, [0.3, 0.3, -1.6]], [T_SHADOW + 0.1, [0.5, 0.25, 0.2], 'io'], [T_RWB, [0.45, 0.3, 0.1]], [T_POINT - 0.12, [0.2, 0.45, -0.9], 'io'], [T_POINT, [1.55, 0.15, 0.75], 'snap'], [T_BOOM, [1.6, 0.15, 0.8]], [2.6, [1.35, 0.2, 0.4], 'out3'], [T_END, [0.5, 0.35, -1.4], 'io']],
-    // the off hand: a fist at the hip, then out wide on the boom
-    hW: [[0, [0.25, 0.35, -1.7]], [T_RWB, [0.1, 0.55, -1.5], 'io'], [T_POINT, [0.0, 0.6, -1.45], 'snap'], [T_BOOM, [0.3, 1.1, -0.9], 'snap'], [T_END, [0.2, 0.4, -1.5], 'io']],
-    pS: [[0, 1], [T_END, 1]], pW: [[0, 1], [T_END, 1]],
-    fS: [[0, [0.05, 0.5, 0]], [T_RWB, [0.1, 0.8, 0], 'io'], [T_POINT, [0.3, 0.85, 0], 'snap'], [T_BOOM, [0.25, 1.0, 0], 'snap'], [T_END, [0.1, 0.85, 0], 'io']],
-    fW: [[0, [-0.05, 0.5, 0]], [T_RWB, [-0.1, 0.8, 0], 'io'], [T_POINT, [-0.15, 0.85, 0], 'snap'], [T_BOOM, [-0.2, 1.0, 0], 'snap'], [T_END, [-0.1, 0.85, 0], 'io']],
-    fSon: [[0, 0], [0.3, 1], [T_END - 0.2, 1], [T_END, 0]], fWon: [[0, 0], [0.3, 1], [T_END - 0.2, 1], [T_END, 0]],
+    face: [[0, 0.3], [0.5, 0.25, 'io'], [T_REACH, 0.35, 'io'], [T_SALUTE, 0.45, 'io'], [T_ON, 0.3, 'io'], [T_POINT, 1.1, 'snap'], [T_DOWN, 1.05], [DUR, 0.25, 'io']],
+    crouch: [[0, 0.05], [MARCH[0] - 0.08, 0.02, 'io'], [MARCH[0], 0.16, 'snap'], [MARCH[1] - 0.08, 0.04, 'io'], [MARCH[1], 0.16, 'snap'], [MARCH[2] - 0.08, 0.04, 'io'], [MARCH[2], 0.18, 'snap'],
+      [T_DOFF, 0.06, 'io'], [T_SALUTE, 0.0, 'io'], [T_ON, 0.12, 'snap'], [T_POINT, 0.3, 'snap'], [T_DRAFT, 0.22, 'out3'], [T_DOWN, 0.2], [DUR, 0.05, 'io']],
+    lf: [[0, 0], [T_SALUTE, -0.08, 'io'], [T_ON, 0.02, 'snap'], [T_POINT, 0.32, 'snap'], [T_DOWN, 0.25], [DUR, 0, 'io']],
+    lr: [[0, 0], [MARCH[0], 0.06, 'snap'], [MARCH[1], -0.06, 'snap'], [MARCH[2], 0.06, 'snap'], [T_DOFF, -0.05, 'io'], [T_SALUTE, -0.1, 'io'], [T_POINT, 0, 'snap'], [DUR, 0]],
+    twist: [[0, 0], [MARCH[0], 0.08, 'snap'], [MARCH[1], -0.08, 'snap'], [MARCH[2], 0.08, 'snap'], [T_SALUTE, -0.15, 'io'], [T_ON + 0.04, -0.25, 'io'], [T_POINT, 0.3, 'snap'], [T_DOWN, 0.2], [DUR, 0, 'io']],
+    nod: [[0, -0.05], [MARCH[2], 0, 'io'], [T_SALUTE, -0.18, 'io'], [T_ON, 0.08, 'snap'], [T_POINT, -0.05, 'snap'], [T_DOWN, -0.05], [DUR, 0, 'io']],
+    wide: [[0, 0.2], [0.5, 0.2], [T_ON, 0.25, 'io'], [T_POINT, 0.75, 'snap'], [T_DOWN, 0.65], [DUR, 0.3, 'io']],
+    hip: [[0, 0], [MARCH[0], 0.1, 'snap'], [MARCH[1], -0.1, 'snap'], [MARCH[2], 0.1, 'snap'], [T_DOFF, 0, 'io'], [T_POINT, 0.25, 'snap'], [T_DOWN, 0.15], [DUR, 0, 'io']], hipLag: 0.05,
+    jit: [[0, 0], [DUR, 0]],
+    ballOn: [[0, 0]],
+    // the strong arm: swinging with the march, cocked back under the hat-slap, then THE POINT - straight out, shoulder high
+    hS: [[0, [0.15, 0.4, -1.9]], [0.45, [0.1, 0.4, -1.9], 'io'],
+      [MARCH[0], [-0.3, 0.4, -1.65], 'snap'], [MARCH[1], [0.55, 0.4, -1.35], 'io'], [MARCH[2], [-0.3, 0.4, -1.65], 'io'],
+      [T_DOFF, [0.1, 0.5, -1.7], 'io'], [T_SALUTE, [0.05, 0.5, -1.75], 'io'], [T_ON, [-0.35, 0.55, -0.5], 'io'],
+      [T_POINT, [1.8, 0.05, 0.35], 'snap'], [T_DRAFT, [1.75, 0.05, 0.38], 'out3'], [T_DOWN, [1.68, 0.08, 0.3]],
+      [2.7, [0.25, 0.45, -1.7], 'io'], [DUR, [0.15, 0.4, -1.9], 'io']],
+    // the weak arm: swinging with the march, up to the brim, the hat raised overhead, back down onto the head, to the hip
+    hW: [[0, [0.15, 0.4, -1.9]], [0.45, [0.1, 0.4, -1.9], 'io'],
+      [MARCH[0], [0.55, 0.4, -1.35], 'snap'], [MARCH[1], [-0.3, 0.4, -1.65], 'io'], [MARCH[2], [0.55, 0.4, -1.35], 'io'],
+      [T_REACH, [0.25, 0.25, 0.4], 'io'], [T_DOFF, [0.15, 0.12, 1.15], 'out'], [1.4, [0.0, 0.3, 2.2], 'io'], [T_SALUTE, [-0.1, 0.35, 2.6], 'back'],
+      [1.62, [-0.1, 0.4, 2.5], 'io'], [T_ON - 0.02, [0.15, 0.12, 1.15], 'in'], [T_ON, [0.15, 0.12, 1.05], 'snap'],
+      [T_POINT + 0.06, [0.2, 0.3, 0.2], 'io'], [2.1, [0.05, 0.6, -1.35], 'io'], [T_DOWN, [0.05, 0.6, -1.4]], [DUR, [0.15, 0.4, -1.9], 'io']],
+    pS: [[0, 0], [T_ON, 0], [T_POINT, 1, 'snap'], [T_DOWN, 1], [DUR, 0]], pW: [[0, 0], [T_REACH, 1], [T_ON + 0.1, 1], [T_POINT + 0.1, 0], [DUR, 0]],
+    // the boots: knee up, stamp; the lunge into the point; one step home
+    fS: [[0, [0.05, 0.42, 0]], [0.38, [0.1, 0.42, 0]], [0.47, [0.3, 0.45, 0.55], 'out'], [MARCH[0], [0.1, 0.45, 0], 'snap'],
+      [0.88, [0.1, 0.45, 0]], [0.97, [0.3, 0.45, 0.55], 'out'], [MARCH[2], [0.1, 0.45, 0], 'snap'],
+      [T_ON, [0.1, 0.45, 0]], [1.76, [0.4, 0.5, 0.3], 'out'], [T_POINT, [0.7, 0.55, 0], 'snap'],
+      [2.55, [0.7, 0.55, 0]], [2.66, [0.35, 0.5, 0.3], 'io'], [2.74, [0.05, 0.42, 0], 'snap'], [DUR, [0.05, 0.42, 0]]],
+    fW: [[0, [-0.05, 0.42, 0]], [0.63, [-0.05, 0.42, 0]], [0.72, [0.2, 0.45, 0.55], 'out'], [MARCH[1], [-0.05, 0.45, 0], 'snap'],
+      [T_POINT, [-0.05, 0.45, 0]], [T_POINT + 0.04, [-0.3, 0.5, 0], 'io'], [DUR, [-0.05, 0.42, 0], 'io']],
+    fSon: [[0, 0], [0.12, 1], [2.82, 1], [DUR, 0]], fWon: [[0, 0], [0.12, 1], [2.82, 1], [DUR, 0]],
   },
 
-  // ---------------------------------------------------------------- the camera: a look up at the pass, in on the point
+  // ---------------------------------------------------------------- the camera: a parade track, a crane to the hat, a cut
   lens: {
-    follow: 0.65, followZ: 0.35,
-    z: [[0, 1], [0.3, 1.3, 'out3'], [T_RWB, 1.45, 'io'], [T_POINT, 1.9, 'snap'], [T_COMP, 1.95], [T_BOOM - 0.02, 2.05, 'io'], [T_BOOM + 0.04, 1.55, 'snap'], [2.55, 1.4, 'out3'], [2.88, 1, 'io']],
-    ox: [[0, 0], [T_SHADOW, -0.05, 'io'], [T_RWB, 0.03, 'io'], [T_POINT, 0, 'snap'], [2.88, 0]],
-    oy: [[0, 0], [T_SHADOW, -0.06, 'io'], [T_RWB, 0.02, 'io'], [T_BOOM + 0.04, 0.07, 'snap'], [2.88, 0]],
-    roll: [[0, 0], [T_SHADOW + 0.3, -0.5, 'io'], [T_RWB, 0.2, 'io'], [T_POINT, -0.7, 'snap'], [T_BOOM + 0.04, 0.9, 'snap'], [2.55, 0, 'out3']],
-    fz: [[0, 3.2], [T_POINT, 3.4, 'snap'], [T_END, 3.1]],
+    follow: 0.8, followZ: 0.35,
+    z: [[0, 1], [0.3, 0.8, 'crit'], [0.5, 0.82], [0.62, 1.02, 'io'], [1.12, 1.12, 'lin'], [T_DOFF, 1.3, 'io'], [T_SALUTE, 1.5, 'io'], [T_ON, 1.55], [T_POINT, 1.7, 'snap'], [T_DRAFT, 1.2, 'out3'], [T_DOWN, 1.15], [2.78, 1, 'io'], [DUR, 1]],
+    target: [[0, 'hero'], [0.3, 'pair:defender', 'crit'], [0.5, 'pair:defender'], [0.62, 'hero', 'io'], [T_ON, 'hero'], [DUR - 0.05, 'hero']],
+    ox: [[0, 0], [0.55, 0], [0.62, -0.05, 'io'], [1.12, 0.05, 'lin'], [T_DOFF, 0, 'io'], [T_POINT - 0.01, 0], [T_DRAFT, 0.16, 'out3'], [T_DOWN, 0.16], [2.8, 0, 'io'], [DUR, 0]],
+    oy: [[0, 0], [DUR, 0]], roll: [[0, 0], [DUR, 0]],
+    fz: [[0, 3], [0.5, 3], [0.62, 2.4, 'io'], [1.12, 2.4], [T_DOFF, 4.4, 'io'], [T_SALUTE, 5.8, 'io'], [T_ON, 5.4], [T_POINT, 4.4, 'snap'], [T_DRAFT, 3, 'out3'], [DUR, 3, 'io']],
   },
-  shake: [
-    { t: 0.05, amp: 0.6, f: 12, d: 3 }, { t: T_SHADOW + 0.25, amp: 1.2, f: 12, d: 4 }, { t: T_POINT, amp: 1.6, f: 18, d: 12 },
-    { t: T_BOOM + 0.02, amp: 5.5, f: 13, d: 7, f2: 26, roll: 0.8 },
-  ],
+  shake: [],
+  kick: [...MARCH.map((t, i) => ({ t, amp: 1 + i * 0.25, dir: 'down', f: 14 })), { t: T_ON, amp: 0.9, dir: 'down', f: 16 }, { t: T_POINT, amp: 3.4, dir: 'back', f: 10, damp: 0.5 }],
 
-  // ---------------------------------------------------------------- light: dark court, a cool pool on him
+  // ---------------------------------------------------------------- light: navy dusk, a white rim, the floor lit at the cut
   stage: {
-    col: '#06070d',
-    dark: [[0, 0], [0.3, 0.6, 'out3'], [1.2, 0.85, 'io'], [T_BOOM, 0.55, HOLD], [2.4, 0.8, 'out3'], [2.7, 0.45], [2.88, 0, 'io']],
-    pool: [[0, 60], [0.3, 36], [T_POINT, 26, 'io'], [T_BOOM, 46, HOLD], [2.55, 40], [2.88, 80]],
-    bars: [[0, 0], [0.2, 0.1, 'out5'], [2.7, 0.1], [2.88, 0, 'io']],
-    rimCol: P.pale, rim: [[0, 0], [0.4, 0.7], [T_POINT, 1, HOLD], [T_BOOM, 1, HOLD], [2.55, 0.5], [2.88, 0]],
-    floorCol: P.blue, floor: [[0, 0], [T_RWB, 0.45], [T_POINT, 0.7, HOLD], [T_BOOM, 1, HOLD], [2.45, 0.4], [2.88, 0]],
-    floorR: [[0, 1.5], [1.2, 3.4, 'io'], [T_POINT, 4.0, HOLD], [T_BOOM, 8, HOLD], [2.88, 6]],
-    vignCol: '#04050a', vign: [[0, 0], [0.25, 0.7], [2.7, 0.7], [2.88, 0]],
+    col: '#070a1a',
+    // thin bars held through the whole run: the HUD steps aside on the bars too, so it no longer shows for a frame
+    // where the zoom passes through 1 - 1.12 (its fade ramp) between the pull-out and the push-in (review r3)
+    bars: [[0, 0], [0.22, 0.04, 'io'], [DUR - 0.2, 0.04], [DUR - 0.04, 0, 'io']],
+    dark: [[0, 0], [0.3, 0.42, 'io'], [1.12, 0.52, 'io'], [T_SALUTE, 0.74, 'io'], [T_ON, 0.74], [T_POINT, 0.46, HOLD], [T_DOWN, 0.42], [DUR - 0.05, 0, 'io']],
+    pool: [[0, 90], [0.3, 64], [1.12, 46, 'io'], [T_SALUTE, 30, 'io'], [T_ON, 30], [T_POINT, 80, HOLD], [DUR, 90]],
+    rimCol: P.pale, rim: [[0, 0], [0.4, 0.45], [T_SALUTE, 1, 'io'], [T_ON, 1], [T_POINT, 0.7, HOLD], [T_DOWN, 0.4], [DUR - 0.05, 0]],
+    floorCol: P.blue, floor: [[0, 0], [0.4, 0.22], [T_ON, 0.3], [T_POINT, 0.45, HOLD], [T_DOWN, 0.25], [DUR, 0]],
+    floorR: [[0, 2.6], [T_ON, 2.6], [T_POINT, 3.4, HOLD], [DUR, 3]],
+    vignCol: '#04061a', vign: [[0, 0], [0.3, 0.45], [T_SALUTE, 0.65, 'io'], [T_ON, 0.65], [T_POINT, 0.4, HOLD], [DUR - 0.05, 0, 'io']],
   },
   aura: {
-    k: [[0.6, 0], [1.0, 0.45, 'in'], [T_POINT, 0.75, 'snap'], [T_BOOM, 1.15, HOLD], [2.45, 0.75, 'out'], [2.86, 0, 'io']],
-    h: 16, amp: 1.3, speed: 1.6, side: 3, w: 2, alpha: 0.75, cols: [P.core, P.pale, P.white, P.red, P.blue, P.navy],
+    k: [[0, 0], [T_POINT - 0.01, 0], [T_POINT, 0.1, HOLD], [T_DOWN, 0.05], [DUR - 0.05, 0, 'io']],
+    h: 5, amp: 0.3, speed: 0.6, side: 1, w: 1, alpha: 0.5, cols: [P.core, P.pale, P.red, P.navy],
   },
-  flash: [{ t: T_POINT + 0.01, d: 0.03, col: '#ffffff', a: 0.3 }, { t: T_BOOM, d: 0.05, col: '#fff7e0', a: 0.6 }],
-  impact: [{ t: T_BOOM + 0.04, d: 0.1, n: 24, frames: [{ bg: P.white, sil: P.navy, lines: P.red }, { bg: P.navy, sil: '#ffffff', lines: P.red }] }],
-  lines: [{ t: T_BOOM + 0.14, d: 0.32, col: P.pale, n: 26, inner: 0.45, a: 0.5 }],
-
+  // every stamp of a boot: a scuff, a little parade-ground dust, and a white star kicked up off the boot
+  plant: { fx: [{ t: 0, d: 0.6, pass: 'split', tag: 'sparks', fn: (g, lt, C, it) => {
+    const T = it.plant?.t ?? 0, big = T < T_POINT + 0.1 && T > 0.4, a = 1 - sat(lt / 0.45);
+    g.parts({ x: it.x, y: it.y, z: 0.05, lt, n: big ? 6 : 3, seed: C.seed + 50 + ((it.plant?.i | 0) * 7), shape: 'px', speed: [0.8, 2], up: [0.3, 1], grav: 5, drag: 2, life: [0.25, 0.4], size: 1, cols: [P.dust, '#6c675f'], split: true });
+    if (!big) return;
+    const u = EASE.out3(sat(lt / 0.4)), side = it.foot === 'S' ? 1 : -1;
+    star(g, it.x + side * 0.25 * (C.m || 1) * u, it.y + 0.05, 0.3 + 2.2 * u, lt < 0.05 ? P.core : P.white, a, 2);
+    g.ring({ x: it.x, y: it.y, r: 0.2 + 0.7 * EASE.out3(sat(lt / 0.2)), w: 1, col: P.white, alpha: 0.6 * (1 - sat(lt / 0.3)) });
+  } }] },
   cues: [
-    { t: 0, sfx: 'live.unclesam.rotor', v: 1 },
-    { t: T_SHADOW, sfx: 'live.unclesam.pass', v: 0.9 },
-    { t: T_RWB, sfx: 'live.unclesam.rise', v: 0.85 },
+    { t: 0.02, sfx: 'live.unclesam.snare', v: 0.8 },
+    ...MARCH.map((t, i) => ({ t, sfx: 'live.unclesam.stomp', v: 0.8 + i * 0.1, pitch: 1 + i * 0.03 })),
+    { t: T_REACH, sfx: 'live.unclesam.doff', v: 0.7 },
+    { t: 1.36, sfx: 'live.unclesam.bugle', v: 0.85 },
+    { t: T_ON, sfx: 'live.unclesam.hat', v: 0.8 },
     { t: T_POINT, sfx: 'live.unclesam.point', v: 1 },
-    { t: T_COMP, sfx: 'live.unclesam.charge', v: 0.8 },
-    { t: T_BOOM, sfx: 'live.unclesam.boom', v: 1 },
-    { t: T_BOOM + 0.05, ghost: { col: P.red, tint: 0.6, life: 0.3, alpha: 0.5, add: true }, at: T_POINT + 0.1 },
+    { t: T_DRAFT, sfx: 'live.unclesam.drafted', v: 0.7 },
+    { t: 2.62, sfx: 'live.unclesam.settle', v: 0.5 },
   ],
 
   fx: [
-    // -- the hat on his head, the whole time
-    { t: 0, d: T_END, pass: 'front', tag: 'props', fn: (g, lt, C) => hat(g, headOf(C), sat(lt / 0.1) * (1 - sat((lt - T_END + 0.12) / 0.12))) },
-    // -- the shadow from above crossing the floor (0.3 - 1.2), dust where it passes
-    { t: T_SHADOW, d: 0.95, pass: 'ground', tag: 'ground', fn: (g, lt, C) => { shadow(g, lt, C, sat(lt / 0.12) * (1 - sat((lt - 0.8) / 0.15))); } },
-    { t: T_SHADOW + 0.2, d: 0.8, pass: 'split', tag: 'sparks', fn: (g, lt, C) => g.dust ? g.dust({ x: C.x, y: C.y, lt, n: 14, seed: C.seed + 1, r: [1.5, 5], speed: [3, 7], up: [0.2, 1], life: [0.35, 0.7], cols: ['#8f8a80', '#55524c'], split: true }) : null },
-    // -- red, white and blue light rising at his feet (0.8 - 2.2)
-    { t: T_RWB, d: 1.45, pass: 'ground', tag: 'ground', fn: (g, lt, C) => {
-      const k = sat(lt / 0.3) * (1 - sat((lt - 1.25) / 0.2)), r = lerp(0.8, 2.8, EASE.out3(sat(lt / 0.8)));
-      g.pool({ x: C.x, y: C.y, r: r * 1.15, col: P.blue, alpha: 0.32 * k, dither: true });
-      g.pool({ x: C.x, y: C.y, r, col: P.red, alpha: 0.28 * k, dither: true });
-      g.pool({ x: C.x, y: C.y, r: r * 0.45, col: P.white, alpha: 0.35 * k, dither: true });
+    // -- the hat: its shadow on the floor (ground) and the hat itself (front), on the head or in the hand, the whole time
+    { t: 0, d: DUR, pass: 'ground', tag: 'props', fn: (g, lt, C) => hatAt(g, C, lt, 'shadow') },
+    { t: 0, d: DUR, pass: 'front', tag: 'props', fn: (g, lt, C) => hatAt(g, C, lt, 'hat') },
+    // -- the man in front of him under a cold light while he sizes him up (out by the salute)
+    { t: 0.25, d: 1.1, pass: 'ground', tag: 'light', fn: (g, lt, C) => { const f = foe(C, F0); if (!f.ok) return; g.floorLight(f.x, f.y, 2, P.pale, 0.2 * sat(lt / 0.3) * (1 - sat((lt - 0.8) / 0.3))); } },
+    // -- the recruit's spot lit once he points (where YOU stand)
+    { t: T_POINT, d: DUR - T_POINT - 0.05, pass: 'ground', tag: 'light', fn: (g, lt, C) => { const f = spot(C, F0), T = T_POINT + lt; g.floorLight(f.x, f.y, 2.2, '#9fb4ff', 0.3 * sat(lt / 0.2) * (1 - sat((T - T_DOWN) / 0.35))); } },
+    // -- the salute: stars spiral in to the raised hat
+    { t: T_DOFF + 0.06, d: T_ON - T_DOFF - 0.04, pass: 'front', tag: 'sparks', fn: (g, lt, C) => {
+      const h = jt(C, 'handW', J1, 6), T = T_DOFF + 0.06 + lt, out = 1 - sat((T - T_ON + 0.12) / 0.1);
+      for (let i = 0; i < 9; i++) {
+        const p = (lt * 2.4 + i / 9) % 1, r = 4.6 * Math.pow(1 - p, 1.6), a0 = hash(i) * 6.283 + lt * 2.2, k = sat(p * 5) * (1 - sat((p - 0.86) / 0.14)) * out * sat(lt / 0.12);
+        star(g, h.x + Math.cos(a0) * r, h.y + Math.sin(a0) * r * 0.5, h.z + 0.9 + (1 - p) * 1.4, i % 3 ? P.white : P.gold, k, p < 0.5 ? 2 : 1);
+      }
     } },
-    { t: T_RWB, d: 1.4, pass: 'split', tag: 'energy', fn: (g, lt, C) => g.parts({ x: C.x, y: C.y, z: [0, 0.4], lt, n: 18, seed: C.seed + 2, loop: 0.5, until: 1.0, shape: 'star', r: [0.4, 2.2], speed: [0.2, 0.8], up: [2, 5], grav: -1, life: [0.35, 0.6], size: 2, cols: [P.core, P.white, P.pale], split: true }) },
-    // -- the ribbons: red, white, blue winding up round him (1.3 - 2.2)
-    { t: T_POINT, d: T_BOOM - T_POINT + 0.1, pass: 'split', tag: 'energy', fn: (g, lt, C) => {
-      const u = EASE.out3(sat(lt / 0.7)), k = 1 - sat((lt - (T_BOOM - T_POINT - 0.05)) / 0.12);
-      [P.red, P.white, P.blue].forEach((col, i) => g.ribbon({ x: C.x, y: C.y, r0: 1.6, r1: 0.7, z0: 0.2, z1: 6.6, turns: 1.4, a0: lt * 5 + i * (TAU / 3), head: u, tail: 0.5, w: 3, cols: [col, col, P.core], alpha: 0.85 * k, split: true }));
+    { t: T_SALUTE - 0.04, d: 0.3, pass: 'front', tag: 'light', fn: (g, lt, C) => { const h = jt(C, 'handW', J1, 6); g.glint({ x: h.x, y: h.y, z: h.z + 1.3, lt, dur: 0.26, r: 3, col: P.core, glow: P.pale }); } },
+    // -- the hat back on: a small puff of dust off the brim
+    { t: T_ON, d: 0.35, pass: 'split', tag: 'sparks', fn: (g, lt, C) => { const h = jt(C, 'top', J0, 6); g.parts({ x: h.x, y: h.y, z: h.z + 0.1, lt, n: 5, seed: C.seed + 20, shape: 'px', speed: [1, 2.2], up: [-0.2, 0.4], grav: 3, drag: 3, life: [0.2, 0.3], size: 1, cols: [P.pale, P.dust], split: true }); } },
+    // -- THE POINT: a tick of light at the fingertip
+    { t: T_POINT, d: 0.3, pass: 'front', tag: 'light', fn: (g, lt, C) => { const h = jt(C, 'handS', J0, 4); g.glint({ x: h.x, y: h.y, z: h.z, lt, dur: 0.25, r: 4, col: P.core, glow: P.red }); } },
+    // -- (q14 signal) THE PARADE GROUND: each stomp of the march lays the stripes down a stride further behind him, to
+    // his boots (a parade carpet he stands at the head of); the point then unrolls them on ahead to the recruit
+    { t: MARCH[0], d: DUR - MARCH[0] - 0.04, pass: 'ground', tag: 'ground', fn: (g, lt, C) => {
+      const T = MARCH[0] + lt, m = C.m || 1;
+      let L = 0; for (let i = 0; i < MARCH.length; i++) L += 2.2 * EASE.out3(sat((T - MARCH[i]) / 0.14));
+      const a = 0.95 * (1 - EASE.io(sat((T - T_DOWN - 0.05) / 0.35)));
+      if (L < 0.1) return;
+      stripes(g, C.x + m * 0.5, C.y + 0.15, C.x + m * 0.5 - m * L, C.y + 0.15, 1, a, T, 7, 1.3, 1, 4);
     } },
-    // -- the point: a short white glint at his raised hand and a line of light along the floor toward the camera
-    { t: T_POINT, d: 0.5, pass: 'front', tag: 'waves', fn: (g, lt, C) => g.glint({ x: C.hx + C.m * 0.9, y: C.hy + 0.6, z: C.hz + 5.4, lt, dur: 0.3, r: 5, col: P.core, glow: P.pale }) },
-    { t: T_POINT, d: 0.6, pass: 'ground', tag: 'waves', fn: (g, lt, C) => g.floorLine({ x0: C.x, y0: C.y + 0.6, x1: C.x, y1: C.y + 9, u: EASE.out3(sat(lt / 0.15)), col: P.pale, w: 2, alpha: 1 - sat((lt - 0.3) / 0.3), glow: P.red, dash: 0.6 }) },
-    // -- the compression (1.8 - 2.2): white-gold light gathered in, rings pulled to him
-    { t: T_COMP, d: T_BOOM - T_COMP, pass: 'split', tag: 'energy', fn: (g, lt, C) => g.gather({ x: C.x, y: C.y, z: 3, lt, n: 22, seed: C.seed + 3, loop: 0.2, until: 0.3, dur: [0.15, 0.3], r: [3.5, 6], z0: [0.5, 5], swirl: 0.3, pow: 2, len: 0.1, cols: [P.core, P.pale, P.gold], split: true }) },
-    { t: T_COMP + 0.02, d: T_BOOM - T_COMP, pass: 'split', tag: 'waves', fn: (g, lt, C) => g.wave({ x: C.x, y: C.y, lt, dur: T_BOOM - T_COMP - 0.02, r0: 6.5, r1: 0.8, ease: 'in3', w0: 1, w1: 3, cols: [P.white, P.pale, P.gold], split: true, glow: P.gold }) },
-    // -- THE PRESSURE WAVE: red, then white, then blue running out along the floor
-    { t: T_BOOM, d: 0.55, pass: 'split', tag: 'waves', fn: (g, lt, C) => g.wave({ x: C.x, y: C.y, lt, dur: 0.45, r0: 0.6, r1: 12, w0: 4, cols: [P.core, P.pale, P.red, P.deep], split: true, glow: P.red, glowA: 0.45 }) },
-    { t: T_BOOM + 0.06, d: 0.55, pass: 'split', tag: 'waves', fn: (g, lt, C) => g.wave({ x: C.x, y: C.y, lt, dur: 0.5, r0: 0.6, r1: 13, w0: 2, cols: [P.white, P.white, P.steel], kind: 'dash', n: 26, frac: 0.55, rot: lt * 1.2, split: true }) },
-    { t: T_BOOM + 0.12, d: 0.6, pass: 'split', tag: 'waves', fn: (g, lt, C) => g.wave({ x: C.x, y: C.y, lt, dur: 0.55, r0: 0.6, r1: 14, w0: 3, cols: [P.blue, P.blue, P.navy], split: true, glow: P.blue, glowA: 0.3 }) },
-    { t: T_BOOM, d: 0.5, pass: 'front', tag: 'light', fn: (g, lt, C) => { const k = 1 - sat(lt / 0.5); g.glow(C.x, C.y, 0.5, 56 * (0.5 + 0.5 * k), P.gold, 0.55 * k, 0.8, 4); g.glow(C.x, C.y, 0.4, 18 * k + 3, P.core, k, 0.8); } },
-    // -- the star fragments drifting away (2.2 - 2.9)
-    { t: T_BOOM, d: 0.7, pass: 'split', tag: 'sparks', fn: (g, lt, C) => g.parts({ x: C.x, y: C.y, z: [0.5, 4], lt, n: 22, seed: C.seed + 4, shape: 'star', speed: [4, 11], up: [1, 4], grav: 3, drag: 2.5, ysq: 0.62, life: [0.4, 0.7], size: 2, cols: [P.core, P.white, P.pale, P.gold], split: true }) },
+    // -- THE STRIPES: from his boots to the drafted man's feet, unrolling, rippling; rolled away in the return
+    { t: T_POINT, d: DUR - T_POINT - 0.04, pass: 'ground', tag: 'ground', fn: (g, lt, C) => {
+      const f = spot(C, F0), T = T_POINT + lt, m = C.m || 1, ex = f.x - m * 1.3, ey = f.y;
+      const u = EASE.out3(sat(lt / 0.22)) * (1 - EASE.io(sat((T - T_DOWN - 0.05) / 0.35)));
+      stripes(g, C.x + m * 0.5, C.y + 0.15, ex, ey, u, 0.95 * (1 - sat((T - DUR + 0.2) / 0.16)), T, 7, 1.3, 1.5, 4);
+    } },
+    // -- stars popping off the crests as the stripes pass under them
+    { t: T_POINT, d: 0.9, pass: 'split', tag: 'sparks', fn: (g, lt, C) => {
+      const f = spot(C, F0), L = Math.hypot(f.x - C.x, f.y - C.y) || 1, ux = (f.x - C.x) / L, uy = (f.y - C.y) / L;
+      for (let j = 0; j < 6; j++) {
+        const s = (j + 1) / 7, t0 = Math.max(0, Math.log(1 - Math.min(0.999, s)) / -6) * 0.22 * 0.6, q = lt - t0;     // (when the unroll passes s)
+        if (q < 0) continue;
+        const u = EASE.out3(sat(q / 0.45)), side = j % 2 ? 1 : -1, x = C.x + ux * L * s * 0.8 - uy * side * (0.5 + 0.5 * s), y = C.y + 0.2 + uy * L * s * 0.8 + ux * side * (0.5 + 0.5 * s);
+        star(g, x, y, 0.2 + 2.6 * u, q < 0.05 ? P.core : P.white, 1 - sat((q - 0.25) / 0.3), 2);
+      }
+    } },
+    // -- YOU: white stars drop in a ring on the recruit's spot at the end of the stripes and turn
+    { t: T_DRAFT, d: DUR - T_DRAFT - 0.05, pass: 'split', tag: 'sparks', fn: (g, lt, C) => {
+      const f = spot(C, F0), T = T_DRAFT + lt, out = 1 - sat((T - 2.6) / 0.22);
+      for (let i = 0; i < 7; i++) {
+        const q = sat((lt - i * 0.035) / 0.22), a0 = (i / 7) * 6.283 + lt * 1.4, z = lerp(3.2, 0.25, EASE.out3(q));
+        star(g, f.x + Math.cos(a0) * 1.8, f.y + Math.sin(a0) * 1.0, z, q < 1 && q > 0.9 ? P.core : P.white, (q > 0 ? 1 : 0) * out, 2);
+      }
+    } },
+    { t: T_DRAFT + 0.2, d: 0.5, pass: 'ground', tag: 'waves', fn: (g, lt, C) => { const f = spot(C, F0); g.ring({ x: f.x, y: f.y, r: 1.4 + 0.5 * EASE.out3(sat(lt / 0.3)), w: 1, col: P.white, alpha: 0.7 * (1 - sat(lt / 0.5)) }); } },
   ],
 
+  // a parade band, original: snare, bass drum, a bugle, a crash cymbal, cloth and felt
   sounds: {
-    // the beat from above: low chopped thumps (about 11 a second), filtered noise and a sub pulse
-    'live.unclesam.rotor': (s) => {
-      for (let i = 0; i < 12; i++) { const at = i * 0.09, g = 0.6 * Math.min(1, (i + 2) / 6) * (i > 8 ? (12 - i) / 4 : 1); s.noise(0.05, { type: 'lowpass', f0: 380, gain: 0.22 * g, at, attack: 0.004 }); s.osc('sine', 70, 52, 0.06, { gain: 0.25 * g, at }); }
+    // a snare roll building in: fast taps of bright noise, quiet to loud
+    'live.unclesam.snare': (s) => { for (let i = 0; i < 16; i++) { const at = i * 0.028, g = 0.04 + 0.12 * (i / 15); s.noise(0.03, { type: 'bandpass', f0: 2600, q: 1.2, gain: g, at, attack: 0.001 }); s.noise(0.02, { type: 'lowpass', f0: 400, gain: g * 0.4, at }); } return 0.5; },
+    // a stamp: a bass drum, a snare rim, a boot on wood
+    'live.unclesam.stomp': (s) => { s.osc('sine', 95, 42, 0.22, { gain: 0.55, attack: 0.002 }); s.noise(0.06, { type: 'bandpass', f0: 1900, q: 1.4, gain: 0.22, attack: 0.001 }); s.noise(0.03, { type: 'lowpass', f0: 500, gain: 0.25, at: 0.004 }); return 0.25; },
+    // the hat lifted: a cloth flutter (short noise puffs through a moving band)
+    'live.unclesam.doff': (s) => { for (let i = 0; i < 5; i++) s.noise(0.04, { type: 'bandpass', f0: 900 + i * 180, q: 1.5, gain: 0.05, at: i * 0.035, attack: 0.008 }); return 0.22; },
+    // the bugle: a four-note call on the open notes (G C E G), a bright reed through a low-pass, the last note held
+    'live.unclesam.bugle': (s) => {
+      [[392, 0, 0.09], [523, 0.1, 0.09], [659, 0.2, 0.09], [784, 0.3, 0.3]].forEach(([f, at, d]) => { s.osc('sawtooth', f * 0.995, f, d, { gain: 0.05, lp: 2400, at, attack: 0.012 }); s.osc('triangle', f, f, d, { gain: 0.04, at, attack: 0.01 }); });
+      return 0.62;
+    },
+    // the hat back on: a felt thump
+    'live.unclesam.hat': (s) => { s.noise(0.05, { type: 'lowpass', f0: 700, gain: 0.25, attack: 0.001 }); s.osc('sine', 170, 110, 0.07, { gain: 0.2 }); return 0.08; },
+    // THE POINT: bass drum and crash cymbal together, the bugle's top note again, held
+    'live.unclesam.point': (s) => {
+      s.osc('sine', 100, 38, 0.4, { gain: 0.75, attack: 0.002 });
+      s.noise(1.1, { type: 'highpass', f0: 5200, gain: 0.16, attack: 0.002 }); s.metal(420, 0.9, { gain: 0.07 });
+      s.osc('sawtooth', 784, 784, 0.55, { gain: 0.05, lp: 2600, at: 0.02, attack: 0.015 }); s.osc('triangle', 1046, 1046, 0.5, { gain: 0.025, at: 0.03 });
       return 1.1;
     },
-    // the shadow passing over: a broad whoosh that climbs and falls
-    'live.unclesam.pass': (s) => { s.sweep(220, 900, 0.45, { gain: 0.08, q: 0.9, attack: 0.15 }); s.sweep(900, 260, 0.45, { gain: 0.07, q: 0.9, at: 0.45 }); return 0.95; },
-    // the colours rising: a bright three-note brass call (sawtooth through a low-pass), original
-    'live.unclesam.rise': (s) => {
-      [[392, 0], [523, 0.16], [659, 0.32]].forEach(([f, at]) => { s.osc('sawtooth', f, f, 0.22, { gain: 0.045, lp: 1800, at, attack: 0.02 }); s.osc('square', f / 2, f / 2, 0.22, { gain: 0.015, lp: 900, at }); });
-      return 0.6;
-    },
-    // the point: a snap and a thump
-    'live.unclesam.point': (s) => { s.noise(0.03, { type: 'bandpass', f0: 2200, q: 2, gain: 0.35, attack: 0.0008 }); s.osc('sine', 120, 55, 0.25, { gain: 0.45, attack: 0.002 }); return 0.3; },
-    // the compression: a rising hum
-    'live.unclesam.charge': (s) => { s.osc('sine', 220, 660, 0.4, { gain: 0.06, attack: 0.1 }); s.sweep(500, 2400, 0.4, { gain: 0.05, q: 2 }); return 0.42; },
-    // the wave: a deep blast and a held major chord
-    'live.unclesam.boom': (s) => {
-      s.noise(0.04, { type: 'highpass', f0: 2400, gain: 0.5, attack: 0.0005 });
-      s.osc('sine', 90, 30, 0.85, { gain: 0.8, attack: 0.003 });
-      s.noise(0.9, { type: 'lowpass', f0: 500, f1: 200, gain: 0.2, attack: 0.01 });
-      [523, 659, 784].forEach((f, i) => s.osc('sawtooth', f, f, 0.6, { gain: 0.03, lp: 2200, at: 0.05 + i * 0.01, attack: 0.02 }));
-      return 1.1;
-    },
+    // drafted: three glockenspiel pings, high
+    'live.unclesam.drafted': (s) => { [1568, 2093, 2637].forEach((f, i) => s.bell(f, 0.4, { gain: 0.05, at: i * 0.07 })); return 0.6; },
+    // the settle: one snare tap and a soft drum
+    'live.unclesam.settle': (s) => { s.noise(0.04, { type: 'bandpass', f0: 2400, q: 1.2, gain: 0.08, attack: 0.001 }); s.osc('sine', 80, 45, 0.18, { gain: 0.25, at: 0.01 }); return 0.2; },
   },
 };
+
+// ---------------------------------------------------------------- his live ultimate (Freedom!): the parade on the move
+const it = (t, d, pass, fn, tag) => ({ t, d, pass, fn, tag });
+export function ultKit() {
+  return {
+    stage: { dark: 0.4, pool: 48, rim: 0.7, rimCol: P.pale, floor: 0.25, floorCol: P.blue },
+    trail: { col: P.pale, tint: 0.6, life: 0.26, alpha: 0.35 },
+    fx: [
+      // a slow crown of small white stars turning over his hat while the stage is his
+      { t: 0, pass: 'front', tag: 'sparks', fn: (g, lt, C) => { if (C.env < 0.05) return; const h = jt(C, 'top', J0, 6); for (let i = 0; i < 5; i++) { const a0 = (i / 5) * 6.283 + lt * 1.1; star(g, h.x + Math.cos(a0) * 0.9, h.y + Math.sin(a0) * 0.35, h.z + 1.9 + Math.sin(a0) * 0.12, P.white, 0.8 * C.env * (0.6 + 0.4 * Math.sin(a0)), 1); } } },
+    ],
+    // the start: a short run of stripes laid under him, stars kicked up
+    start: () => [
+      it(0, 0.8, 'ground', (g, lt, C, b) => { const m = C.m || 1, u = EASE.out3(sat(lt / 0.2)); stripes(g, b.x - m * 1.2, b.y, b.x + m * 2.4, b.y, u, 0.85 * (1 - sat((lt - 0.4) / 0.4)), lt * 2, 5, 0.6); }, 'ground'),
+      it(0, 0.6, 'split', (g, lt, C, b) => { for (let i = 0; i < 5; i++) { const u = EASE.out3(sat((lt - i * 0.04) / 0.4)), a0 = hash(b.seed + i) * 6.283; star(g, b.x + Math.cos(a0) * 1.2 * u, b.y + Math.sin(a0) * 0.6 * u, 0.3 + 2.4 * u, P.white, (u > 0 ? 1 : 0) * (1 - sat((lt - 0.3) / 0.3)), 1); } }, 'sparks'),
+    ],
+    // a step: a stamp - a star off the boot, a scuff of dust
+    step: () => [it(0, 0.5, 'split', (g, lt, C, b) => { const u = EASE.out3(sat(lt / 0.35)); star(g, b.x, b.y, 0.3 + 1.4 * u, P.white, 1 - sat((lt - 0.2) / 0.3), 1); g.parts({ x: b.x, y: b.y, z: 0.05, lt, n: 4, seed: b.seed + 2, shape: 'px', speed: [0.8, 2], up: [0.3, 1], grav: 5, drag: 2, life: [0.2, 0.35], size: 1, cols: [P.dust, '#6c675f'], split: true }); }, 'sparks')],
+    // a hit: a big star at the contact with a red and a white ring
+    hit: () => [
+      it(0, 0.35, 'front', (g, lt, C, b) => { star(g, b.x, b.y, (b.z || 0) + 2.4, lt < 0.06 ? P.core : P.white, 1 - sat((lt - 0.15) / 0.2), 2); }, 'light'),
+      it(0, 0.4, 'ground', (g, lt, C, b) => { const u = EASE.out3(sat(lt / 0.3)), a = 1 - sat(lt / 0.4); g.ring({ x: b.x, y: b.y, r: 0.4 + 1.2 * u, w: 2, col: P.red, alpha: 0.8 * a }); g.ring({ x: b.x, y: b.y, r: 0.3 + 0.9 * u, w: 1, col: P.white, alpha: 0.9 * a }); }, 'waves'),
+    ],
+    // the finish: a ticker-tape parade - red, white and blue paper fluttering down over the place, stars rising out of it,
+    // the stripes fanned out on the floor
+    finish: () => [
+      it(0, 2.0, 'split', (g, lt, C, b) => g.parts({ x: b.x, y: b.y, z: [6, 11], r: [0.2, 3.4], radial: false, lt, n: 34, seed: b.seed + 7, shape: 'card', spin: 7, speed: [0.2, 0.8], up: [-0.3, 0.3], grav: 2.2, drag: 3, life: [1.6, 2.0], size: [2, 3], cols: [P.red, P.white, P.blue, P.white], colMode: 'random', back: P.pale, alphaC: [0, 1, 1, 1, 0.8, 0], split: true }), 'sparks'),
+      it(0.05, 1.2, 'split', (g, lt, C, b) => { for (let i = 0; i < 6; i++) { const q = sat((lt - i * 0.06) / 0.9), a0 = hash(b.seed + 30 + i) * 6.283, r = 0.6 + 1.6 * hash(b.seed + 40 + i); star(g, b.x + Math.cos(a0) * r, b.y + Math.sin(a0) * r * 0.5, 0.5 + 5 * EASE.out3(q), P.white, (q > 0 ? 1 : 0) * (1 - sat((q - 0.6) / 0.4)), 1); } }, 'sparks'),
+      it(0, 1.3, 'ground', (g, lt, C, b) => { const u = EASE.out3(sat(lt / 0.3)), a = 0.85 * (1 - sat((lt - 0.8) / 0.5)), m = C.m || 1; for (let k = -1; k <= 1; k++) { const an = (m > 0 ? 0 : Math.PI) + k * 0.55; stripes(g, b.x, b.y, b.x + Math.cos(an) * 4, b.y + Math.sin(an) * 2.4, u, a, lt + k, 5, 0.45); } }, 'ground'),
+    ],
+    // a blink: the stripes laid along the line he crossed
+    dash: () => [it(0, 0.7, 'ground', (g, lt, C, b) => stripes(g, b.x, b.y, b.x1, b.y1, EASE.out3(sat(lt / 0.15)), 0.85 * (1 - sat((lt - 0.3) / 0.4)), lt * 2, 5, 0.5), 'ground')],
+  };
+}

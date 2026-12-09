@@ -42,6 +42,7 @@ import { playOf, slotId, slotBusy, occupy, release } from './play.js';
 import { unit, D2, spot, inTwo, inThree, toHoop, defenderInFront, aimOf } from './court.js';
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
+import { moveBusy } from '../../core/moves.js';
 
 const at = (p) => ({ x: p.pos.x, y: p.pos.y, z: p.z || 0 });
 const NEED_PLAY = 'needs the play layer';
@@ -196,7 +197,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p, E = ctx.engine, pl = playOf(ctx.layer);
     if (!pl) return NEED_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     const s = spot(p, E);
     if (!s || !inTwo(p, E)) return SUPER.toast;
     if (s.D < SUPER.minD) return 'too close';
@@ -346,7 +347,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEED_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     const r = driveRoute(ctx);
     if (r.why) return r.why;
     return slotBusy(ctx);
@@ -430,7 +431,7 @@ function boardMove(C, type, eligible) {
     check(ctx) {
       const p = ctx.p;
       if (!playOf(ctx.layer)) return NEED_PLAY;
-      if (p.move && !p.move.dribble) return 'busy';
+      if (moveBusy(p)) return 'busy';
       const r = eligible(ctx);
       if (r) return r;
       return slotBusy(ctx);

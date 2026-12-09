@@ -16,6 +16,9 @@ import { defineMat } from '../../fx/materials.js';
 import { zoneWear } from '../../fx/zonewear.js';
 import { definePose, pose, H } from '../../anim/pose.js';
 import { ID, IDS, PALETTE as C, SLAM, ZONE, GUILTY } from './config.js';
+import { registerUlt } from '../../live/ult.js';
+import { ultKit } from './live.js';
+import { drawGavel } from './gavel.js';
 
 const TAU = Math.PI * 2, CHEST = 2.6;
 const W2S = (x, y, z = 0) => ({ x: Math.round(x * PPF), y: Math.round((y - z * HZ) * PPF) });
@@ -65,18 +68,27 @@ const IMPACTS = {
   verdict: [{ v: 'judgement.flash', n: 1, z: CHEST }, { v: 'judgement.ring', scale: 1 }, { v: 'judgement.chip', n: 8, z: 2 }, { shake: 0.7 }],
   awaken: [{ v: 'judgement.darkRing', scale: 1.4 }, { v: 'judgement.flash', n: 1, z: CHEST }, { v: 'judgement.chip', n: 8, z: 2 }, { shake: 0.8 }],
 };
+// the aura (q14): heavy and still. ELECTRIC family anchored at the CROWN - a thin gold bolt now and then from just
+// over his head (judgement from above, short duty, no flicker between), and a GEOMETRIC low ring of squares at his
+// feet that turn in quarter-turn SNAPS (step 4: a boundary being set, never a smooth spin). Idle almost still,
+// awakened heavy. The shared thread trail is gone: a short segmented trail (a ruled line) instead.
 function profile(awake = false) {
   const k = awake ? 1.3 : 1;
   return {
     id: awake ? 'judgement.awake' : 'judgement.base', blend: 3, restrain: awake ? 1.15 : 1.6, style: ID, palette: C, awakened: awake,
     clocks: { fast: 5, med: 1, slow: 0.12, slowDepth: 0.12, expand: 0.04 },
     base: {
-      outline: awake ? { cols: [C.gold, C.main, C.white], thick: [0.2, 0.45], pulse: 0.6, protrude: [1, 1.6], alpha: [0.45, 0.85], add: true }
-        : { cols: [C.ink, C.brown, C.main], thick: [0.2, 0.4], pulse: 0.5, protrude: [1, 1.4], alpha: [0.3, 0.55], add: false },
+      outline: awake ? { cols: [C.gold, C.main, C.white], thick: [0.2, 0.45], pulse: 0.3, protrude: [1, 1.4], alpha: [0.4, 0.8], add: true }
+        : { cols: [C.ink, C.brown, C.main], thick: [0.2, 0.4], pulse: 0.2, protrude: [1, 1.2], alpha: [0.3, 0.5], add: false },
       light: { col: C.gold, r: [0.8, 1.1 * k], k: [0.04, 0.12] },
     },
-    comps: [{ type: 'emit', def: 'judgement.mote', rate: [0.4, 2 * k], at: 'ring', r: 0.7, z: [0.2, 2.2], clock: 'fast' }],
-    trail: { style: 'thread', joint: 'body', cols: awake ? [C.gold, C.white, C.amber] : [C.main, C.brown, C.ink], core: awake ? C.white : C.gold, width: 0.1, life: 0.18, minSpeed: 7, maxSpeed: 16, k: [0.15, 0.8] },
+    family: [
+      { type: 'electric', n: awake ? [1, 2] : [0, 1], regen: [0.08, 0.14], segs: 7, jag: 0.35, branches: [0, 1], branchLen: 0.3, r: 0.9, anchors: 'crown', reach: 1.0, duty: awake ? 0.35 : 0.2, crawl: 0, w: [1, 2], pressure: 0.6, bend: 0.1, cols: ['#fff6e0', C.gold, C.brown], front: 0.6 },
+      { type: 'geometric', n: awake ? [4, 4] : [2, 4], sides: 4, size: [0.16, 0.24], r: [1.0, 1.2], h: [0.02, 0.06], rings: 1, spin: 0.25, step: 4, selfSpin: 0, layout: 'orbit', converge: 0.5, lattice: true, fill: 0.2, cols: ['#fff6e0', C.gold, C.brown], front: 0.5 },
+    ],
+    states: { idle: 0.25, walk: 0.35, sprint: 0.7, dribble: 0.5, awakened: 0.3, ability: 0.35 },
+    comps: [{ type: 'emit', def: 'judgement.mote', rate: [0.3, 1.5 * k], at: 'ring', r: 0.7, z: [0.2, 2.2], clock: 'fast' }],
+    trail: { style: 'segments', joint: 'body', cols: awake ? [C.gold, C.white, C.amber] : [C.main, C.brown, C.ink], core: awake ? C.white : C.gold, width: 0.1, life: 0.18, minSpeed: 7, maxSpeed: 16, k: [0.15, 0.8] },
     react: { footPlant: [{ v: 'judgement.ring', scale: 0.22 }] },
     impacts: IMPACTS,
   };
@@ -99,6 +111,9 @@ export function installFx(anime) {
   const fx = anime.fx, layer = anime.layer, v2 = fx?.v2, v3 = fx?.v3;
   if (!fx || !layer || !v2) return null;
   defineAll();
+  // (q14) his live ultimate overlay (live.js ultKit): registered here, the page only
+  let ultOff = null;
+  try { ultOff = registerUlt(ID, ultKit, { impactFrames: false }); } catch (e) { layer.report?.(e, 'judgement ult'); }
   const PROFS = { base: profile(false), awake: profile(true) }, PROFZ = zoneProfile();
   const Vis = layer.visibility;
   const seen = (p) => !p || !Vis?.view ? true : Vis.view(p) > 0.01;
@@ -114,7 +129,7 @@ export function installFx(anime) {
   const decal = (kind, x, y, o) => { try { fx.decal?.(kind, x, y, o); } catch { /* (no decals) */ } };
   const swing = (p, kind, dur) => SWINGS.set(p, { t0: now(), kind, dur });
 
-  // ------------------------------------------------------------ the gavel prop (a plain block on a handle)
+  // ------------------------------------------------------------ the gavel prop (q14: a barrel head and a turned handle with volume, gavel.js)
   const offProp = fx.v4?.registerProp?.('judgement.gavel', (c, x, y, prop, o) => {
     const p = o.p, S = SWINGS.get(p), t = now(), f = p.bodyFacing ?? p.facing ?? 0, sx = Math.cos(f) >= 0 ? 1 : -1;
     // the angle in the screen plane: resting forward-down; 'raise' lifts it over the head; 'strike' brings it down hard
@@ -125,15 +140,9 @@ export function installFx(anime) {
       else if (S.kind === 'strike') a = u < 0.35 ? -2.1 + 2.6 * smooth(u / 0.35) : 0.5;
       else if (S.kind === 'swing') a = u < 0.5 ? -0.5 - 1.2 * smooth(u * 2) : -1.7 + 2.4 * smooth((u - 0.5) * 2);
     }
-    const L = 1.1 * PPF, hx = Math.round(Math.sin(-a) * L * sx), hy = Math.round(-Math.cos(-a) * L);
-    c.fillStyle = C.brown;
-    const n = Math.max(Math.abs(hx), Math.abs(hy)) || 1;
-    for (let i = 0; i <= n; i++) c.fillRect(Math.round(x + (hx * i) / n), Math.round(y + (hy * i) / n), 1, 1);
-    // the head: across the handle's end, gold with a light band
-    const ex = Math.round(Math.cos(-a) * 0.45 * PPF * sx), ey = Math.round(Math.sin(-a) * 0.45 * PPF);
-    const X = x + hx, Y = y + hy, m = Math.max(Math.abs(ex), Math.abs(ey)) || 1;
-    for (let i = -m; i <= m; i++) { const px0 = Math.round(X + (ex * i) / m), py0 = Math.round(Y + (ey * i) / m); c.fillStyle = C.main; c.fillRect(px0 - 1, py0 - 1, 3, 3); c.fillStyle = C.gold; c.fillRect(px0, py0 - 1, 1, 1); }
-    c.fillStyle = C.ink; c.fillRect(X - 1, Y + 1, 3, 1);
+    // (q14) a prop with volume and a floor shadow (gavel.js), the handle along the swing angle from the real hand
+    const fl = p.pos ? W2S(p.pos.x, p.pos.y, 0).y + 2 : null;
+    drawGavel(c, x, y, Math.sin(-a) * sx, -Math.cos(-a), { s: PPF / 10, floorY: fl });
   }) || null;
 
   // ------------------------------------------------------------ marks the draw hooks read (presentation state only)
@@ -417,6 +426,6 @@ export function installFx(anime) {
 
   return {
     zones: zw,
-    off: () => { offCue?.(); offBus?.(); offProp?.(); for (const r of recs.values()) { r.au?.detach?.(); r.z?.detach?.(); } recs.clear(); zw?.off(); marks.length = 0; SWINGS.clear(); trial = null; },
+    off: () => { ultOff?.(); offCue?.(); offBus?.(); offProp?.(); for (const r of recs.values()) { r.au?.detach?.(); r.z?.detach?.(); } recs.clear(); zw?.off(); marks.length = 0; SWINGS.clear(); trial = null; },
   };
 }

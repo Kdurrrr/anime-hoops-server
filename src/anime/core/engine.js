@@ -25,6 +25,7 @@ import { setCatchRule } from '../../game/catch.js';
 import { setHandFilter } from '../../contact/hands.js';
 import { setBodyPairFilter } from '../../contact/body.js';
 import { roamBounds } from '../arena.js';      // (the current stage's walkable box: the arena's floor on the court)
+import { moveBusy, cutMove } from './moves.js';   // (request 14 F-G: which engine moves a dash may cut)
 
 export const LIVE_PHASES = new Set(['live', 'clear', 'loose', 'rebound', 'shot']);
 export const FULL_COURT = Object.freeze({ x0: COURT.x, x1: COURT.x + COURT.w, y0: COURT.y, y1: COURT.y + COURT.h });
@@ -190,6 +191,7 @@ export function createEngine({ world, balls, getMatch, layer }) {
       const b = from.ball;
       abortBall(from, 'stripped');
       from.move = null; from.ball = null; from.dr.phase = 'none';
+      b.gone = true;                       // (request 14: a consumed ball object - a stale reference can't act)
       const fb = Object.assign(new FreeBall(b.x, b.y, b.z, 0, 0, 0), { keep: true, age: 0, by: from, lastTouch: to, why: 'stripped' });
       if (b.scene) fb.scene = b.scene;
       lockFrame = frameNo;
@@ -240,6 +242,7 @@ export function createEngine({ world, balls, getMatch, layer }) {
       if (!E.canTransfer()) return NO('contested');
       if (fb.shot && !fb.shot.judged) world.judge?.(fb, false);
       balls.splice(balls.indexOf(fb), 1);
+      fb.gone = true;                      // (request 14: consumed - a stale FreeBall reference is refused by ball.transfer)
       const nb = new Ball(fb.x, fb.y); Object.assign(nb, { z: fb.z, vx: fb.vx, vy: fb.vy, vz: fb.vz });
       if (fb.scene) nb.scene = fb.scene;
       p.ball = nb; p.reachFor = null; p.dr.phase = 'gather'; p.dr.t = 0; p.holdT = 0.22;
@@ -328,7 +331,10 @@ export function createEngine({ world, balls, getMatch, layer }) {
       else { const d = plan.dir || { x: Math.cos(p.facing), y: Math.sin(p.facing) }, l = Math.hypot(d.x, d.y) || 1; ux = d.x / l; uy = d.y / l; }
       const speed = plan.speed ?? 30, T = plan.dur ?? (plan.dist != null ? plan.dist / speed : 0.3);
       const carry = !!p.ball && (plan.ball ?? 'carry') === 'carry';
-      if (carry && p.move && !p.move.dribble) return NO('busy');
+      // (request 14 F-G: only a move that truly owns the body refuses - a shot, a pass not yet released; a fake, a jab,
+      // a reach's recovery or a pass's follow-through is cut)
+      if (carry && moveBusy(p)) return NO('busy');
+      if (p.move && !p.move.dribble) cutMove(p);
       E.stopDrive(p, 'replaced');
       const D = { p, ux, uy, speed, T, t: 0, carry, plan, m: null, prevPose: undefined, pose: null };
       if (plan.fullCourt && E.pushFullCourt()) D.m = E.match;

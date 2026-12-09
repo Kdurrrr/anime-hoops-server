@@ -13,7 +13,24 @@ import { zoneWear } from '../../fx/zonewear.js';
 export function installFx(anime) {
   const fx = anime.fx, layer = anime.layer;
   if (!fx || !layer || !fx.v2) return null;
-  const v2 = fx.v2, PROF = giantProfile({ palette: PALETTE_ID }), K = `giant.${PALETTE_ID}`;
+  // (q14 aura, fx.md s.18) ATMOSPHERIC, held to the GROUND: a low dark haze of floor dust that lies round his feet and
+  // drags behind him, a little dust smoke kicked up as he runs, a dim magenta light on the floor, and a heavy
+  // afterimage of his real body when he is going fast (the weight carrying). Silver's power is fire at the feet,
+  // Basketball God's a crown of bolts: Giant's is the ground itself. Idle sits low; awakened stays heavy, not bright.
+  const BASE = giantProfile({ palette: PALETTE_ID });
+  const PROF = {
+    ...BASE,
+    family: [
+      { type: 'atmospheric', mist: { n: [2, 5], r: [0.9, 1.5], spread: 0.9, col: C.dark, density: [0.3, 0.6], drift: 0.15, life: [1.2, 1.9], h: 0.04 },
+        smoke: { n: [0, 3], rise: 0.45, col: '#553a66', w: 0.3, life: 1.3 }, light: { col: C.main, r: [0.5, 1.1], k: [0.03, 0.1] },
+        ghost: { col: C.deep, every: 0.14, life: 0.32, alpha: 0.32, minSpeed: 9 }, front: 0.25 },
+    ],
+    states: { idle: 0.35, walk: 0.5, sprint: 0.85, dribble: 0.6, ability: 0.3, awakened: 0.15 },
+    bendGain: 0.5,                                   // heavy: it barely leans with his run
+    // (q14) no flat-colour silhouette frame on his dunks: the floor giving way (the dunk system, the live overlay) is the hit
+    impacts: { ...BASE.impacts, dunk: (BASE.impacts.dunk || []).filter((a) => !a.impact) },
+  };
+  const v2 = fx.v2, K = `giant.${PALETTE_ID}`;
   const recs = new Map();
   const now = () => layer.now?.() ?? 0;
   const isGiant = (p) => layer.styleOf?.(p)?.id === ID;

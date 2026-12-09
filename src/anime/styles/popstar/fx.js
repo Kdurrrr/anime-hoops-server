@@ -9,6 +9,9 @@ import { ID, PALETTE as C, FLIP, STRINGS } from './config.js';
 import { BEAT, beatAt, pulse } from './beat.js';
 import { defineV } from '../../fx/prims.js';
 import { definePose, H } from '../../anim/pose.js';
+import { markMusic } from '../../fx/sfx.js';
+import { registerUlt } from '../../live/ult.js';
+import { ultKit } from './live.js';
 const SLOW = 'popstar.strings.slow', GROOVE = 'popstar.groove', BEAM_SPEED = 'popstar.beam.speed';   // (index.js's status ids)
 
 const TAU = Math.PI * 2;
@@ -54,6 +57,14 @@ function auraProfile(awake) {
       tongues: [{ variant: 'flame', rate: [0, awake ? 3 : 1.5], max: [1, 2], len: [0.3, awake ? 0.9 : 0.6], w: [1, 2], life: [0.25, 0.4], cols: [C.pale, C.pink, C.violet], rise: 0.8, bend: 0.2, spread: 0.4, curl: 0.1, stretch: 0.4, h: [0.3, 0.9], front: 0.45 }],
       light: { col: C.pink, r: [1, 1.5], k: [0.06, 0.18] },
     },
+    // (q14) the aura family: GEOMETRIC as stage lights - small square floor lights round his feet (a halo of 6-8)
+    // that step one place on every beat (spin 0.25 rev/s, 8 steps a turn = one snap a beat at 120 BPM: a light chase),
+    // under a soft turquoise stage light. (Playmaker and Judgement turn squares slowly at the feet; these chase.)
+    family: [
+      { type: 'geometric', n: awake ? [6, 8] : [4, 6], sides: 4, size: [0.1, awake ? 0.16 : 0.13], r: [0.85, awake ? 1.15 : 1.0], h: [0.02, 0.02], rings: 1, spin: 0.25, step: 8, selfSpin: 0, layout: 'halo', converge: 0, lattice: false, fill: 0.85, cols: [C.pink, C.cyan, C.violet], front: 0.3 },
+      { type: 'atmospheric', mist: null, smoke: null, light: { col: C.cyan, r: [0.7, awake ? 1.3 : 0.9], k: [0.04, awake ? 0.14 : 0.08] } },
+    ],
+    states: { idle: 0.35, walk: 0.5, sprint: 0.8, dribble: 0.6, ability: 0.45, awakened: 0.25 },
     comps: [{ type: 'pressureDisc', r: [0.55, 0.8], col: C.deep, col2: C.violet, density: [0.25, 0.45] }],
     trail: { style: 'blade', joint: 'feet', cols: [C.pale, C.pink, C.cyan], core: '#ffffff', width: 0.12, life: 0.2, minSpeed: 6, maxSpeed: 15, k: [0.3, 1] },
     motion: { tear: { thr: 2.8, minSpeed: 9, every: 0.22, acts: [{ v: 'popstar.ghost', n: 1 }] } },
@@ -95,6 +106,10 @@ export function installFx(anime) {
   const fx = anime.fx, layer = anime.layer, v2 = fx?.v2, v3 = fx?.v3;
   if (!fx || !layer || !v2 || !v3) return null;
   defineAll();
+  // (q14) the music bus takes the live Awakening's track and chord; BEAM's live overlay (live.js ultKit)
+  markMusic('live.popstar.track', 'live.popstar.chord');
+  let ultOff = null;
+  try { ultOff = registerUlt(ID, ultKit, { impactFrames: false }); } catch (e) { layer.report?.(e, 'popstar ult'); }
   const Vis = layer.visibility;
   const seen = (p) => !p || !Vis ? true : Vis.view(p) > 0.01;
   const isMe = (p) => layer.styleOf?.(p)?.id === ID;
@@ -262,5 +277,5 @@ export function installFx(anime) {
     on('ability:fail', (e) => { if (e.ab?.id?.startsWith('popstar.') && e.who?.isPlayer) sfx('popstar.whiff', e.who, { v: 0.35 }); }),
   ];
   sync();
-  return { recs, marks, off: () => { offCues(); for (const o of offs) o(); for (const p of [...ghosts.keys()]) ghostOff(p); stopTrails(); marks.length = 0; } };
+  return { recs, marks, off: () => { ultOff?.(); offCues(); for (const o of offs) o(); for (const p of [...ghosts.keys()]) ghostOff(p); stopTrails(); marks.length = 0; } };
 }

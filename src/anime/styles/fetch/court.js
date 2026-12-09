@@ -2,6 +2,7 @@
 // kept here so the Style folder stands alone.)
 import { where as courtWhere } from '../../../team/court.js';
 import { rimOf } from '../../play/shoot.js';
+import { pickFront } from '../../core/targeting.js';
 
 export const unit = (x, y) => { const l = Math.hypot(x, y); return l > 1e-9 ? { x: x / l, y: y / l } : { x: 0, y: 0 }; };
 export const D2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -18,16 +19,10 @@ export function rimDist(p, E, pos = p.pos) { const c = rimOfP(p, E); return c ? 
 export function toRim(p, E) { const c = rimOfP(p, E); return c ? unit(c.x - p.pos.x, c.y - p.pos.y) : { x: Math.cos(p.facing || 0), y: Math.sin(p.facing || 0) }; }
 export function whereOf(p, E, pos = p.pos) { const h = E.attackHoop(p); return h ? courtWhere(h, pos.x, pos.y) : null; }
 // the nearest standing opponent of p inside the cone around dir within range (null = none)
-export function opponentInFront(p, E, dir, { range, cone, skip = null, reserve = null }) {
-  let best = null, bd = Infinity;
-  for (const q of E.opponentsOf(p)) {
-    if (!E.inPlay(q) || q.down || (skip && skip.has(q)) || (reserve && reserve.of?.(q))) continue;
-    const dx = q.pos.x - p.pos.x, dy = q.pos.y - p.pos.y, d = Math.hypot(dx, dy);
-    if (d > range || d < 0.2) continue;
-    if (angleBetween(dir, { x: dx, y: dy }) > cone) continue;
-    if (d < bd) { bd = d; best = q; }
-  }
-  return best ? { q: best, d: bd } : null;
+// (request 14 F-A: a thin wrapper over core/targeting.js pickFront - a touch radius, prediction, line-of-sight
+// priority, cones of at least 0.8 rad, fallen bodies skipped; the same { q, d } shape)
+export function opponentInFront(p, E, dir, { range, cone, skip = null, reserve = null } = {}) {
+  return pickFront(p, E, { dir, range, cone, skip, reserve });
 }
 // the nearest standing opponent within range (any direction)
 export function nearestOpponent(p, E, range = Infinity) {

@@ -120,7 +120,7 @@ export const tests = {
       sim.run(CANE.tap1 + CANE.tap2 + 0.3, null, NO_STOP);
       ev.off();
       const far = await court({ ball: false, at: { d: 20, s: 0 }, others: [{ name: 'A', d: 4, s: 10 }] }, async (q) => { q.pl.ball.restart(q.A, { why: 'test' }); q.sim.run(0.05, null, NO_STOP); return act(q, 'a1', {}); });
-      const ok = r.ok && ev.of('basketballunc:cane', (e) => e.stage === 'whiff').length === 1 && !!A.ball && !far.ok && far.reason === CANE.offNear;
+      const ok = r.ok && ev.of('basketballunc:cane', (e) => e.stage === 'whiff').length === 1 && !!A.ball && far.ok;   // (request 14: off the ball nobody near starts the slams and whiffs)
       return { ok, r: r.ok, stages: ev.map((e) => e.stage), far: far.reason };
     });
   },
@@ -138,6 +138,28 @@ export const tests = {
       const alone = await court({ at: { d: 22, s: 0 }, others: [{ name: 'A', d: 40, s: 14 }] }, async (q) => act(q, 'a1', {}));
       const ok = r.ok && down && noShoot && !(shot?.ok) && later && !!p.ball && ev.of('basketballunc:cane', (e) => e.stage === 'hit' && e.victim === A).length === 1 && !alone.ok && alone.reason === CANE.onNear;
       return { ok, r: r.ok, down, noShoot, shot: shot?.ok ? 'ok' : shot?.reason, later, alone: alone.reason };
+    });
+  },
+  // q14-protect4: on the ball the strike's windup (tap1 + tap2, locked, the ball in his hands, an enemy within 8 ft by
+  // its own rule) has ordinary-steal i-frames - the campaign saw the crowding defender take it 0.08 s / 0.38 s in. A
+  // real steal pressed into it is refused, the strike floors him; an ability steal (a special counter) still meets it
+  // and the windows are gone after the windup
+  async caneStrikeWindupProtected() {
+    return court({ at: { d: 22, s: 0 }, others: [{ name: 'A', d: 17.5, s: 0 }] }, async (o) => {
+      const { sim, p, A, pl, G } = o;
+      const ev = listen(sim, [EV.STEAL]);
+      const r = act(o, 'a1', {});
+      sim.run(0.05, null, NO_STOP);
+      const pre = { ord: pl.contest.preview('steal', { defender: A, target: p, ability: false }).out, abl: pl.contest.preview('steal', { defender: A, target: p, ability: true }).out };
+      const press = pl.input.press(A, ACT.STEAL, { dir: Math.atan2(p.pos.y - A.pos.y, p.pos.x - A.pos.x) });
+      sim.run(CANE.tap1 + CANE.tap2 + 0.05, null, NO_STOP);
+      const steals = ev.of(EV.STEAL, (e) => e.who === A).map((e) => e.result + (e.why ? `:${e.why}` : ''));
+      sim.run(CANE.tail + 0.1, null, NO_STOP);
+      ev.off();
+      const after = pl.contest.preview('steal', { defender: A, target: p, ability: false }).out;
+      const ok = r.ok && !!press?.ok && pre.ord === 'refused' && pre.abl === 'open' && steals.length >= 1 && steals.every((s) => s.startsWith('refused'))
+        && !!p.ball && !!A.down && after === 'open' && pl.protect.list(p).length === 0 && G.ok();
+      return { ok, r: r.ok, press: press?.ok ? 'ok' : press?.reason, pre, steals, holder: o.holder(), down: !!A.down, after };
     });
   },
   // ---------------------------------------------------------------- Unc Relay

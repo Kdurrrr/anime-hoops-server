@@ -46,12 +46,13 @@ import { unit, D2, at, aimOf, rot, angleBetween } from './court.js';
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
 import LIVE from './live.js';
+import { moveBusy } from '../../core/moves.js';
 
 registerLiveScript(LIVE, [IDS.cine]);
 
 const tick = (L) => Math.round(L.now() * 60);
 const validOpp = (L, p, q) => !!q && q !== p && q.anime?.layer === L && L.engine.inPlay(q) && !L.engine.sameTeam(p, q);
-const busyMove = (p) => !!(p.move && !p.move.dribble);
+const busyMove = (p) => moveBusy(p);   // (request 14 F-G: core/moves.js)
 const on = (ctx, ev, fn) => { const off = ctx.bus.on(ev, fn); ctx.onEnd(off); return off; };
 const stopDash = (D, k = 'dash', why = 'stop') => { const h = D[k]; if (h && !h.done) h.stop?.(why); D[k] = null; };
 const NEEDS_PLAY = 'needs the play layer';

@@ -19,7 +19,7 @@
 import { PPF as PPF0, HZ as HZ0 } from '../../../config.js';
 import { prng, seedOf, hash01 } from '../prng.js';
 import { dOf } from '../dscale.js';
-import { dunkQ } from '../quality.js';
+import { dunkQ, DEVFX } from '../quality.js';
 import { playDunkImpact, playDunkRise } from '../sfx.js';
 import { TIERS, tierOf, materialOf, MATERIALS, variantFor, STYLE_IDS, TIER_ORDER } from './variants.js';
 import { makeCrater, drawCrater, disposeCrater } from './crater.js';
@@ -114,10 +114,12 @@ export function installDunkFx(anime, opts = {}) {
     const { imp, cr } = craterFor(ev);
     if (late) stats.late++;
     // audio first (it has no visual dependency and is deduplicated by id inside sfx too); never for a late join
-    if (!late && q.vol > 0) sfxFn({ id: ev.id, x: imp.x, y: imp.y, tier: imp.tier, intensity: imp.intensity, mat: imp.mat.id, style: imp.v.sfx, gold: !!imp.v.gold, seed: imp.seed, dirx: imp.dx });
+    // a Style's timing (request 14): the ground gives way d0 after the rim contact; its secondary pressure comes later
+    const cp = imp.v.cp, d0 = cp ? cp.delay || 0 : 0, secs = cp ? cp.sec || [] : [];
+    if (!late && q.vol > 0) sfxFn({ id: ev.id, x: imp.x, y: imp.y, tier: imp.tier, intensity: imp.intensity, mat: imp.mat.id, style: imp.v.sfx, gold: !!imp.v.gold, seed: imp.seed, dirx: imp.dx, tm: cp ? { delay: d0, sec: secs.map((e) => e.at), freeze: cp.freeze } : null });
     if (q.vis <= 0) return true;
-    const rec = Object.assign({}, imp, { cr, age: late ? o.age : 0, age0: 0, late, cut: 1, cutAge: -1, flickSeed: imp.seed });
-    if (late && rec.age >= cr.life) return true;
+    const rec = Object.assign({}, imp, { cr, age: late ? o.age : 0, age0: 0, late, cut: 1, cutAge: -1, flickSeed: imp.seed, d0, gEnd: cp ? d0 + 1.6 : 0.9, aEnd: cp ? d0 + 1.4 : 1.0 });
+    if (late && rec.age >= cr.life + d0) return true;
     recs.push(rec);
     // never a floor full of craters: past the quality's limit the oldest ones fade out fast (0.5 s)
     let live = 0;
@@ -134,13 +136,17 @@ export function installDunkFx(anime, opts = {}) {
     if (fx) { try { const au = fx.auraOf?.(ev.who) || fx.v2?.auraOf?.(ev.who); if (au) { au.pulse?.(1); au.flash?.(v.hot, 0.14); } } catch { /* (no aura) */ } }
     // camera: shake scaled by tier, the viewer's distance and the shake setting; a zoom punch for strong dunks
     const vs = viewScale(imp, ev), ix = clamp(imp.x * PPFv - cam.x, 0, A.W || 480), iy = clamp(imp.y * PPFv - cam.y, 0, A.H || 270);
-    camera.addShake(T.shake * vs * q.shake, imp.dx, imp.dy * GSQ, imp.seed >>> 3, 7 + (imp.tn >= 2 ? 0 : 2));
+    const shake = (k, salt) => camera.addShake(T.shake * vs * q.shake * k, imp.dx, imp.dy * GSQ, (imp.seed >>> 3) + salt, 7 + (imp.tn >= 2 ? 0 : 2));
+    if (d0 > 0.03) { shake(0.25, 0); timers.push({ t: d0, fn: () => shake(1, 1) }); } else shake(1, 0);
+    secs.forEach((e, i) => timers.push({ t: d0 + e.at, fn: () => shake(e.shake ? e.shake / 4 : 0.45 * (e.s || 1), 2 + i) }));
     const me = A.player, mine = me && (ev.who === me || (ev.affected && ev.affected.some((a) => a.who === me)));
     const zoomK = imp.tn >= 2 ? T.zoom * (0.55 + 0.45 * vs) : imp.tn === 1 && mine ? 0.03 : 0;
     if (zoomK > 0 && q.shake > 0 && q.motion > 0.9) camera.addZoom(zoomK, ix, iy);
-    if (v.mist && q.motion > 0.9 && q.vis >= 0.5) camera.addDistort(ix, iy, imp.R * PPFv * 1.3);
+    if (v.mist && q.motion > 0.9 && q.vis >= 0.5 && q.distort) camera.addDistort(ix, iy, imp.R * PPFv * 1.3);
     // the anime impact frame (30-90 ms): not for ordinary dunks, not often, not for distant observers
-    if (fx && T.frame > 0 && (vs >= 0.45 || A.spectator) && tReal - lastFrameT > 0.4 && q.vis >= 0.5) {
+    // (q14) not over a live Awakening or ult overlay of the dunker's: there the Style draws its own climax
+    let staged = false; try { staged = !!A.live?.staging?.(ev.who); } catch { /* (no live layer) */ }
+    if (fx && T.frame > 0 && !staged && (vs >= 0.45 || A.spectator) && tReal - lastFrameT > 0.4 && q.vis >= 0.5) {
       lastFrameT = tReal;
       const rf = q.flash < 1, f = v.frame, J = ev.who && ev.who.J, who = J && J.knee && J.sh && J.elbow && J.hand && J.chest && J.head && J.hipC ? [ev.who] : null;       // (a silhouette only of a fully posed body)
       try {
@@ -231,7 +237,7 @@ export function installDunkFx(anime, opts = {}) {
       const r = recs[i];
       r.age += dtS;
       if (r.cutAge >= 0) r.cut = Math.max(0, 1 - (r.age - r.cutAge) / 0.5);
-      if (r.age >= r.cr.life || r.cut <= 0) { recs.splice(i, 1); }
+      if (r.age >= r.cr.life + (r.d0 || 0) || r.cut <= 0) { recs.splice(i, 1); }
     }
     parts.update(dtS);
     camera.update(dtR);
@@ -263,8 +269,8 @@ export function installDunkFx(anime, opts = {}) {
     const t0 = performance.now(), P = PPF(), K = { flash: q.flash, detail: q.crater, motion: q.motion };
     toCam(c);
     for (const r of recs) {
-      drawCrater(c, r.cr, r, r.age, { PPF: P, detail: q.crater, flick: 0.5 + 0.5 * hash01(r.seed + ((r.age * 12) | 0)), reducedFlash: q.flash < 1, cut: r.cut });
-      if (r.age < 0.9) { const a = c.globalAlpha; drawGround(c, r, r.age, P, K); c.globalAlpha = a; }
+      if (DEVFX.craters !== false) drawCrater(c, r.cr, r, r.age - (r.d0 || 0), { PPF: P, detail: q.crater, flick: 0.5 + 0.5 * hash01(r.seed + ((r.age * 12) | 0)), reducedFlash: q.flash < 1, cut: r.cut });
+      if (r.age < r.gEnd) { const a = c.globalAlpha; drawGround(c, r, r.age, P, K); c.globalAlpha = a; }
     }
     for (const g of rings) { const t = g.age / g.life, e = easeOut(t), rr = lerp(g.r0, g.r1, e) * P; c.globalAlpha = qa(0.8 * (1 - t)); c.fillStyle = t < 0.4 ? g.v.hot : g.v.main; ringPx(c, Math.round(g.x * P), Math.round(g.y * P), rr, rr * GSQ, Math.max(1, Math.round(2 * (1 - t)))); }
     parts.draw(c, P, HZ(), 1, { anchorAt, motion: q.motion });
@@ -277,7 +283,7 @@ export function installDunkFx(anime, opts = {}) {
     if (q.vis <= 0 || (!recs.length && !parts.count)) return;
     const t0 = performance.now(), P = PPF(), K = { flash: q.flash, detail: q.crater, motion: q.motion };
     toCam(c);
-    for (const r of recs) if (r.age < 1.0) drawAir(c, r, r.age, P, HZ(), K);
+    for (const r of recs) if (r.age < r.aEnd) drawAir(c, r, r.age, P, HZ(), K);
     parts.draw(c, P, HZ(), 0, { anchorAt, motion: q.motion });
     c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
     stats.aMs = performance.now() - t0; stats.drawMs += stats.aMs * 0.1; stats.frameMs = stats.uMs + stats.gMs + stats.aMs;
@@ -290,7 +296,7 @@ export function installDunkFx(anime, opts = {}) {
     const { imp, cr } = craterFor(ev), q = dunkQ();
     if (q.vis <= 0) return 0;
     toCam(c);
-    const m = drawCrater(c, cr, imp, Math.max(0, age), { PPF: PPF(), detail: o.detail ?? q.crater, flick: 1, reducedFlash: q.flash < 1, cut: 1, bakeAll: true });
+    const m = drawCrater(c, cr, imp, Math.max(0, age - (imp.v.cp ? imp.v.cp.delay || 0 : 0)), { PPF: PPF(), detail: o.detail ?? q.crater, flick: 1, reducedFlash: q.flash < 1, cut: 1, bakeAll: true });
     c.globalAlpha = 1;
     return m;
   }

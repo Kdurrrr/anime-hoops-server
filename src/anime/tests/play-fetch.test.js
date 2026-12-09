@@ -273,7 +273,7 @@ export const tests = {
       o.awaken(); sim.run(AWAKEN.hold + 0.2, null, NO_STOP);
       const r0 = act(o, 'a1', {});
       pl.ball.restart(o.S, { why: 'test' }); sim.run(0.05, null, NO_STOP);
-      const r1 = act(o, 'a1', {});
+      const r1 = act(o, 'a1', { noWindow: true });                      // (request 14: without noWindow it opens a window)
       const ok = !r0.ok && r0.reason === 'have ball' && !r1.ok && r1.reason === CATCH.noShot && L.abilities.usesLeft(p, 'fetch.catch') === 1;
       return { ok, r0: r0.reason, r1: r1.reason };
     });

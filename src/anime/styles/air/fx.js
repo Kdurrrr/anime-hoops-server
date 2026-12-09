@@ -4,6 +4,8 @@
 // borrowed Air move draws Air's effects with the right overlay. Presentation only: nothing here is read by the sim.
 import { ID, PALETTE as C } from './config.js';
 import { defineV } from '../../fx/prims.js';
+import { registerUlt } from '../../live/ult.js';
+import { ULT_KIT } from './live.js';
 
 const HAND = 1.9, HEAD = 3.4, CHEST = 2.6;
 let defined = false;
@@ -34,9 +36,16 @@ function auraProfile(awake) {
     clocks: { fast: 8, med: 1.3, slow: 0.1, slowDepth: 0.14, expand: 0.06 },
     base: {
       outline: { cols: [C.charcoal, C.crimson], thick: [0.2, awake ? 0.7 : 0.5], pulse: 0.9, protrude: [1, awake ? 6 : 4], alpha: [0.5, 1], add: true },
-      tongues: [{ variant: 'geometric', rate: [1, awake ? 9 : 6], max: [1, 4], len: [0.7, awake ? 1.8 : 1.3], w: [1, 2], life: [0.2, 0.36], cols: [C.white, C.pink, C.crimson], rise: 1.2, bend: 0.5, spread: 0.5, curl: 0.15, stretch: 0.5, h: [0.4, 0.95], front: 0.45 }],
+      tongues: [],
       light: { col: C.crimson, r: [1, 1.8], k: [0.08, 0.3] },
     },
+    // (q14) the aura FAMILY: air, not fire - a low white haze of moving air at the feet, a thin crimson-white
+    // flicker (the tongue is gone), light; it barely leans (bendGain) because he floats rather than pushes
+    family: [
+      { type: 'atmospheric', mist: { n: [3, awake ? 7 : 5], r: [0.6, awake ? 1.2 : 0.9], spread: 1.0, col: '#e4e4f0', density: [0.15, awake ? 0.4 : 0.28], drift: 1.4, life: [0.6, 1.1], h: 0.15 }, smoke: null, light: { col: C.white, r: [0.9, 1.3], k: [0.04, awake ? 0.14 : 0.08] }, ghost: { col: C.crimson, every: 0.1, life: 0.3, alpha: 0.35, minSpeed: 6 } },
+    ],
+    states: { idle: 0.25, walk: 0.4, sprint: 0.9, dribble: 0.55, ability: 0.4, awakened: 0.2 },
+    bendGain: 0.35,
     comps: [
       { type: 'pressureDisc', r: [0.55, 0.85], col: C.charcoal, col2: C.deep, density: [0.25, 0.5] },
       { type: 'emit', def: 'air.mote', rate: [3, 14], at: 'body', clock: 'med' },
@@ -81,6 +90,7 @@ export function installFx(anime) {
   const fx = anime.fx, layer = anime.layer, v2 = fx?.v2, v3 = fx?.v3;
   if (!fx || !layer || !v2 || !v3) return null;
   defineAll();
+  registerUlt(ID, ULT_KIT, { impactFrames: false });
   const Vis = layer.visibility;
   const seen = (p) => !p || !Vis ? true : Vis.view(p) > 0.01;
   const isAir = (p) => layer.styleOf?.(p)?.id === ID;

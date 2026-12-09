@@ -74,7 +74,7 @@ export const PUSH = {
   pin: 2.4,               // estimate: s "stuck" (observed 2:00-2:10, the caption "makes him stuck"); also the window
 };
 export const FADE = {
-  minD: 19, maxD: 28,     // estimate: ft from the rim - "must be near the 3-point line" (community)
+  minD: 16, maxD: 32,     // estimate: ft from the rim - "must be near the 3-point line" (community) (request 14: widened - an estimate band, not the reference)
   notNear: 'Must be near the 3-point line!',     // adaptation (not seen)
   shove: 0.16,            // adaptation: s
   push: 6,                // adaptation: ft the defender is driven back (a light knockback)
@@ -113,7 +113,9 @@ export const TITAN = {
   speed: 34,              // adaptation: ft/s - "quick"
   stunR: 9,               // estimate: ft from the rim
   stun: 1.2,              // unknown: s
-  blockBy: 'ordinary',    // community "almost unblockable": the ordinary block can't; an ability block still can
+  blockBy: 'harden',      // community "quick, almost unblockable": request 14 reads "almost" as hardened, not immune -
+                          //   an ordinary block only from the front at the apex with half the reach; ability blocks can
+  harden: { mul: 0.5, needApex: 0.75, needSide: 'front' },   // adaptation: the hardened block's terms
 };
 
 // ---------------------------------------------------------------- Awakening: A TRUE MONSTER (no ball)

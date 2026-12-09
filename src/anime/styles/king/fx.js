@@ -5,9 +5,11 @@
 // here is read by the sim.
 import { ID, PALETTE as C } from './config.js';
 import { defineV } from '../../fx/prims.js';
+import { registerUlt } from '../../live/ult.js';
+import { ULT_KIT } from './live.js';
 
 const HAND = 1.9, HEAD = 3.4, CHEST = 2.6;
-let defined = false;
+let defined = false, ultOn = false;
 function defineAll() {
   if (defined) return;
   defined = true;
@@ -28,23 +30,32 @@ function defineAll() {
   defineV('king.ghost', { kind: 'afterimage', colors: [C.purple], life: [0.25, 0.35], alphaMax: 0.55 });
 }
 
-// the aura on every KING wearer: a dark purple pressure disc under him and a gold edge (weight, not flame); the
-// awakened form adds rising gold fragments and a slow amber ring
+// the aura on every KING wearer (q14): the ORGANIC family as a MANTLE - broad velvet strands hanging from his back,
+// purple with a gold edge, heavy and slow; they trail when he runs and swing past rest when he stops (the bend
+// springs), the way a royal cape would. Not fire, not lightning, not a crown (Kingnyc wears the crown; Emperor's
+// power is the eye): weight. A low violet haze and warm light at his feet (Majestic's violet). The awakened form adds
+// rising gold fragments and a slow amber ring. Idle is low, the Awakening high.
 function auraProfile(awake) {
   const P = {
     id: awake ? 'king.awake' : 'king', blend: 3, restrain: 1.5, style: 'king', palette: C, awakened: awake,
     clocks: { fast: 6, med: 1.1, slow: 0.1, slowDepth: 0.16, expand: 0.05 },
     base: {
-      outline: { cols: [C.black, C.gold], thick: [0.25, awake ? 0.8 : 0.55], pulse: 0.7, protrude: [1, awake ? 5 : 3], alpha: [0.5, 1], add: true },
-      tongues: [{ variant: 'geometric', rate: [1, awake ? 7 : 4], max: [1, 3], len: [0.6, awake ? 1.5 : 1.1], w: [1, 2], life: [0.24, 0.4], cols: [C.light, C.gold, C.amber], rise: 0.9, bend: 0.3, spread: 0.6, curl: 0.1, stretch: 0.4, h: [0.3, 0.9], front: 0.45 }],
-      light: { col: C.gold, r: [1, 1.9], k: [0.08, 0.3] },
+      outline: { cols: [C.black, C.gold], thick: [0.25, awake ? 0.7 : 0.45], pulse: 0.5, protrude: [1, awake ? 3 : 2], alpha: [0.4, awake ? 0.9 : 0.7], add: true },
+      tongues: [],                               // (q14: the shared geometric tongue is gone - the mantle is his)
+      light: { col: C.gold, r: [0.8, 1.6], k: [0.05, awake ? 0.22 : 0.12] },
     },
-    comps: [
-      { type: 'pressureDisc', r: [0.65, 0.95], col: C.purple, col2: C.black, density: [0.35, 0.6] },
-      { type: 'emit', def: 'king.mote', rate: [2, 10], at: 'body', clock: 'med' },
-      { type: 'emit', def: 'king.bolt', rate: [0, 3], at: 'shoulders', clock: 'fast', minK: 0.5 },
+    family: [
+      { type: 'organic', n: awake ? [3, 5] : [3, 4], roots: 'back', len: [1.0, awake ? 2.0 : 1.6], thick: [7, 3], segs: 9, sway: 0.45, swayFreq: 0.5, cycle: [3.5, 5], extend: 0.12, retract: 0.08, tension: 0.1, curl: 0.6, up: -0.35, tip: 'split', lag: 1.1, cols: [C.gold, C.violet, C.black], front: 0.3 },
+      { type: 'atmospheric', mist: { n: [2, awake ? 5 : 3], r: [0.5, 0.9], spread: 0.7, col: C.violet, density: [0.12, awake ? 0.3 : 0.2], drift: 0.2, life: [1.4, 2.2], h: 0.08 }, smoke: null, light: { col: C.amber, r: [0.7, 1.0], k: [0.03, awake ? 0.12 : 0.06] } },
     ],
-    trail: { style: 'blade', joint: 'feet', cols: ['#ffffff', C.light, C.gold, C.purple], core: '#ffffff', width: 0.2, life: 0.3, minSpeed: 6, maxSpeed: 14, k: [0.3, 1] },
+    states: { idle: 0.3, walk: 0.45, sprint: 0.85, dribble: 0.6, ability: 0.35, awakened: 0.25 },
+    bendGain: 1.0,                               // the mantle trails and swings: it is the one thing on him that moves freely
+    comps: [
+      { type: 'pressureDisc', r: [0.6, 0.85], col: C.purple, col2: C.black, density: [0.3, 0.55] },
+      { type: 'emit', def: 'king.mote', rate: [1, 6], at: 'body', clock: 'med' },
+      { type: 'emit', def: 'king.bolt', rate: [0, 2], at: 'shoulders', clock: 'fast', minK: 0.6 },
+    ],
+    trail: { style: 'smear', joint: 'body', cols: [C.violet, C.purple, C.black], core: C.gold, width: 0.16, life: 0.28, minSpeed: 8, maxSpeed: 16, k: [0.2, 0.8] },
     motion: {
       rise: { thr: 3, every: 0.1, acts: [{ v: 'king.rise', n: 2, z: 0.4 }] },
       tear: { thr: 2.6, minSpeed: 8, every: 0.2, acts: [{ v: 'king.ghost', n: 1 }, { v: 'king.skid', n: 2 }] },
@@ -66,6 +77,8 @@ export function installFx(anime) {
   const fx = anime.fx, layer = anime.layer, v2 = fx?.v2, v3 = fx?.v3;
   if (!fx || !layer || !v2 || !v3) return null;
   defineAll();
+  // (q14) KING'S BLOCK's live ultimate overlay (the page only: this file is never loaded headless)
+  if (!ultOn) { try { registerUlt(ID, ULT_KIT); ultOn = true; } catch (e) { layer.report?.(e, 'king ult'); } }
   const Vis = layer.visibility;
   const seen = (p) => !p || !Vis ? true : Vis.view(p) > 0.01;
   const isKing = (p) => layer.styleOf?.(p)?.id === ID;

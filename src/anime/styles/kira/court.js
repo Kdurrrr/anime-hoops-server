@@ -1,5 +1,6 @@
 // KIRA geometry (the same helpers as the other Style folders, kept here so the folder stands alone).
 // Pure: no randomness, no side effects. Units: feet, radians.
+import { pickFront } from '../../core/targeting.js';
 export const unit = (x, y) => { const l = Math.hypot(x, y); return l > 1e-9 ? { x: x / l, y: y / l } : { x: 1, y: 0 }; };
 export const D2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 export const fwdOf = (a) => ({ x: Math.cos(a), y: Math.sin(a) });
@@ -52,15 +53,8 @@ export function aimedOpps(layer, p, dir, { range = 40, weight = 12 } = {}) {
   return out;
 }
 // the opponent in front of p: nearest inside the cone, standing, seen -> { q, d } | null
+// (request 14 F-A: a thin wrapper over core/targeting.js pickFront - a touch radius, prediction, line-of-sight
+// priority, cones of at least 0.8 rad, fallen bodies skipped; the same { q, d } shape)
 export function frontOpp(layer, p, dir, range, cone) {
-  const E = layer.engine;
-  let best = null;
-  for (const q of E.opponentsOf(p)) {
-    if (!E.inPlay(q) || q.down) continue;
-    const v = { x: q.pos.x - p.pos.x, y: q.pos.y - p.pos.y }, d = Math.hypot(v.x, v.y);
-    if (d > range || (d > 0.5 && angleBetween(dir, v) > cone)) continue;
-    if (!seen(layer, p, q)) continue;
-    if (!best || d < best.d) best = { q, d };
-  }
-  return best;
+  return pickFront(p, layer.engine, { dir, range, cone, status: layer.status, filter: (q) => layer.world.athletes.includes(q) && seen(layer, p, q) });
 }

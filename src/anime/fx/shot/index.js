@@ -57,6 +57,8 @@ export function installShotFx(anime, opts = {}) {
     if (disposed || !ev) return null;
     if (seen.has(ev.id)) { stats.deduped++; return null; }
     seen.set(ev.id, 1); if (seen.size > 128) seen.delete(seen.keys().next().value);
+    // (q14) not over the shooter's own live Awakening or ult overlay: there the Style's own finish is the make's moment
+    try { if (ev.who && A.live?.staging?.(ev.who)) { stats.staged = (stats.staged || 0) + 1; return null; } } catch { /* (no live layer) */ }
     const cls = classOf(ev.cls), F = SHOT_FX[cls], v = variantFor(ev.style || 'neutral'), seed = (ev.seed >>> 0) || 1, r = prng(seedOf(seed, 'shot'));
     const inten = clamp(+ev.intensity || 0, 0, 1), k = cls === 'deep' ? 1 : cls === 'three' ? 0.55 : 0.15;
     const dx = ev.dir?.x ?? 1, dy = ev.dir?.y ?? 0;

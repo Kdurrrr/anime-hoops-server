@@ -27,6 +27,9 @@
 //   (divergence-free swirl from 2-D value noise: smoke and embers curl, they don't wobble in a straight sine),
 //   glint (shards: a white pixel flashes as the facet turns, metal and glass), essential (never thinned by quality:
 //   telegraphs of dangerous abilities, protection, pass lines)
+//   request 14: repel D/s^2 (the opposite of attract: pushed away from the same point), and the kinds taper (a tapered
+//   spark along its velocity), curve (a curved energy fragment, turning with rot), wisp (an irregular smoke wisp),
+//   digi (a digital fragment: dropped lines, chromatic split), wave (a musical waveform squiggle) - fx/prim2d.js
 // opts (burst / emitter): n, dir, spread, speed (x), up (x), scale (x), life (x), vx/vy/vz (ft/s added), anchor,
 //   owner (budget key, and visibility: an object with .visible === false hides its local-space particles), rt,
 //   layer, d (D override in ft), cols (colour override), z (ft added), tx/ty/tz (target: beams, bolts, 'target' dir),
@@ -37,10 +40,11 @@ import { Pool } from './pool.js';
 import { prng, hash01, noise1, noise2 } from './prng.js';
 import { dOf, zoomOf } from './dscale.js';
 import { LAYER, layerIndex, BALL_SAFE } from './layers.js';
-import { cineScale, motionScale } from './quality.js';
+import { cineScale, motionScale, distortN } from './quality.js';
 import { anchorAt, pt, TAU } from './util.js';
+import * as p2 from './prim2d.js';
 
-export const KINDS = ['spark', 'dspark', 'shard', 'smoke', 'mist', 'ribbon', 'arc', 'poly', 'fring', 'shock', 'smear', 'afterimage', 'distort', 'orbit', 'crack', 'debris', 'bolt', 'streak', 'beam', 'gradient', 'flare'];
+export const KINDS = ['spark', 'dspark', 'shard', 'smoke', 'mist', 'ribbon', 'arc', 'poly', 'fring', 'shock', 'smear', 'afterimage', 'distort', 'orbit', 'crack', 'debris', 'bolt', 'streak', 'beam', 'gradient', 'flare', 'taper', 'curve', 'wisp', 'digi', 'wave'];
 const K = Object.fromEntries(KINDS.map((k, i) => [k, i]));
 // single shapes that carry a telegraph: never thinned by quality (low keeps the essential telegraphs)
 const ESSENTIAL = new Set([K.shock, K.fring, K.beam, K.crack, K.gradient, K.flare, K.afterimage, K.distort]);
@@ -48,7 +52,7 @@ const LIFE_DIST = { uniform: 0, short: 1, long: 2, mid: 3 };
 // draw cost per kind, in units of ~1 us per frame (measured in Chromium, docs/anime/fx.md s.15): the pool budget
 // (v2Particles) is a cost budget, so a screen of big shockwaves can't cost what a screen of sparks costs. Rings and
 // shocks also scale with their size in D. Essential telegraphs may use 25% headroom over the budget.
-export const COST = [1, 2, 1, 3, 4, 7, 3, 2, 10, 10, 3, 0, 30, 1, 6, 2, 4, 3, 12, 15, 5];
+export const COST = [1, 2, 1, 3, 4, 7, 3, 2, 10, 10, 3, 0, 30, 1, 6, 2, 4, 3, 12, 15, 5, 2, 3, 4, 3, 2];
 export const DEFS = new Map();
 const rampCache = new Map();
 const rampOf = (cols) => { const k = String(cols); let r = rampCache.get(k); if (!r) rampCache.set(k, r = mkRamp(cols, 16)); return r; };
@@ -75,7 +79,7 @@ export function defineV(name, s) {
     squash: s.squash ?? (GROUNDISH.has(layer) ? 0.6 : 1), len: rg(s.len, [1, 1]), branches: s.branches ?? 3,
     symbol: s.symbol || 'diamond', orbit: s.orbit || 0, orbitR: s.orbitR ?? 0.6, amp: s.amp ?? 0.08, mirror: !!s.mirror,
     screen: !!s.screen, cine: !!s.cine, flash: !!s.flash, detail: s.detail ?? 0,
-    attract: s.attract || 0, consume: s.consume || 0, curl: s.curl || 0, curlF: s.curlFreq ?? 0.8, glint: !!s.glint, essential: !!s.essential,
+    attract: s.attract || (s.repel ? -s.repel : 0), consume: s.consume || 0, curl: s.curl || 0, curlF: s.curlFreq ?? 0.8, glint: !!s.glint, essential: !!s.essential,
   };
   D.spawn.z = rg(D.spawn.z, [0, 0]);
   DEFS.set(name, D);
@@ -148,7 +152,7 @@ export function createPrims(core, deps = {}) {
     }
     let silIdx = -1;
     if (D.kind === K.distort) {
-      if (!anchor || !deps.renderSil || Bq.distort <= 0) return false;
+      if (!anchor || !deps.renderSil || Bq.distort <= 0 || distortN() <= 0) return false;
       silIdx = grabSil(anchor, (o && o.cols && o.cols[0]) || D.cols[0]);
       if (silIdx < 0) return false;
     }
@@ -219,7 +223,7 @@ export function createPrims(core, deps = {}) {
     p.nb = k;
   }
   function grabSil(anchor, col) {
-    const cap = B().distort;
+    const cap = Math.min(B().distort | 0, distortN() > 0 ? 1e9 : 0);
     for (let i = 0; i < cap; i++) {
       let s = sils[i];
       if (!s) { if (!HAS_DOC()) return -1; s = sils[i] = { x: null, used: false, ox: 0, oy: 0 }; }
@@ -578,6 +582,15 @@ export function createPrims(core, deps = {}) {
         for (let k = 1; k <= 3; k++) { const f = k * 0.45; disc(c, X + cx * f, Y + cy * f, Math.max(1, R * (0.25 + 0.1 * k)), Math.max(1, R * (0.25 + 0.1 * k))); }
         break;
       }
+      case 21: {                                                                         // tapered spark along its velocity
+        const v = Math.hypot(p.vx, p.vy) || 1, len = Math.max(2, sp * 3 + v * (D.stretch || 0) * S);
+        p2.taper(c, X, Y, X - (p.vx / v) * len, Y - (p.vy / v) * len * D.squash, Math.max(1, Math.round(sp)), 1, [D.core, col]);
+        break;
+      }
+      case 22: p2.curvedFrag(c, X, Y, Math.max(2, sp * 2), p.rot, D.span || 1.1, wpx, D.squash); break;          // curved fragment
+      case 23: p2.wisp(c, X, Y, Math.max(3, Math.round(sp * 3)), Math.max(2, Math.round(sp)), p.age, p.seed | 0, [darken(col, 0.4), col, D.core]); break;
+      case 24: p2.digital(c, X, Y, Math.max(2, Math.round(sp * 2)), Math.max(1, Math.round(sp * 0.6)), p.age, p.seed | 0, [col, D.core, darken(col, 0.3)], 1); break;
+      case 25: p2.waveform(c, X - sp * 2, Y, Math.max(4, Math.round(sp * 4)), Math.max(1, sp * 0.8), 1.5, p.age * 16 + (p.seed & 63), 0, wpx); break;
       default: c.fillRect(X, Y, 1, 1);
     }
   }
@@ -587,7 +600,7 @@ export function createPrims(core, deps = {}) {
       case 'star': star4(c, X, Y, s); break;
       case 'tri': tri(c, X, Y - s, X - s, Y + s * 0.7, X + s, Y + s * 0.7); break;
       case 'crown': c.fillRect(X - s, Y, s * 2 + 1, 1); c.fillRect(X - s, Y - s, 1, s); c.fillRect(X, Y - s, 1, s); c.fillRect(X + s, Y - s, 1, s); break;
-      case 'eye': c.fillRect(X - s, Y, s * 2 + 1, 1); c.fillStyle = core2; c.fillRect(X, Y - 1, 1, 3); break;
+      case 'eye': c.fillRect(X - s, Y, s - 1, 1); c.fillRect(X + 2, Y, s - 1, 1); c.fillStyle = core2; c.fillRect(X, Y, 1, 1); break;     // (kept as a name: an abstract split mark, no eye)
       case 'frame': c.fillRect(X - s, Y - s, s * 2 + 1, 1); c.fillRect(X - s, Y + s, s * 2 + 1, 1); c.fillRect(X - s, Y - s, 1, s * 2 + 1); c.fillRect(X + s, Y - s, 1, s * 2 + 1); break;
       default: diamond(c, X, Y, s, s);
     }

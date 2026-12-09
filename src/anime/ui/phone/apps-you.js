@@ -253,6 +253,11 @@ export function settingsApp(ctx) {
     ctx.toast(c ? 'name saved' : 'that name is not allowed', c ? TXT.green : TXT.red);
   };
   const st = () => ctx.client?.state || {};
+  // a 0..100% volume stepper for one quality key (request 14 s.32: effects and music apart from the master volume)
+  const vol10 = (label, key) => {
+    const get = () => Math.round((+(Q[key] ?? 1)) * 10);
+    return stepper(label, get, () => setFx({ [key]: Math.max(0, get() - 1) / 10 }), () => setFx({ [key]: Math.min(10, get() + 1) / 10 }), (v) => `${v * 10}%`);
+  };
   return [
     sec('your name'), field('your name', () => nameDraft, (v) => { nameDraft = v; }, { max: NAME_MAX, allow: /^[A-Za-z0-9 _'.-]$/, onEnter: saveName }),
     note('enter to save', TXT.faint),
@@ -263,6 +268,7 @@ export function settingsApp(ctx) {
       sw('reduced motion', () => Q.reducedMotion, (v) => setFx({ reducedMotion: v }), 'no camera punches or whips'),
       sw('fewer flashes', () => Q.reducedFlash, (v) => setFx({ reducedFlash: v })),
       sw('calmer cinematics', () => Q.reducedCine, (v) => setFx({ reducedCine: v })),
+      sw('less distortion', () => !!Q.reducedDistort, (v) => setFx({ reducedDistort: v }), 'no warps, ripples or colour splits'),
       sw('afterimages', () => Q.afterimages, (v) => setFx({ afterimages: v })),
       sw('trails', () => Q.trails, (v) => setFx({ trails: v })),
     ),
@@ -278,6 +284,8 @@ export function settingsApp(ctx) {
     group(
       sw('sound', () => !Q.mute, (v) => setFx({ mute: !v })),
       stepper('volume', () => Math.round((+Q.volume || 0) * 10), () => setFx({ volume: Math.max(0, Math.round((+Q.volume || 0) * 10 - 1) / 10) }), () => setFx({ volume: Math.min(1, Math.round((+Q.volume || 0) * 10 + 1) / 10) }), (v) => `${v * 10}%`),
+      vol10('effects', 'fxVolume'),
+      vol10('music', 'musicVolume'),
     ),
     sec('network'),
     group(

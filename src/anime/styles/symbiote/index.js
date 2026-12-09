@@ -23,7 +23,7 @@ import { registerStyle, registerZone } from '../../core/style.js';
 import { registerAbility } from '../../core/ability.js';
 import { ACT, EV, PROT, PROT_KIND, STEAL_OUT } from '../../play/contracts.js';
 import { rimOf, faceBody } from '../../play/shoot.js';
-import { FINISH_EV } from '../../play/finish.js';
+import { FINISH_EV, ORDINARY_FINISH, protectFinish } from '../../play/finish.js';
 import { registerLiveScript } from '../../live/scripts/index.js';
 import { ID, IDS, PALETTE, TOAST, DRIB, SNATCH, EVADE, PULL, AWAKEN, PARASITE, SWING, RAHHH, ZONE, STATUS } from './config.js';
 import { playOf, slotId, slotBusy, occupy, release } from './play.js';
@@ -31,12 +31,13 @@ import { unit, D2, at, aimOf, seen, frontOpp } from './court.js';
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
 import LIVE from './live.js';
+import { moveBusy } from '../../core/moves.js';
 
 registerLiveScript(LIVE, [IDS.cine]);
 
 const tick = (L) => Math.round(L.now() * 60);
 const validOpp = (L, p, q) => !!q && q !== p && q.anime?.layer === L && L.engine.inPlay(q) && !L.engine.sameTeam(p, q);
-const busyMove = (p) => !!(p.move && !p.move.dribble);
+const busyMove = (p) => moveBusy(p);   // (request 14 F-G: core/moves.js)
 const stopDash = (D, k = 'dash', why = 'stop') => { const h = D[k]; if (h && !h.done) h.stop?.(why); D[k] = null; };
 const on = (ctx, ev, fn) => { const off = ctx.bus.on(ev, fn); ctx.onEnd(off); return off; };
 const LOOK = { col: PALETTE.black, col2: PALETTE.violet, w: 0.22 };
@@ -439,7 +440,9 @@ registerAbility({
         e.rec.pts = RAHHH.pts; e.rec.three = RAHHH.pts === 3;     // the event's points agree with the transaction's
         ctx.emit('symbiote:rahhh', { stage: 'slam', at: at(p), pts: RAHHH.pts, hoop: c });
       });
-      const r = pl.finish.alleyOop(p, { ability: true, kind: 'dunk', rise: RAHHH.dunkRise, hang: RAHHH.hang, args: { oop: false, force: true, pose: 'dunkTwoHand' } });
+      // (q14-protect3: the defenders only flinch through RAHHHHH - research: "passed through, nothing is done to them
+      // but a flinch" - so the run's steal frames go on into the slam, and ordinary blocks are refused with them)
+      const r = pl.finish.alleyOop(p, { ability: true, kind: 'dunk', rise: RAHHH.dunkRise, hang: RAHHH.hang, args: { oop: false, force: true, pose: 'dunkTwoHand' }, protect: protectFinish([...ORDINARY_FINISH, [PROT.STEAL_ABILITY, PROT_KIND.IFRAME]]) });
       D.dunk = { ok: !!(r?.ok || r?.buffered), reason: r?.reason ?? null };
       ctx.emit('symbiote:rahhh', { stage: D.dunk.ok ? 'rise' : 'kept', at: at(p), why: D.dunk.reason });
     },

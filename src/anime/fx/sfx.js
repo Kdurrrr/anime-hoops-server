@@ -15,10 +15,14 @@
 //   s.arp(freqs, step, { type, dur, gain, at })                                     an arpeggio
 //   s.trem(node, rate, depth)                                                       tremolo on a helper's gain
 //   s.p (pitch multiplier), s.v (volume), s.t (start time); return the sound's length in seconds
-import { Q, onFx } from './quality.js';
+import { Q, onFx, DEVFX } from './quality.js';
 import { prng, seedOf } from './prng.js';
 
-let ac = null, master = null, verbIn = null, NOISE = null, dunkBus = null;
+let ac = null, master = null, verbIn = null, NOISE = null, dunkBus = null, fxBus = null, musicBus = null;
+// request 14 s.32: two buses under the master - effects (everything) and music (the recipes marked with markMusic)
+const MUSIC = new Set(['popstar.groove', 'popstar.beat', 'popstar.strum', 'popstar.chord', 'chrollo.chord']);
+export function markMusic(...names) { for (const n of names.flat()) MUSIC.add(n); }
+export const isMusic = (name) => MUSIC.has(name);
 const ear = { x: 0, y: 0 };
 const recipes = new Map();
 const ends = [];
@@ -33,11 +37,12 @@ export function initSfx() {
   const comp = ac.createDynamicsCompressor();
   comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = 0.003; comp.release.value = 0.2;
   master.connect(comp); comp.connect(ac.destination);
+  fxBus = ac.createGain(); musicBus = ac.createGain(); fxBus.connect(master); musicBus.connect(master);
   // a small feedback room: two cross-fed delays through a lowpass
   verbIn = ac.createGain(); verbIn.gain.value = 1;
   const d1 = ac.createDelay(0.5), d2 = ac.createDelay(0.5), lp = ac.createBiquadFilter(), fb1 = ac.createGain(), fb2 = ac.createGain(), wet = ac.createGain();
   d1.delayTime.value = 0.083; d2.delayTime.value = 0.127; lp.type = 'lowpass'; lp.frequency.value = 2600; fb1.gain.value = 0.42; fb2.gain.value = 0.38; wet.gain.value = 0.55;
-  verbIn.connect(lp); lp.connect(d1); lp.connect(d2); d1.connect(fb1); fb1.connect(d2); d2.connect(fb2); fb2.connect(d1); d1.connect(wet); d2.connect(wet); wet.connect(master);
+  verbIn.connect(lp); lp.connect(d1); lp.connect(d2); d1.connect(fb1); fb1.connect(d2); d2.connect(fb2); fb2.connect(d1); d1.connect(wet); d2.connect(wet); wet.connect(fxBus);
   NOISE = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
   const ch = NOISE.getChannelData(0); for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
   applyVolume();
@@ -45,6 +50,8 @@ export function initSfx() {
 }
 export function applyVolume() {
   if (master) master.gain.setTargetAtTime(Q.mute ? 0 : Math.max(0, Math.min(1, +Q.volume || 0)), ac.currentTime, 0.02);
+  if (fxBus) fxBus.gain.setTargetAtTime(Math.max(0, Math.min(1, +(Q.fxVolume ?? 1))), ac.currentTime, 0.02);
+  if (musicBus) musicBus.gain.setTargetAtTime(Math.max(0, Math.min(1, +(Q.musicVolume ?? 1))), ac.currentTime, 0.02);
   if (dunkBus) dunkBus.gain.setTargetAtTime(Q.mute ? 0 : Math.max(0, Math.min(1.25, +(Q.dunkVolume ?? 1))), ac.currentTime, 0.02);
 }
 onFx(applyVolume);
@@ -117,9 +124,9 @@ function makeVoice(out, p, v, t) {
   };
   return s;
 }
-export function defineSfx(name, recipe) { recipes.set(name, recipe); }
+export function defineSfx(name, recipe, o) { recipes.set(name, recipe); if (o?.music) MUSIC.add(name); }
 export function playSfx(name, x = null, y = null, o = {}) {
-  if (!ac || ac.state !== 'running' || Q.mute || !(Q.volume > 0)) return false;
+  if (!ac || ac.state !== 'running' || Q.mute || !(Q.volume > 0) || DEVFX.sound === false) return false;   // (DEVFX: the dev panel's sound switch)
   const r = recipes.get(name);
   if (!r) { console.warn(`fx: no sfx '${name}'`); return false; }
   const now = ac.currentTime;
@@ -133,7 +140,8 @@ export function playSfx(name, x = null, y = null, o = {}) {
   }
   const out = ac.createGain(), pn = ac.createStereoPanner ? ac.createStereoPanner() : null;
   out.gain.value = 1;
-  if (pn) { pn.pan.value = pan; out.connect(pn); pn.connect(master); } else out.connect(master);
+  const bus = MUSIC.has(name) || o.music ? musicBus : fxBus;
+  if (pn) { pn.pan.value = pan; out.connect(pn); pn.connect(bus); } else out.connect(bus);
   const send = o.verb ?? 0.15;
   if (send > 0) { const sg = ac.createGain(); sg.gain.value = send; out.connect(sg); sg.connect(verbIn); }
   const s = makeVoice(out, o.pitch ?? 1, gain, now + 0.004);
@@ -185,7 +193,10 @@ defineSfx('charge', (s) => {
 // Spatial: nearer the basket is louder and brighter (a lowpass closes with distance, it is never silent), panned by
 // where the impact is relative to the ear. Deduplicated by the event id: the same id never plays twice.
 //
-//   playDunkImpact({ id, x, y, tier, intensity, mat, style, gold, seed, dirx }) -> true if it played
+//   playDunkImpact({ id, x, y, tier, intensity, mat, style, gold, seed, dirx, tm }) -> true if it played
+//     layers: transient (rim) + bass (sub) + structural knock + floor / debris + air + the Style's accent + atmospheric
+//     tail, all into a limiter and a soft clipper; tm = { delay, sec, freeze } (request 14) times the ground layers to
+//     the Style's impact delay and adds a smaller hit for each secondary pressure
 //   playDunkRise(x, y, key)             the rising takeoff sound (deduplicated by key)
 //   dunkSfxStats()                       { played, deduped, dropped }
 const dunkSeen = new Map(), dunkLive = [], dunkStat = { played: 0, deduped: 0, dropped: 0 };
@@ -203,7 +214,8 @@ function ensureDunkBus() {
   const lim = ac.createDynamicsCompressor();
   lim.threshold.value = -5; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.14;
   dunkBus = ac.createGain();
-  dunkBus.connect(lim); lim.connect(master);
+  const clip = softClip();
+  dunkBus.connect(lim); lim.connect(clip); clip.connect(fxBus);
   applyVolume();
 }
 const TIER_G = { ordinary: 0.55, power: 0.78, super: 1, ultimate: 1.2 }, TIER_L = { ordinary: 0.8, power: 1, super: 1.2, ultimate: 1.5 };
@@ -258,6 +270,76 @@ const ACCENT = {
   gold: (s, k) => { s.bell(1046, 1.1, { gain: 0.14 * k, index: 3 }); s.bell(1568, 0.8, { gain: 0.09 * k, at: 0.03, index: 3 }); s.osc('square', 98, 49, 0.35, { gain: 0.22 * k, lp: 420 }); s.noise(0.08, { type: 'highpass', f0: 5000, gain: 0.2 * k }); },
   thief: (s, k) => { s.sweep(300, 2400, 0.28, { gain: 0.14 * k }); s.osc('sawtooth', 70, 36, 0.7, { gain: 0.3 * k, lp: 360, detune: 12 }); s.noise(0.4, { type: 'lowpass', f0: 420, gain: 0.25 * k, attack: 0.03 }); },
 };
+// request 14: a short structural knock (the floor itself giving way: a boxy low-mid thud and a dry crack under the sub)
+function layerStruct(s, k, mat) {
+  const f = mat === 'wood' ? 150 : mat === 'concrete' ? 120 : 95;
+  s.osc('square', f, f * 0.45, 0.09, { gain: 0.2 * k, lp: 700, attack: 0.002 });
+  s.noise(0.06, { type: 'bandpass', f0: mat === 'wood' ? 700 : 520, f1: 260, q: 2, gain: 0.32 * k, attack: 0.001 });
+}
+// a secondary pressure hit (cp.sec): a smaller sub, the knock again, a few pieces landing
+function layerSecond(s, k, bass, mat, r) {
+  s.osc('sine', 90, 34, 0.45, { gain: 0.6 * k * bass, attack: 0.003, glide: 0.3 });
+  layerStruct(s, k * 0.8, mat);
+  for (let i = 0; i < 4; i++) s.noise(0.012, { type: 'bandpass', f0: 1800 + r() * 2400, q: 4, gain: 0.08 * k, at: 0.04 + r() * 0.25, attack: 0.001 });
+}
+// request 14: every vol IV Style's own accent, on top of the shared layers; tm = { delay, sec: [s], freeze: [t0, t1] }
+// (the accent starts at the rim contact; tm.delay is when the ground gives way, so a pull or a fuse can play before it)
+const beatsOf = (tm) => [0, ...((tm && tm.sec) || [])].map((b) => b + ((tm && tm.delay) || 0));
+const ACCENT4 = {
+  chuck: (s, k) => { [0, 0.24, 0.42].forEach((at, i) => s.osc('triangle', 320 - i * 60, 120, 0.09, { gain: (0.3 - i * 0.08) * k, at })); s.noise(0.08, { type: 'bandpass', f0: 1400, q: 2, gain: 0.15 * k }); },
+  clutch: (s, k) => { s.noise(0.02, { type: 'highpass', f0: 6000, gain: 0.35 * k }); s.bell(2093, 0.45, { gain: 0.1 * k, index: 1, at: 0.01 }); s.osc('sine', 1046, 1046, 0.2, { gain: 0.06 * k, at: 0.02 }); },
+  quick: (s, k) => { s.sweep(5200, 700, 0.16, { gain: 0.3 * k, attack: 0.01 }); s.noise(0.015, { type: 'highpass', f0: 7000, gain: 0.3 * k }); },
+  fetch: (s, k) => { for (let i = 0; i < 3; i++) s.noise(0.07, { type: 'bandpass', f0: 2800, f1: 1100, q: 3, gain: 0.22 * k, at: i * 0.03 }); s.osc('sawtooth', 180, 90, 0.12, { gain: 0.1 * k, lp: 900 }); },
+  playmaker: (s, k) => { for (let i = 0; i < 4; i++) s.osc('sine', 880 + i * 110, 660 + i * 110, 0.06, { gain: 0.08 * k, at: 0.03 + i * 0.03 }); s.noise(0.04, { type: 'bandpass', f0: 1200, gain: 0.15 * k }); },
+  izure: (s, k) => { for (let i = 0; i < 6; i++) s.noise(0.016, { type: 'bandpass', f0: 1600 + (i & 1) * 900, q: 2, gain: 0.25 * k, at: i * 0.028, attack: 0.001 }); s.osc('square', 220, 110, 0.08, { gain: 0.08 * k, lp: 1200 }); },
+  basketballunc: (s, k) => { s.metal(1250, 0.12, { gain: 0.1 * k, hp: 2200 }); s.osc('triangle', 240, 120, 0.06, { gain: 0.18 * k }); s.noise(0.5, { type: 'lowpass', f0: 600, f1: 150, gain: 0.18 * k, attack: 0.06, at: 0.1 }); },
+  silver: (s, k) => { s.metal(170, 0.9, { gain: 0.14 * k, hp: 600 }); s.osc('sine', 48, 24, 1.2, { gain: 0.6 * k, at: 0.05 }); s.noise(0.5, { type: 'lowpass', f0: 500, f1: 90, gain: 0.32 * k, at: 0.05 }); },
+  perfection: (s, k) => { [1046, 1318, 1568].forEach((f, i) => s.bell(f, 1.0, { gain: 0.08 * k, index: 0.8, at: i * 0.012 })); s.noise(0.02, { type: 'highpass', f0: 8000, gain: 0.18 * k }); },
+  chrollo: (s, k, tm) => { const fz = (tm && tm.freeze) || [0.12, 0.62]; s.osc('sine', 1180, 1180, fz[1] - fz[0], { gain: 0.07 * k, at: fz[0], attack: 0.01 }); s.osc('triangle', 590, 590, fz[1] - fz[0], { gain: 0.05 * k, at: fz[0] }); s.sweep(400, 3000, 0.25, { gain: 0.16 * k, at: fz[1] }); },
+  tatlis: (s, k) => { s.noise(0.9, { type: 'lowpass', f0: 380, f1: 120, gain: 0.32 * k, attack: 0.04 }); s.osc('sawtooth', 55, 40, 0.8, { gain: 0.22 * k, lp: 260, detune: 14 }); s.osc('sawtooth', 55, 40, 0.8, { gain: 0.22 * k, lp: 260, detune: -14 }); },
+  basketballgod: (s, k) => { [261, 329, 392, 523].forEach((f, i) => s.osc('square', f, f, 0.9, { gain: 0.06 * k, lp: 1500, attack: 0.03, at: i * 0.01 })); s.osc('sine', 44, 24, 1.3, { gain: 0.6 * k }); s.bell(1568, 1.2, { gain: 0.06 * k, index: 1, at: 0.1 }); },
+  honoredone: (s, k, tm) => { const d = (tm && tm.delay) || 0.14; s.sweep(240, 3600, d, { gain: 0.24 * k, attack: d * 0.9 }); s.osc('sine', 1600, 160, d, { gain: 0.08 * k }); s.noise(0.03, { type: 'highpass', f0: 5000, gain: 0.45 * k, at: d }); s.osc('sine', 70, 30, 0.6, { gain: 0.45 * k, at: d }); },
+  curseking: (s, k) => { for (let i = 0; i < 5; i++) s.noise(0.07, { type: 'highpass', f0: 7000, f1: 2200, gain: 0.26 * k, at: i * 0.04, attack: 0.001 }); s.osc('sawtooth', 110, 55, 0.4, { gain: 0.14 * k, lp: 500 }); },
+  psychic: (s, k) => { const a = s.osc('sine', 440, 330, 0.9, { gain: 0.1 * k, attack: 0.05 }); s.trem(a, 9, 0.6); s.osc('sine', 660, 495, 0.9, { gain: 0.05 * k, attack: 0.08 }); },
+  switcher: (s, k, tm) => { s.noise(0.02, { type: 'bandpass', f0: 2600, gain: 0.3 * k }); s.noise(0.02, { type: 'bandpass', f0: 2000, gain: 0.3 * k, at: 0.05 }); const at = beatsOf(tm)[1] ?? 0.12; s.noise(0.04, { type: 'bandpass', f0: 1500, q: 0.8, gain: 0.4 * k, at }); },
+  ghost: (s, k) => { s.noise(0.8, { type: 'highpass', f0: 3000, f1: 900, gain: 0.12 * k, attack: 0.2 }); s.sweep(1800, 500, 0.6, { gain: 0.1 * k, at: 0.2 }); },
+  cyber: (s, k) => { [1760, 880, 2349, 1175].forEach((f, i) => s.osc('square', f, f, 0.035, { gain: 0.07 * k, at: i * 0.035, lp: 8000 })); s.crackle(0.3, { rate: 120, f0: 3800, gain: 0.25 * k }); },
+  spider: (s, k) => { s.sweep(3200, 600, 0.1, { gain: 0.22 * k, attack: 0.005 }); const a = s.osc('triangle', 220, 196, 0.5, { gain: 0.1 * k, at: 0.03 }); s.trem(a, 18, 0.5); },
+  symbiote: (s, k) => { s.osc('sawtooth', 72, 44, 0.9, { gain: 0.24 * k, lp: 320, detune: 20 }); s.noise(0.6, { type: 'bandpass', f0: 420, f1: 260, q: 3, gain: 0.22 * k, attack: 0.05 }); },
+  rubberman: (s, k) => { s.osc('sine', 160, 420, 0.12, { gain: 0.25 * k, glide: 0.1 }); s.osc('sine', 420, 140, 0.3, { gain: 0.2 * k, at: 0.12 }); s.osc('sine', 140, 300, 0.1, { gain: 0.1 * k, at: 0.42 }); },
+  vampire: (s, k, tm) => { const fz = (tm && tm.freeze) || [0.1, 0.5]; for (let i = 0; i < 4; i++) s.metal(2600 + i * 300, 0.12, { gain: 0.05 * k, at: fz[1] + i * 0.02 }); s.osc('sine', 2093, 2093, fz[1] - fz[0], { gain: 0.05 * k, at: fz[0] }); },
+  kira: (s, k, tm) => { const d = (tm && tm.delay) || 0.32; [0, 0.12, 0.2, 0.26].forEach((at) => s.osc('square', 1800, 1800, 0.02, { gain: 0.07 * k, at, lp: 5000 })); s.noise(0.5, { type: 'lowpass', f0: 2200, f1: 200, gain: 0.5 * k, at: d }); s.osc('sine', 60, 28, 0.8, { gain: 0.5 * k, at: d }); },
+  scarymonster: (s, k) => { [0, 0.05, 0.1].forEach((at, i) => s.osc('sine', 80 - i * 6, 36, 0.22, { gain: 0.35 * k, at })); s.noise(0.45, { type: 'lowpass', f0: 700, f1: 160, gain: 0.28 * k, attack: 0.04, at: 0.12 }); },
+  valentine: (s, k) => { s.sweep(500, 2600, 0.2, { gain: 0.14 * k }); s.sweep(520, 2700, 0.2, { gain: 0.1 * k, at: 0.06 }); s.bell(660, 0.8, { gain: 0.08 * k, index: 2, at: 0.06 }); },
+  judgement: (s, k, tm) => { const at2 = beatsOf(tm)[1] ?? 0.26; s.osc('square', 210, 105, 0.08, { gain: 0.22 * k, lp: 900 }); s.osc('square', 210, 105, 0.08, { gain: 0.22 * k, lp: 900, at: at2 }); s.bell(523, 1.0, { gain: 0.08 * k, index: 1.5 }); },
+  johnny: (s, k) => { const a = s.osc('sine', 330, 495, 0.9, { gain: 0.1 * k, attack: 0.02 }); s.trem(a, 8, 0.7); s.bell(1318, 0.6, { gain: 0.06 * k, index: 1.6, at: 0.05 }); },
+  dealer: (s, k) => { for (let i = 0; i < 5; i++) s.noise(0.012, { type: 'highpass', f0: 4200, gain: 0.22 * k, at: i * 0.025, attack: 0.001 }); s.osc('triangle', 880, 660, 0.08, { gain: 0.08 * k, at: 0.13 }); },
+  eclipse: (s, k) => { s.osc('sine', 110, 52, 1.0, { gain: 0.3 * k, attack: 0.06 }); s.noise(0.7, { type: 'lowpass', f0: 500, f1: 140, gain: 0.2 * k, attack: 0.1 }); },
+  genius: (s, k, tm) => { s.arp([1046, 1318, 1568, 2093], 0.03, { type: 'triangle', gain: 0.07 * k }); for (const at of beatsOf(tm).slice(1)) s.osc('triangle', 2093, 2093, 0.04, { gain: 0.06 * k, at }); },
+  luka: (s, k) => { s.osc('sine', 1900, 2500, 0.07, { gain: 0.08 * k, at: 0.02 }); s.osc('sine', 2100, 2700, 0.05, { gain: 0.06 * k, at: 0.12 }); s.noise(0.2, { type: 'bandpass', f0: 1200, gain: 0.12 * k }); },
+  air: (s, k) => { s.sweep(6000, 1600, 0.3, { gain: 0.22 * k, attack: 0.01 }); s.bell(2637, 0.5, { gain: 0.05 * k, index: 0.8 }); },
+  king: (s, k, tm) => { s.noise(0.6, { type: 'lowpass', f0: 650, f1: 160, gain: 0.36 * k, attack: 0.03 }); s.osc('sine', 52, 26, 1.0, { gain: 0.5 * k }); const at = beatsOf(tm)[1]; if (at != null) s.osc('square', 140, 70, 0.1, { gain: 0.12 * k, lp: 600, at }); },
+  goat: (s, k) => { s.osc('sawtooth', 220, 220, 0.3, { gain: 0.1 * k, lp: 1300, attack: 0.02 }); s.osc('sawtooth', 330, 330, 0.3, { gain: 0.07 * k, lp: 1300, attack: 0.02, at: 0.03 }); },
+  alien: (s, k) => { const a = s.osc('sine', 600, 1250, 0.7, { gain: 0.1 * k, glide: 0.5 }); s.trem(a, 7, 0.6); s.osc('sine', 300, 300, 0.6, { gain: 0.05 * k }); },
+  kingnyc: (s, k) => { s.noise(0.32, { type: 'bandpass', f0: 3100, f1: 2400, q: 9, gain: 0.18 * k }); s.metal(320, 0.3, { gain: 0.08 * k, hp: 900 }); },
+  joker: (s, k) => { s.noise(0.03, { type: 'bandpass', f0: 3000, gain: 0.3 * k }); s.osc('square', 880, 220, 0.25, { gain: 0.06 * k, lp: 3000, at: 0.12 }); s.osc('square', 660, 1320, 0.15, { gain: 0.05 * k, lp: 3000, at: 0.3 }); },
+  referee: (s, k, tm) => { const at2 = beatsOf(tm)[1] ?? 0.14; for (const at of [0, at2]) { const a = s.osc('sine', 2800, 2750, 0.1, { gain: 0.1 * k, at }); s.trem(a, 40, 0.8); } },
+  unclesam: (s, k) => { for (let i = 0; i < 8; i++) s.noise(0.025, { type: 'bandpass', f0: 2200, q: 1.2, gain: 0.14 * k, at: i * 0.03 }); s.noise(0.8, { type: 'highpass', f0: 6500, gain: 0.12 * k, at: 0.24, attack: 0.002 }); },
+  lazyworker: (s, k) => { s.osc('sine', 90, 60, 0.18, { gain: 0.12 * k }); s.sweep(900, 300, 0.6, { gain: 0.04 * k, at: 0.2 }); },
+  popstar: (s, k, tm) => { const b = beatsOf(tm), notes = [1318, 1568, 1976, 2637]; b.forEach((at, i) => { s.osc('sine', 150, 48, 0.18, { gain: 0.4 * k, at }); s.bell(notes[i % 4], 0.3, { gain: 0.06 * k, index: 1, at }); }); },
+  skarp: (s, k) => { s.crackle(0.5, { rate: 220, f0: 5200, gain: 0.4 * k }); s.osc('sawtooth', 3600, 900, 0.1, { gain: 0.14 * k, lp: 9000 }); },
+  ninja: (s, k) => { s.noise(0.12, { type: 'lowpass', f0: 2000, f1: 500, gain: 0.32 * k }); s.sweep(800, 3200, 0.25, { gain: 0.12 * k, at: 0.05 }); },
+  luh: (s, k, tm) => { for (const at of beatsOf(tm)) s.osc('sine', 62, 38, 0.9, { gain: 0.55 * k, at, attack: 0.002 }); s.noise(0.02, { type: 'highpass', f0: 7000, gain: 0.2 * k }); },
+  ghoul: (s, k) => { s.noise(0.1, { type: 'bandpass', f0: 900, f1: 500, q: 3, gain: 0.35 * k }); s.osc('sawtooth', 64, 48, 0.6, { gain: 0.2 * k, lp: 300, at: 0.04 }); },
+};
+const BASS4 = { silver: 1.4, luh: 1.4, basketballgod: 1.3, king: 1.2, scarymonster: 1.2, kira: 1.15, lazyworker: 0.6, air: 0.8, perfection: 0.9 };
+// a soft clipper after the limiter: whatever stacks up, the dunk bus never clips (tanh, unity below ~-6 dB)
+function softClip() {
+  const n = 1024, curve = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1; curve[i] = Math.tanh(x * 1.6) / Math.tanh(1.6); }
+  const w = ac.createWaveShaper(); w.curve = curve; w.oversample = '2x';
+  return w;
+}
 function layerTail(s, k, mat, tn, tl, r) {
   s.noise(1.3 * tl, { type: 'lowpass', f0: 900, f1: 180, gain: 0.16 * k, attack: 0.05, at: 0.12 });
   const hz = mat === 'wood' ? 2200 : mat === 'concrete' ? 3200 : 1600;
@@ -266,7 +348,7 @@ function layerTail(s, k, mat, tn, tl, r) {
 }
 
 export function playDunkImpact(o = {}) {
-  if (!ac || ac.state !== 'running' || Q.mute || !(Q.volume > 0)) return false;
+  if (!ac || ac.state !== 'running' || Q.mute || !(Q.volume > 0) || DEVFX.sound === false) return false;   // (DEVFX: the dev panel's sound switch)
   const vol = Math.max(0, Math.min(1.25, +(Q.dunkVolume ?? 1)));
   if (!(vol > 0)) return false;
   if (!markSeen(o.id)) return false;
@@ -275,8 +357,8 @@ export function playDunkImpact(o = {}) {
   if (dunkLive.length >= 3) { dunkStat.dropped++; return false; }
   ensureDunkBus();
   const tier = TIER_G[o.tier] ? o.tier : 'ordinary', tn = nm(tier), k = TIER_G[tier] * (0.85 + 0.3 * (o.intensity ?? 0.5)), L = TIER_L[tier];
-  const r = prng(seedOf(o.seed ?? 1, 'snd')), mat = o.mat || 'wood', style = ACCENT[o.style] ? o.style : 'neutral';
-  const bass = style === 'giant' ? 1.5 : style === 'lock' ? 1.25 : 1;
+  const r = prng(seedOf(o.seed ?? 1, 'snd')), mat = o.mat || 'wood', style = ACCENT[o.style] || ACCENT4[o.style] ? o.style : 'neutral';
+  const bass = style === 'giant' ? 1.5 : style === 'lock' ? 1.25 : BASS4[style] || 1, tm = o.tm || null, d0 = tm ? Math.max(0, +tm.delay || 0) : 0;
   // spatial: louder and brighter near the basket, never silent anywhere on the court
   let near = 1, pan = 0;
   if (o.x != null && o.y != null) { const dx = o.x - ear.x, dy = o.y - ear.y, d = Math.hypot(dx, dy); near = 1 / (1 + d / 20); pan = Math.max(-0.9, Math.min(0.9, dx / 32)); }
@@ -288,15 +370,18 @@ export function playDunkImpact(o = {}) {
   const sg = ac.createGain(); sg.gain.value = 0.35; lp.connect(sg); sg.connect(verbIn);
   // the air layer travels across the stereo field (toward the side the dunk was driven)
   const airG = ac.createGain(); airG.gain.value = 1; const airPan = ac.createStereoPanner ? ac.createStereoPanner() : null;
-  if (airPan) { const dir = o.dirx > 0 ? 1 : -1; airPan.pan.setValueAtTime(pan - dir * 0.45, now); airPan.pan.linearRampToValueAtTime(Math.max(-0.95, Math.min(0.95, pan + dir * 0.45)), now + 0.35); airG.connect(airPan); airPan.connect(lp); } else airG.connect(lp);
-  const s = makeVoice(out, 1, 1, now + 0.003);
+  if (airPan) { const dir = o.dirx > 0 ? 1 : -1; airPan.pan.setValueAtTime(Math.max(-1, Math.min(1, pan - dir * 0.45)), now); airPan.pan.linearRampToValueAtTime(Math.max(-0.95, Math.min(0.95, pan + dir * 0.45)), now + 0.35); airG.connect(airPan); airPan.connect(lp); } else airG.connect(lp);
+  const s = makeVoice(out, 1, 1, now + 0.003), g = d0 > 0 ? makeVoice(out, 1, 1, now + 0.003 + d0) : s;      // (g: the ground, when it gives way)
+  const secs = tm && Array.isArray(tm.sec) ? tm.sec.slice(0, 4) : [];
   try {
-    layerSub(s, k, bass, L); layerRim(s, k); layerFloor(s, k, mat, tn, r); layerAir(s, k, airG);
-    ACCENT[style](s, k * (style === 'giant' ? 1 : 0.9));
+    layerRim(s, k); layerAir(s, k, airG);                                  // the transient at the rim contact
+    layerSub(g, k, bass, L); layerStruct(g, k, mat); layerFloor(g, k, mat, tn, r);
+    if (ACCENT4[style]) ACCENT4[style](s, k * 0.9, tm); else ACCENT[style](s, k * (style === 'giant' ? 1 : 0.9));
     if (o.gold) ACCENT.copycat(s, k * 0.55);
-    layerTail(s, k, mat, tn, L, r);
+    for (const at of secs) layerSecond(makeVoice(out, 1, 1, now + 0.003 + d0 + at), k * 0.55, bass, mat, r);
+    layerTail(g, k, mat, tn, L, r);
   } catch (e) { console.warn('fx dunk sfx', e); }
-  dunkLive.push(now + 1.4 + 0.5 * L);
+  dunkLive.push(now + 1.4 + 0.5 * L + d0 + (secs.length ? Math.max(...secs) : 0));
   dunkStat.played++;
   return true;
 }

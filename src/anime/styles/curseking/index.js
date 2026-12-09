@@ -27,6 +27,7 @@ import { registerAbility } from '../../core/ability.js';
 import { PROT, PROT_KIND, EV } from '../../play/contracts.js';
 import { GUARD_CATS } from '../../play/guard.js';
 import { faceBody, launch, rimOf, flightTime, airborne } from '../../play/shoot.js';
+import { protectFinish } from '../../play/finish.js';
 import { P } from '../../parity/index.js';
 import { G } from '../../../mathx.js';
 import { ID, PALETTE, REBOUND, SLASH, WSLASH, DISMANTLE, RLD, RLS, AWAKEN, KING, CLEAVE, MDUNK, MALEVOLENT, PLAY, STATUS, RNG } from './config.js';
@@ -35,6 +36,7 @@ import { unit, D2, at, r2, rimDist, toRim, beyondArc, fwdOf } from './court.js';
 import { NEEDS_PLAY, notCleared, eidOf, ang, lookDir, leg, stopLeg, stickDir, clampLeg, throwTo, watchFinish, followShot, scoreBound, sayScore, dunkNow, scriptedBasket } from './kit.js';
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
+import { moveBusy } from '../../core/moves.js';
 
 // ---------------------------------------------------------------- helpers
 const now = (ctx) => ctx.layer.now();
@@ -103,6 +105,7 @@ registerAbility({
   phases: [['wind', REBOUND.wind], ['pull', REBOUND.maxT], ['tail', 0.05]],
   commitAt: 'wind', resolveAt: { phase: 'pull', at: 0 },
   cancelOn: ['stun', 'dead'],
+  window: { dur: REBOUND.openWindow, reasons: [REBOUND.none] },   // (request 14 F-D: a reactive window - core/ability.js stepWatch)
   followups: { ok: 'curseking.slashLayup' }, followupWindow: REBOUND.window,
   copy: { ok: true, why: 'a rebound that works alone', followups: 'none' },
   check(ctx) {
@@ -166,7 +169,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p, E = ctx.engine;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (beyondArc(p, E)) return SLASH.arc;
     return notCleared(ctx) || slotBusy(ctx);
   },
@@ -213,7 +216,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (!oppsNear(p, ctx.engine, WSLASH.r).length) return WSLASH.near;
     return slotBusy(ctx);
   },
@@ -288,6 +291,7 @@ registerAbility({
   phases: [['cut', DISMANTLE.hold], ['tail', 0.1]],
   commitAt: 'cut', resolveAt: { phase: 'cut', at: 0 },
   cancelOn: ['dead'],
+  window: { dur: DISMANTLE.openWindow, reasons: [DISMANTLE.none] },   // (request 14 F-D: a reactive window - core/ability.js stepWatch)
   copy: { ok: true, why: 'a cut that works alone', followups: 'none' },
   check(ctx) {
     const p = ctx.p, pl = playOf(ctx.layer);
@@ -370,7 +374,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     return slotBusy(ctx);
   },
   start(ctx) {
@@ -415,7 +419,7 @@ registerAbility({
   copy: { ok: false, why: "Red Line Dribble's follow-up" },
   check(ctx) {
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (ctx.p.move && !ctx.p.move.dribble) return 'busy';
+    if (moveBusy(ctx.p)) return 'busy';
     return notCleared(ctx) || slotBusy(ctx);
   },
   start(ctx) {
@@ -512,7 +516,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (rimDist(p, ctx.engine) > CLEAVE.maxD) return CLEAVE.far;
     return notCleared(ctx) || slotBusy(ctx);
   },
@@ -561,7 +565,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p, E = ctx.engine;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (!oppsNear(p, E, MDUNK.r).length) return MDUNK.near;
     if (rimDist(p, E) > MDUNK.half) return MDUNK.halfMsg;
     return notCleared(ctx) || slotBusy(ctx);
@@ -611,7 +615,9 @@ registerAbility({
       stopLeg(ctx); release(ctx, 'slam');
       if (!D.flying) return;
       if (!p.ball) { ctx.emit('curseking:mdunk', { stage: 'lost', at: at(p), eid: D.eid }); return; }
-      const r = dunkNow(ctx);
+      // (request 14: the shrine's protection goes on INTO the dunk - steal and every block refused through its gather,
+      // rise and rim frame; it used to close with the slot just before the dunk started, the reported bug)
+      const r = dunkNow(ctx, { protect: protectFinish(PLAY.mdunk.filter((w) => w[2] === 'fly')) });
       D.launched = r.ok;
       ctx.emit('curseking:mdunk', { stage: 'launch', at: at(p), ok: r.ok, why: r.why, eid: D.eid });
     },

@@ -8,6 +8,7 @@
 // every frame.
 //   node tools/anime-test.mjs play-spider
 import { makeSim } from './harness.js';
+import { probeAt, refusedOrPunish } from './q14-probe.js';
 import { PROT, PROT_KIND, EV, ACT } from '../play/contracts.js';
 import { cooldownKey, getAbility } from '../core/ability.js';
 import '../styles/spider/index.js';
@@ -286,6 +287,22 @@ export const tests = {
       const ok = aw.ok && none.reason === TOAST.noFlight && !!t.ok && r.ok && ['web', 'take', 'flip', 'toss', 'catch', 'dunk', 'slam'].every((s) => st.includes(s))
         && sc?.pts === CATCH.pts && stateOf(o, IDS.catch).uses === 0 && o.pl.reserve.list().length === 0 && o.L.abilities.running(o.p).filter((R) => (R.ab?.id || R.id) === IDS.catch).length === 0 && o.G.ok();
       return { ok, aw: aw.ok || aw.reason, none: none.reason, thrown: t.ok || t.reason, r: r.ok || r.reason, stages: st, pts: sc?.pts ?? null, uses: stateOf(o, IDS.catch).uses, G: o.G.brief() };
+    });
+  },
+  // q14-protect3 (n26): the self-pass toss stays exposed, but from the catch the once-per-Awakening slam refuses
+  // ordinary blocks and steals; an ability block (a special counter) still meets it
+  async catchSlamProtected() {
+    return court({ ball: true, at: { d: 50, s: 0 }, others: [{ name: 'Pas', d: 70, s: -14 }, { name: 'Rcv', d: 70, s: 14 }] }, (o) => {
+      const aw = awaken(o); o.run(0.1);
+      o.pl.ball.transfer(o.p, o.Pas, 'steal', { force: true, anyPhase: true }); o.run(0.1);
+      const pr = probeAt(o.sim, o.p, o.Rcv);
+      o.pl.pass.throw(o.Pas, { to: o.Rcv });
+      o.run(0.1);
+      const r = o.L.activate(o.p, 'a3', {});
+      for (let i = 0; i < 120 && !pr.seen; i++) o.run(0.05);
+      o.run(1.2); pr.off();
+      const ok = aw.ok && r.ok && pr.seen && pr.ordinaryBlock === 'refused' && refusedOrPunish(pr.ordinarySteal) && pr.abilityBlock === 'open' && o.G.ok();
+      return { ok, r: r.ok || r.reason, probe: pr, G: o.G.brief() };
     });
   },
   // an opposing shot in the air works too (the rim it was going to is not his)

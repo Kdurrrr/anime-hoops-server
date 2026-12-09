@@ -35,11 +35,18 @@ function profile(awake = false) {
     clocks: { fast: 3, med: 0.9, slow: 0.3, slowDepth: 0.12, expand: 0.03 },
     base: {
       outline: { cols: [C.main, awake ? C.crimson : C.burgundy], thick: [0.2, 0.3], pulse: 0.5, protrude: [1, awake ? 2 : 1], alpha: [0.3, awake ? 0.7 : 0.4], add: false },
-      tongues: [{ variant: 'lick', rate: [0.2, awake ? 2.0 : 0.7], max: [1, awake ? 3 : 1], len: [0.2, awake ? 0.5 : 0.3], w: [1, 1], life: [0.25, 0.35], cols: awake ? [C.main, C.crimson, C.black] : [C.crimson, C.burgundy], rise: 0.6, bend: 0.1, spread: 0.4, curl: 0.1, stretch: 0.5, h: [0.4, 1.6], front: 0.3 }],
+      tongues: [],
       light: { col: C.main, r: [0.5, awake ? 1.1 : 0.7], k: [0.03, awake ? 0.12 : 0.06] },
     },
+    // (q14) aura family GEOMETRIC: blades - thin pale-edged triangles on rings round him that turn in hard snaps (an
+    // abrupt cut, a still beat, the next cut), closing in on the strong moments; under it the domain's black-red air.
+    family: [
+      { type: 'geometric', n: awake ? [3, 5] : [2, 3], sides: 3, size: awake ? [0.42, 0.62] : [0.36, 0.46], r: [1.35, 1.7], h: [0.3, 0.8], rings: awake ? 2 : 1, spin: awake ? 0.55 : 0.3, step: 6, selfSpin: 0, layout: 'orbit', converge: 0.45, lattice: false, fill: 0.75, cols: [C.pale, C.main, C.crimson], front: 0.7 },
+      { type: 'atmospheric', front: 0.2, mist: { n: awake ? [3, 7] : [1, 3], r: [0.9, 1.4], spread: 1.1, col: C.burgundy, density: awake ? [0.3, 0.55] : [0.15, 0.3], drift: 0.3, life: [1.2, 2], h: 0.15 }, smoke: null, light: { col: C.main, r: [0.6, 1.0], k: awake ? [0.04, 0.12] : [0.02, 0.05] }, ghost: null },
+    ],
+    states: { idle: 0.3, walk: 0.45, sprint: 0.85, dribble: 0.6, awakened: 0.22, ability: 0.3 },
     comps: awake ? [{ type: 'emit', def: 'curseking.dust', rate: [0.2, 1.0], at: 'feet', clock: 'slow' }] : [],
-    trail: { style: 'ribbon', joint: 'body', cols: [C.pale, C.main, C.burgundy], core: C.pale, edge: C.main, width: 0.06, life: 0.12, minSpeed: 12, maxSpeed: 28, blend: 'normal', k: [0.1, 0.5] },
+    trail: { style: 'segments', joint: 'body', cols: [C.pale, C.main, C.burgundy], core: C.pale, edge: C.main, width: 0.06, life: 0.12, minSpeed: 12, maxSpeed: 28, blend: 'normal', k: [0.1, 0.5] },
     motion: { accel: { thr: 30, every: 0.2, acts: [{ v: 'curseking.line', n: 1, dir: 'with' }] } },
     react: { footPlant: [] },
     impacts: {

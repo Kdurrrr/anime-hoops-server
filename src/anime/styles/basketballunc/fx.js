@@ -8,6 +8,7 @@ import { defineV } from '../../fx/prims.js';
 import { defineMat } from '../../fx/materials.js';
 import { ID, PALETTE as C, FORM } from './config.js';
 import { definePose, H, F } from '../../anim/pose.js';
+const PAL = C;
 
 const CHEST = 2.6, HAND = 1.9;
 let DEFINED = false;
@@ -32,14 +33,18 @@ function profile(awake = false) {
   return {
     id: awake ? 'basketballunc.awake' : 'basketballunc', blend: 3, restrain: 1.6, style: 'basketballunc', palette: C, awakened: awake,
     clocks: { fast: 5, med: 1.1, slow: 0.25, slowDepth: 0.12, expand: 0.02 },
+    // (q14) flame, but an old man's fire: short, slow, low on the legs, little turbulence, a lot of embers (the
+    // cutscene's red-orange), sepia at rest and gold when awake
+    family: { type: 'flame', n: [3, awake ? 7 : 5], h: [0.02, 0.45], r: 0.5, len: [0.5, awake ? 1.3 : 0.9], w: [2, 3], rise: 0.55, turb: 0.12, turbFreq: 0.9, lick: 0.2, rate: [0.6, 0.95], bend: 0.6, taper: 0.8, jag: 0.2, dissipate: 0.45, embers: 0.85,
+      cols: awake ? [C.core, C.main, C.hot, C.brown] : [C.white, C.sepia, C.brown, C.ink], front: 0.35 },
+    states: { idle: 0.3, walk: 0.4, dribble: 0.6, sprint: 0.7 },
     base: {
       outline: { cols: [C.brown, awake ? C.main : C.sepia], thick: [0.2, 0.35], pulse: 1.2, protrude: [1, awake ? 3 : 1], alpha: [0.35, awake ? 0.85 : 0.6], add: false },
-      tongues: [{ variant: 'pressure', rate: [0.5, awake ? 4 : 2], max: [1, awake ? 3 : 1], len: [0.3, awake ? 0.8 : 0.5], w: [1, 1], life: [0.2, 0.35], cols: awake ? [C.core, C.main, C.sepia] : [C.white, C.sepia, C.brown], rise: 0.5, bend: 0.4, spread: 0.6, curl: 0.1, stretch: 0.3, h: [0.2, 0.9], front: 0.3 }],
+      tongues: [{ variant: 'pressure', rate: [0.3, awake ? 1.5 : 0.8], max: [1, 1], len: [0.3, awake ? 0.8 : 0.5], w: [1, 1], life: [0.2, 0.35], cols: awake ? [C.core, C.main, C.sepia] : [C.white, C.sepia, C.brown], rise: 0.5, bend: 0.4, spread: 0.6, curl: 0.1, stretch: 0.3, h: [0.2, 0.9], front: 0.3 }],
       light: { col: C.main, r: [0.6, awake ? 1.5 : 1.0], k: [0.04, awake ? 0.18 : 0.1] },
     },
     comps: [
       { type: 'emit', def: 'basketballunc.mote', rate: [0.2, awake ? 4 : 1.5], at: 'feet', clock: 'med' },
-      { type: 'ring', period: 1.6, n: 1, r0: 0.6, r1: [0.85, 0.95], w: 0.02, col: awake ? C.main : C.sepia, alpha: [0.2, 0.45] },
     ],
     trail: { style: 'blade', joint: 'body', cols: [C.core, C.main, C.sepia], core: C.core, edge: C.brown, width: 0.1, life: 0.14, minSpeed: 9, maxSpeed: 20, blend: 'normal', k: [0.1, 0.6] },
     motion: {
@@ -155,7 +160,8 @@ definePose('basketballunc.seated', { in: 0.08, out: 0.15, dur: 3, at(p, u, t, o,
 // ink outline on the top faces so it reads at game scale - windshield and rear window strips on the roof, side
 // windows, the near wheels, chrome bumpers, headlamps at the front (pr.rot = its heading); the anchor is the roof
 // under his feet
-function drawCar(c, x, y, pr, k) {
+export function drawCar(c, x, y, pr, k) {
+  const C = pr.pal ? { ...PAL, ...pr.pal } : PAL;   // (q14: the live cinematic draws it in grey, then in colour)
   const PPF = k.PPF, HZ = k.HZ, a = pr.rot ?? 0, L = (pr.w ?? 9.5) / 2, W = 2.1, bodyH = 2.3, roofH = pr.h ?? 4.0;
   const F = { x: Math.cos(a), y: Math.sin(a) }, S = { x: -F.y, y: F.x };
   const P = (fx, sx, z) => [x + (F.x * fx + S.x * sx) * PPF, y + (F.y * fx + S.y * sx - (z - roofH) * HZ) * PPF];

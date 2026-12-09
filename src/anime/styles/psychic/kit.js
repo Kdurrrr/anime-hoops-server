@@ -76,10 +76,11 @@ export function sayScore(ctx, move) {
   if (D.rec?.judged && D.rec.scored && !D.said) { D.said = true; ctx.emit(`${ID}:${move}`, { stage: 'score', at: rimOfP(ctx.p, ctx.engine), pts: D.rec.pts ?? null, eid: D.eid }); }
 }
 // the dunk: the Styles' alley-oop hook, else the universal dunk (a real finish: the rim, the block rules, the judge)
-export function dunkNow(ctx) {
-  const p = ctx.p, pl = playOf(ctx.layer);
-  let f = pl.finish.alleyOop(p, { ability: true, kind: 'dunk' });
-  if (!f?.ok && !f?.buffered) f = pl.finish.begin(p, { kind: 'dunk' });
+// (request 14: o.protect - play/finish.js protectFinish windows the dunk carries through its own phases)
+export function dunkNow(ctx, o = {}) {
+  const p = ctx.p, pl = playOf(ctx.layer), protect = o.protect || null;
+  let f = pl.finish.alleyOop(p, { ability: true, kind: 'dunk', protect });
+  if (!f?.ok && !f?.buffered) f = pl.finish.begin(p, { kind: 'dunk', protect });
   return { ok: !!(f?.ok || f?.buffered), why: f?.reason ?? null };
 }
 // a guaranteed special basket (no shot record: the world never judges it): the free ball flown on a scripted arc and

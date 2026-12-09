@@ -79,7 +79,7 @@ export const tests = {
       if (sc.id !== 'ult.alien' || !sc.overlay || sc.pal !== SCRIPTS.alien.pal) bad.push('id, overlay or palette');
       if (!(sc.stage?.dark > 0.3 && sc.stage.dark < 0.7) || !(sc.stage.pool >= 30)) bad.push('stage');
       if (!sc.trail?.col || !(sc.aura?.h >= 8) || sc.aura.k != null) bad.push('trail or aura');
-      if (sc.impactFrames.some((f) => !f.sil || !f.bg || /^#f/i.test(f.bg))) bad.push('impact frame');
+      if (sc.impactFrames && sc.impactFrames.some((f) => !f.sil || !f.bg || /^#f/i.test(f.bg))) bad.push('impact frame');
       let n = 0;
       for (const kind of [...BEATS, 'dash']) {
         const list = kind === 'dash' ? sc.dash() : sc.beat(kind);

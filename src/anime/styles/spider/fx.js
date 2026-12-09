@@ -11,6 +11,8 @@ import { defineMat } from '../../fx/materials.js';
 import { zoneWear } from '../../fx/zonewear.js';
 import { definePose, pose, H } from '../../anim/pose.js';
 import { ID, IDS, PALETTE as C, SENSE, SENSES, HI, ROLL } from './config.js';
+import { registerUlt } from '../../live/ult.js';
+import { ULT_KIT } from './live.js';
 
 const TAU = Math.PI * 2, HEAD = 3.4, CHEST = 2.6;
 const W2S = (x, y, z = 0) => ({ x: Math.round(x * PPF), y: Math.round((y - z * HZ) * PPF) });
@@ -72,15 +74,17 @@ function profile(awake = false) {
       outline: { cols: [C.deep, C.red], thick: [0.2, 0.5 * k], pulse: 1.3, protrude: [1, 2.5 * k], alpha: [0.4, 0.9], add: true },
       light: { col: C.red, r: [1, 1.5], k: [0.05, 0.18] },
     },
-    comps: [
-      { type: 'emit', def: 'spider.mote', rate: [1, 6 * k], at: 'ring', r: 0.9, z: [0.4, 2.6], clock: 'fast' },
-      { type: 'emit', def: 'spider.glint', rate: [1, 4 * k], at: 'shoulders', clock: 'fast' },
-      ...(awake ? [
-        { type: 'ring', period: 1.1, n: 2, r0: 0.5, r1: [1.2, 1.5], w: 0.03, col: C.red, alpha: [0.25, 0.7] },
-        { type: 'emit', def: 'spider.strand', rate: [1, 3], at: 'body', clock: 'med' },
-      ] : []),
+    // (q14) aura family ELECTRIC on the GROUND, tuned into silk: DRAGLINES. A few thin, almost straight lines from
+    // his feet out across the floor (jag near 0, no branches), each holding its shape for most of a second (silk, not
+    // a spark) and bending away as he moves; more of them, longer, awakened. Nothing climbs the body, no motes, no
+    // rings: the floor round him is webbed.
+    family: [
+      { type: 'electric', anchors: 'ground', n: awake ? [2, 4] : [1, 3], regen: [0.6, 1.2], segs: 3, jag: 0.02, branches: 0, branchLen: 0, reach: awake ? [1.6, 2.6] : [1.2, 2.0], duty: 0.9, crawl: 0, w: 1, pressure: 0, bend: 0.8, cols: [C.web, '#8f96a8', C.red], front: 0 },
+      { type: 'atmospheric', mist: null, smoke: null, ghost: null, light: { col: C.red, r: [0.7, 1.1], k: [0.03, awake ? 0.09 : 0.05] }, front: 0.3 },
     ],
-    trail: { style: 'thread', joint: 'body', cols: [C.white, '#ffd6da', C.red, C.deep], core: C.white, width: 0.18, life: 0.25, minSpeed: 6, maxSpeed: 14, k: [0.2, 1] },
+    states: { idle: 0.35, walk: 0.5, sprint: 0.95, dribble: 0.6, ability: 0.85, awakened: 0.4 },
+    comps: [],
+    trail: { style: 'thread', joint: 'body', cols: [C.white, C.web, C.red, C.deep], core: C.white, width: 0.12, life: 0.22, minSpeed: 6, maxSpeed: 14, k: [0.2, 1] },
     motion: { accel: { thr: 24, every: 0.12, acts: [{ v: 'spider.ghost', n: 1 }, { v: 'spider.mote', n: 3, z: 1 }] } },
     react: { footPlant: [{ v: 'spider.mote', n: 2, z: 0.2 }] },
     impacts: {
@@ -119,6 +123,9 @@ export function installFx(anime) {
   const fx = anime.fx, layer = anime.layer, v2 = fx?.v2, v3 = fx?.v3;
   if (!fx || !layer || !v2) return null;
   defineAll();
+  // (q14) his live ultimate overlay (live.js ULT_KIT): registered here, the page only
+  let ultOff = null;
+  try { ultOff = registerUlt(ID, ULT_KIT); } catch (e) { layer.report?.(e, 'spider ult'); }
   const PROF = profile(false), PROFA = profile(true), PROFZ = zoneProfile();
   const Vis = layer.visibility;
   const seen = (p) => !p || !Vis?.view ? true : Vis.view(p) > 0.01;
@@ -288,6 +295,6 @@ export function installFx(anime) {
 
   return {
     zones: zw,
-    off: () => { offCue?.(); offBus?.(); for (const r of recs.values()) { r.au?.detach?.(); r.z?.detach?.(); } recs.clear(); zw?.off(); for (const tr of trails) tr?.stop?.(); trails.clear(); marks.length = 0; },
+    off: () => { ultOff?.(); offCue?.(); offBus?.(); for (const r of recs.values()) { r.au?.detach?.(); r.z?.detach?.(); } recs.clear(); zw?.off(); for (const tr of trails) tr?.stop?.(); trails.clear(); marks.length = 0; },
   };
 }

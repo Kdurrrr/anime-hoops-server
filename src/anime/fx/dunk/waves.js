@@ -3,12 +3,14 @@
 // on any client. Whole pixels, flat quantized alpha, no gradients.
 //
 //   drawGround(c, rec, age, PPF, k)   ground pass: the three waves (primary jagged ring, delayed pressure wave, ground
-//                                     fracture wave with its dust streaks), a Style's floor marks (hex, rings, the eye)
+//                                     fracture wave with its dust streaks), a Style's floor marks (hex, rings, the
+//                                     Emperor's nested squares), then a request-14 Style's own marks (marks4.js)
 //   drawAir(c, rec, age, PPF, HZ, k)  air pass: the white-hot core flash, ribbons, bolts, glyphs, star bursts
 //   k = { flash (reduced-flash scale 0..1), detail (0..1), motion (0..1) }
 import { hash01 } from '../prng.js';
 import { line, disc, star4, mix } from '../raster.js';
 import { TAU, GSQ, clamp, lerp, sstep, easeOut, qa, glyphFlip, tline } from './draw.js';
+import { marksGround, marksAir } from './marks4.js';
 
 const HEXK = Math.cos(Math.PI / 6);
 // radius multiplier of an N-gon at angle a (a regular hexagon: shape 'hex')
@@ -33,7 +35,15 @@ function ringAt(c, X, Y, rx, ry) { const n = Math.max(12, Math.round(rx * 1.5));
 const col3 = (t, v) => (t < 0.22 ? v.hot : t < 0.6 ? v.main : v.deep);
 
 // ---------------------------------------------------------------- ground
-export function drawGround(c, rec, age, PPF, k) {
+export function drawGround(c, rec, age0, PPF, k) {
+  const v = rec.v, cp = v.cp, age = age0 - (cp ? cp.delay || 0 : 0);
+  let drawn = 0;
+  if (age >= 0) drawn += sharedGround(c, rec, age, PPF, k, !!v.own);
+  if (v.k4) drawn += marksGround(c, rec, age, age0, PPF, k);
+  c.globalAlpha = 1;
+  return drawn;
+}
+function sharedGround(c, rec, age, PPF, k, own) {
   const v = rec.v, T = rec.T, R = rec.R, sh = v.shock, big = rec.tn;
   const X0 = Math.round(rec.x * PPF), Y0 = Math.round(rec.y * PPF);
   const dur1 = rec.shockDur, d2 = rec.shock2Delay, dur2 = rec.shock2Dur;
@@ -54,7 +64,7 @@ export function drawGround(c, rec, age, PPF, k) {
     if (t < 0.5 && base.w >= 3) { c.globalAlpha = qa(a * 0.8); c.fillStyle = cb ? cb.hot : gold ? v.goldHot : v.hot; base.w = Math.max(1, base.w - 2); ring(c, X0, Y0, r * 0.97, base); }
     drawn++;
   };
-  wave1(0, 1, 1, false);
+  if (!own) wave1(0, 1, 1, false);
   if (sh === 'mirror' || v.gold) wave1(0.08, 0.92, 0.6, !!v.gold && sh !== 'mirror');     // Copycat: the second, mirrored ring (+80 ms); a borrowed dunk: a thin gold ring
   if (sh === 'rings') { wave1(0.045, 0.74, 0.5, false); wave1(0.09, 0.5, 0.4, false); }   // Sniper: precise concentric rings
   if (sh === 'heavy') { wave1(0.06, 1.18, 1.0, false); if (big >= 2) wave1(0.12, 1.4, 0.8, false); }   // Giant: several powerful waves
@@ -65,7 +75,7 @@ export function drawGround(c, rec, age, PPF, k) {
   // ---- secondary pressure wave: wider, softer, darker inside, delayed
   {
     const t = (age - d2) / dur2;
-    if (t >= 0 && t < 1) {
+    if (t >= 0 && t < 1 && !own) {
       const e = easeOut(t), r = R1 * 1.38 * e * PPF, a = (1 - sstep(t)) * 0.5;
       base.n = 44; base.jag = 0.04; base.hex = sh === 'hex'; base.rot = sh === 'hex' ? rec.rot + Math.PI / 6 : 0;
       c.globalAlpha = qa(a * 0.8); c.fillStyle = '#000000'; base.w = Math.max(2, Math.round(3 * (1 - t) + 2)); base.gap = 0.4;
@@ -78,7 +88,7 @@ export function drawGround(c, rec, age, PPF, k) {
   }
   // ---- ground fracture wave: dust streaks run along the floor, longer along the dunk's direction
   {
-    const t = (age - 0.02) / 0.5;
+    const t = (age - 0.02) / (0.5 * (v.cp ? v.cp.dustLife || 1 : 1));
     if (t >= 0 && t < 1 && k.detail > 0.1) {
       const n = Math.round((10 + 4 * big) * (0.4 + 0.6 * k.detail)), e = easeOut(t), rr = R * (0.45 + 1.5 * e);
       c.fillStyle = rec.mat.dust[0];
@@ -93,14 +103,6 @@ export function drawGround(c, rec, age, PPF, k) {
   }
   // ---- a Style's floor marks
   const sa = rec.age0 + age;
-  if (v.eye && age < 0.42) {                                                     // EMPEROR: the eye opens and closes on the floor
-    const t = age / 0.42, op = Math.sin(Math.PI * Math.min(1, t * 1.3)), w = R * 0.75 * PPF * (0.7 + 0.3 * op), h = w * 0.34 * op;
-    c.globalAlpha = qa(0.9 * (1 - sstep((t - 0.6) / 0.4)) * k.flash); c.fillStyle = v.deep;
-    for (let y = -Math.round(h); y <= Math.round(h); y++) { const q = 1 - Math.abs(y) / Math.max(1, h), half = Math.round(w * q * q * 0.5 + 1); c.fillRect(X0 - half, Y0 + y, half * 2, 1); }
-    c.fillStyle = v.main; disc(c, X0, Y0, Math.max(1, h * 0.8), Math.max(1, h * 0.8 * GSQ));
-    c.fillStyle = v.dark; disc(c, X0, Y0, Math.max(1, h * 0.36), Math.max(1, h * 0.36 * GSQ));
-    drawn++;
-  }
   if (sh === 'imperial' && age < dur1 * 1.4) {                                   // EMPEROR: thin crimson lines radiate outward
     const t = age / (dur1 * 1.4), n = 24;
     c.fillStyle = v.deep; c.globalAlpha = qa(0.9 * (1 - t));
@@ -158,11 +160,35 @@ export function drawGround(c, rec, age, PPF, k) {
 
 // ---------------------------------------------------------------- air
 const BOLT = new Float32Array(32);
-export function drawAir(c, rec, age, PPF, HZ, k) {
+// the contact flash by its shape (request 14): a slit, a square, a cross, a ring, a small pop or a star; reduced-flash
+// players get it at a third
+function flash4(c, rec, age, X0, Y0, PPF, k) {
+  const v = rec.v, f = v.cp.flash, dur = f === 'small' ? 0.08 : f === 'slit' ? 0.1 : 0.15, t = age / dur;
+  if (t < 0 || t >= 1) return 0;
+  const R = rec.R * PPF * (f === 'small' ? 0.5 : 1), a = (1 - t) * (k.flash < 1 ? 0.35 : 1) * rec.T.flash, y = Y0 - 6;
+  c.globalAlpha = qa(a);
+  if (f === 'slit') { const w = R * (1.2 + 1.2 * t), a2 = rec.dirA; c.fillStyle = v.main; tline(c, X0 - Math.cos(a2) * w, y - Math.sin(a2) * w * 0.5, X0 + Math.cos(a2) * w, y + Math.sin(a2) * w * 0.5, 4); c.fillStyle = '#ffffff'; tline(c, X0 - Math.cos(a2) * w * 0.8, y - Math.sin(a2) * w * 0.4, X0 + Math.cos(a2) * w * 0.8, y + Math.sin(a2) * w * 0.4, 2); }
+  else if (f === 'square') { const h = Math.round(R * (0.35 + 0.45 * t)); c.fillStyle = v.main; c.fillRect(X0 - h, y - Math.round(h * 0.75), h * 2, Math.round(h * 1.5)); const h2 = Math.round(h * 0.55); c.fillStyle = '#ffffff'; c.fillRect(X0 - h2, y - Math.round(h2 * 0.75), h2 * 2, Math.round(h2 * 1.5)); }
+  else if (f === 'cross') { const r = R * (0.6 + 0.9 * t); c.fillStyle = v.main; tline(c, X0 - r, y, X0 + r, y, 3); tline(c, X0, y - r * 0.8, X0, y + r * 0.8, 3); c.fillStyle = '#ffffff'; tline(c, X0 - r * 0.7, y, X0 + r * 0.7, y, 1); tline(c, X0, y - r * 0.6, X0, y + r * 0.6, 1); disc(c, X0, y, R * 0.18, R * 0.14); }
+  else if (f === 'ring') { const r = R * (0.3 + 0.8 * t); c.fillStyle = v.main; ringAt(c, X0, y, r, r * 0.75); ringAt(c, X0, y, r + 1, r * 0.75 + 1); c.fillStyle = '#ffffff'; disc(c, X0, y, R * 0.12 * (1 - t), R * 0.1 * (1 - t)); }
+  else if (f === 'star') { const r = R * (0.5 + 0.9 * t); c.fillStyle = v.main; disc(c, X0, y, r * 0.35, r * 0.27); c.fillStyle = '#ffffff'; for (let i = 0; i < 4; i++) { const an = rec.rot + i * Math.PI / 4; tline(c, X0 - Math.cos(an) * r, y - Math.sin(an) * r * 0.75, X0 + Math.cos(an) * r, y + Math.sin(an) * r * 0.75, i & 1 ? 1 : 2); } }
+  else { const r = R * (0.45 + 0.7 * t); c.fillStyle = v.main; c.globalAlpha = qa(a * 0.6); disc(c, X0, y, r, r * 0.75); c.fillStyle = v.hot; c.globalAlpha = qa(a); disc(c, X0, y, r * 0.62, r * 0.47); c.fillStyle = '#ffffff'; disc(c, X0, y, r * 0.3, r * 0.22); }
+  return 1;
+}
+export function drawAir(c, rec, age0, PPF, HZ, k) {
+  const v = rec.v, cp = v.cp, age = age0 - (cp ? cp.delay || 0 : 0);
+  let drawn = 0;
+  if (cp && v.own) { drawn += flash4(c, rec, age, Math.round(rec.x * PPF), Math.round(rec.y * PPF), PPF, k); if (age >= 0) drawn += sharedAir(c, rec, age, PPF, HZ, k, true); }
+  else if (age >= 0) drawn += sharedAir(c, rec, age, PPF, HZ, k, false);
+  if (v.k4) drawn += marksAir(c, rec, age, age0, PPF, HZ, k);
+  c.globalAlpha = 1;
+  return drawn;
+}
+function sharedAir(c, rec, age, PPF, HZ, k, own) {
   const v = rec.v, R = rec.R, X0 = Math.round(rec.x * PPF), Y0 = Math.round(rec.y * PPF);
   let drawn = 0;
   // ---- the white-hot core flash (the first ~0.14 s), hot into Style colour
-  if (age < 0.16) {
+  if (age < 0.16 && !own) {
     const t = age / 0.16, r = R * (0.45 + 0.7 * t) * PPF, a = (1 - t) * (k.flash < 1 ? 0.35 : 1) * rec.T.flash;
     c.fillStyle = v.main; c.globalAlpha = qa(a * 0.6); disc(c, X0, Y0 - 6, r, r * 0.75);
     c.fillStyle = v.hot; c.globalAlpha = qa(a); disc(c, X0, Y0 - 6, r * 0.62, r * 0.62 * 0.75);

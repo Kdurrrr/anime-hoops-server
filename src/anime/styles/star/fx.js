@@ -5,8 +5,29 @@
 // nothing here is read by the sim, the AI or the rules. Positions come from the 'star:*' events (exact sim positions).
 import { ID, PALETTE as C } from './config.js';
 import { zoneWear, v3Looks, v2Attach } from '../../fx/zonewear.js';
+import { profile3, STAR_PAL } from '../../fx/profiles3.js';
 
 const CYAN = '#54d8f1';           // PHANTOM's cyan: the chemical reaction's second colour (never mixed with Star's red)
+
+// (q14 aura, fx.md s.18) FLAME, a METEOR's: tall licking tongues off his whole body that stream up and back against his
+// run (bendGain), tapering to points, dissipating fast into many embers; a warm light. Silver's fire is low and heavy at
+// the feet; Star's is the whole body burning on the way down from the sky. Idle low, awakened the full blaze.
+const PROFS = new Map();
+function starProf(awake) {
+  let p = PROFS.get(awake); if (p) return p;
+  const b = profile3('star', { awakened: awake }), S = STAR_PAL;
+  p = {
+    ...b, id: `${b.id}.q14`,
+    family: [
+      { type: 'flame', n: [3, awake ? 10 : 6], h: [0.25, 0.95], r: 0.45, len: [0.7, awake ? 2.4 : 1.5], w: [2, awake ? 4 : 3], rise: 1.6, turb: 0.35, turbFreq: 3.2, lick: 0.85, rate: [1.6, 2.8], bend: 1.6, taper: 0.9, jag: 0.25, dissipate: 0.6, embers: awake ? 0.9 : 0.5, cols: [S.white, S.gold, S.orange, S.maroon], front: 0.45 },
+      { type: 'atmospheric', light: { col: S.orange, r: [0.6, awake ? 1.6 : 1.0], k: [0.04, awake ? 0.18 : 0.08] } },
+    ],
+    states: { idle: 0.3, walk: 0.5, sprint: 0.95, dribble: 0.6, ability: 0.3, awakened: 0.15 },
+    bendGain: 1.3,
+  };
+  PROFS.set(awake, p);
+  return p;
+}
 
 export function installFx(anime) {
   const fx = anime.fx, layer = anime.layer, v3 = fx?.v3;
@@ -29,10 +50,10 @@ export function installFx(anime) {
       let r = recs.get(p);
       if (!isStar(p)) { if (r) { r.au?.detach?.(); recs.delete(p); } continue; }
       if (!r) { r = { au: null, awake: false, zone: null }; recs.set(p, r); }
-      if (!r.au || r.au.alive === false) { r.au = v3.aura(p, 'star', 'hint', { observerVisible: (q) => seen(q) }); r.awake = false; r.zone = null; }
       const st = p.anime, awake = !!st?.awaken?.active, zone = st?.zone?.active ? st.zoneId : null;
+      // (q14) his own profile object (fx3 'star' + the flame family): an awakening swaps the whole aura for the awake form
+      if (!r.au || r.au.alive === false || awake !== r.awake) { r.au?.detach?.(); r.au = v3.aura(p, starProf(awake), 'hint', { observerVisible: (q) => seen(q) }); if (r.au) r.au.id = 'star'; r.awake = awake; r.zone = null; }   // (id: the Animalistic-on-Star look keys on it)
       r.au?.setLevel?.(awake ? 'max' : zone || (st?.runs || []).some((x) => !x.done && x.ab?.id?.startsWith('star.')) ? 'active' : 'hint');
-      if (awake !== r.awake) { r.au?.setAwakened?.(awake); r.awake = awake; }
       if (zone !== r.zone) { r.au?.setZone?.(zone === 'star.animalistic' ? zone : null); r.zone = zone; }
     }
     for (const [p, r] of recs) if (!anime.world.athletes.includes(p)) { r.au?.detach?.(); recs.delete(p); }

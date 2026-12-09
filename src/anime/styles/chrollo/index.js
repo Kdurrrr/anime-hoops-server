@@ -38,6 +38,7 @@ import { unit, D2, at, r2, rimDist, toRim, fwdOf } from './court.js';
 import { NEEDS_PLAY, notCleared, eidOf, ang, perp, lookDir, leg, stopLeg, stickDir, clampLeg, throwTo, watchFinish, followShot } from './kit.js';
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
+import { moveBusy } from '../../core/moves.js';
 
 // ---------------------------------------------------------------- helpers
 // his own snapshot left behind (a cosmetic actor: crimson, fading)
@@ -100,7 +101,7 @@ function ensureInputs(L) {
 registerAbility({
   id: 'chrollo.creatorsDribble', name: "CREATOR'S DRIBBLE", kind: 'base', cooldown: DRIB.cooldown, charges: DRIB.charges, icon: ICONS.creatorsDribble,
   ai: { cat: 'move', risk: 0.1, dist: DRIB.stunR },
-  desc: 'With the ball: a burst forward and a sharp cut sideways. The first use stuns the opponents near you, the second one opponent (it needs one close). Steal i-frames through it. Two uses.',
+  desc: 'With the ball: a burst forward and a sharp cut sideways. The first use stuns the opponents near you, the second the nearest one within reach. Steal i-frames through it. Two uses.',
   requires: { ball: 'own', airborne: false },
   target: { kind: 'none' },
   phases: [['fwd', DRIB.fwdT], ['side', DRIB.sideT]],
@@ -110,9 +111,9 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
-    const st = ctx.layer.abilities.stateOf(p, ctx.ab);
-    if (st && st.charges < st.chargesMax && !oppsNear(p, ctx.engine, DRIB.oneR).length) return DRIB.near;
+    if (moveBusy(p)) return 'busy';
+    // (request 14 s.16 / n89: the second use is a dribble move like the first - it runs with nobody near and its stun
+    // finds nobody; the old "Nobody close enough!" refusal was an adaptation)
     return slotBusy(ctx);
   },
   start(ctx) {
@@ -140,6 +141,7 @@ registerAbility({
     const hit = [];
     for (const q of D.first ? near : near.slice(0, 1)) if (stun(ctx, q, DRIB.stun, D.first ? 'wide' : 'one')) hit.push(q);
     ctx.emit('chrollo:drib', { stage: 'stun', at: at(p), first: D.first, n: hit.length, victims: hit, eid: D.eid });
+    if (!hit.length) ctx.whiff('nobody met');           // (the move still ran: the whiff rule, its text on the slot)
     return { ok: true, result: { stunned: hit.length } };
   },
   step(ctx) {
@@ -258,7 +260,7 @@ registerAbility({
   commitAt: 'snap', resolveAt: { phase: 'snap', at: 0 },
   cancelOn: ['stun', 'dead', 'ballLost'],
   copy: { ok: false, why: "the Creator Cloak's follow-up" },
-  check(ctx) { const p = ctx.p; if (!playOf(ctx.layer)) return NEEDS_PLAY; if (p.move && !p.move.dribble) return 'busy'; return slotBusy(ctx); },
+  check(ctx) { const p = ctx.p; if (!playOf(ctx.layer)) return NEEDS_PLAY; if (moveBusy(p)) return 'busy'; return slotBusy(ctx); },
   start(ctx) { ctx.data.eid = eidOf(ctx, 'snatch'); occupy(ctx, [['snap', SNATCH.backT]], { move: 'scripted' }); },
   resolve(ctx) {
     const p = ctx.p, D = ctx.data, E = ctx.engine, L = ctx.layer, pl = playOf(L);
@@ -299,7 +301,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (rimDist(p, ctx.engine) > FLOAT.maxD) return FLOAT.far;
     return notCleared(ctx) || slotBusy(ctx);
   },
@@ -363,6 +365,7 @@ registerAbility({
   phases: [['lunge', ICPT.lunge], ['take', 0.1]],
   commitAt: 'lunge', resolveAt: { phase: 'take', at: 0 },
   cancelOn: ['stun', 'dead'],
+  window: { dur: ICPT.openWindow, reasons: [ICPT.pass] },   // (request 14 F-D: a reactive window - core/ability.js stepWatch)
   copy: { ok: true, why: 'an interception that works alone', followups: 'none' },
   check(ctx) {
     const p = ctx.p, pl = playOf(ctx.layer);
@@ -615,7 +618,7 @@ registerZone({
   start(ctx) {
     const p = ctx.p, L = ctx.layer, pl = playOf(L);
     ctx.apply(p, { id: STATUS.zone, name: 'CRIMSON', cat: 'buff', family: STATUS.zone, show: false, dur: ctx.left,
-      caps: { 'pp.move.ballRun': { mul: CRIMSON.ballRun }, 'pp.steal.cooldown': { mul: CRIMSON.stealCd }, 'pp.shoot.prep': { mul: CRIMSON.prep } } });
+      caps: { 'pp.move.ballRun': { mul: CRIMSON.ballRun }, 'pp.steal.cooldown': { mul: CRIMSON.stealCd }, 'pp.shoot.prep': { mul: CRIMSON.prep }, 'pp.shoot.tapMax': { add: -CRIMSON.tapCut } } });
     ensureInputs(L);
     // the teleporting fadeaway: as his jumper starts, he is a short blink back from the rim
     const off = pl ? L.bus.on(EV.ACT_START, (e) => {

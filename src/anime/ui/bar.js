@@ -159,7 +159,8 @@ export function createBar(opts = {}) {
         // why it didn't go: the whole line, wrapped to the slot and stacked upward from just above it
         if (v.fail && v.fail.reason && t - (v.fail.t ?? -9) < 1.4) {
           const a = Math.min(1, 1.4 - (t - v.fail.t)) ; ctx.globalAlpha = a;
-          const why = wrap(String(v.fail.reason).toUpperCase(), SW + GAP - 2);
+          // (request 14 F-E: the readable sentence - "on cooldown 12s", "requires possession" - not the short code)
+          const why = wrap(String(v.fail.text || v.fail.reason).toUpperCase(), SW + GAP - 2);
           why.forEach((ln, j) => text(ctx, ln, x + (SW >> 1), y - 11 - (why.length - 1 - j) * LINE, ['#ffb0b0', '#ff4d6d'], 1, 'center')); ctx.globalAlpha = 1;
         }
       });

@@ -37,9 +37,17 @@ function profile(awake = false) {
     clocks: { fast: 6, med: 1.3, slow: 0.3, slowDepth: 0.14, expand: 0.03 },
     base: {
       outline: { cols: [C.ink, awake ? C.main : C.steel], thick: [0.25, 0.4], pulse: 1.4, protrude: [1, awake ? 3 : 1], alpha: [0.4, awake ? 0.9 : 0.6], add: false },
-      tongues: [{ variant: 'pressure', rate: [0.6, awake ? 5 : 2], max: [1, awake ? 4 : 1], len: [0.3, awake ? 1.0 : 0.5], w: [1, 1], life: [0.2, 0.35], cols: awake ? [C.silver, C.main, C.violet] : [C.steel, C.dark, C.violet], rise: 0.5, bend: 0.3, spread: 0.7, curl: 0.1, stretch: 0.3, h: [0.2, 1.1], front: 0.3 }],
+      tongues: [],                               // (q14: the flame family below carries his fire)
+      bendGain: 1.4,                             // (q14: the fire leans hard against his run)
       light: { col: awake ? C.main : C.violetHi, r: [0.6, awake ? 1.6 : 1.0], k: [0.04, awake ? 0.2 : 0.1] },
     },
+    // (q14 aura, fx.md s.18) FLAME + ground ELECTRIC: low, heavy green fire rooted round his feet that leans hard
+    // against his run (bendGain), licking and tearing; thin green cracks crawl along the floor round him when awake
+    family: [
+      { type: 'flame', n: [3, awake ? 9 : 5], h: [0.02, 0.45], r: 0.6, len: [0.5, awake ? 1.9 : 1.0], w: [2, awake ? 4 : 3], rise: 0.8, turb: 0.45, turbFreq: 2.4, lick: 0.7, rate: [1.4, 2.2], bend: 1.4, taper: 0.7, jag: 0.5, dissipate: 0.45, embers: awake ? 0.6 : 0.2, cols: [C.core, C.main, C.deep, C.ink], front: 0.45 },
+      ...(awake ? [{ type: 'electric', n: [1, 2], regen: [0.1, 0.2], segs: 6, jag: 0.3, branches: [0, 1], branchLen: 0.3, r: 1.1, anchors: 'ground', reach: 1.4, duty: 0.5, w: [1, 1], cols: [C.core, C.main, C.deep], front: 0 }] : []),
+    ],
+    states: { idle: 0.3, walk: 0.5, sprint: 0.95, dribble: 0.65 },
     comps: [
       { type: 'emit', def: 'silver.mote', rate: [0.2, awake ? 5 : 1.5], at: 'feet', clock: 'med' },
       { type: 'ring', period: 1.4, n: 1, r0: 0.65, r1: [0.9, 1.0], w: 0.025, col: awake ? C.main : C.violet, alpha: [0.2, 0.5] },

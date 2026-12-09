@@ -1,5 +1,5 @@
-// LUKA presentation (request 12 §23 "VFX"): restrained on purpose - the footwork is the show. The fx2 'luka' aura (a
-// thin gold thread, a few white motes; awakened: a gold outline), the Luka Magic Zone look, the 'luka' cue handler (fx3
+// LUKA presentation (request 12 §23 "VFX"): restrained on purpose - the footwork is the show. The fx2 'luka' aura (q14:
+// the atmospheric family - floor mist, a faint gold light, step ghosts at speed, shard sparks off the feet), the Luka Magic Zone look, the 'luka' cue handler (fx3
 // registry: a borrowed move keeps these effects), poses on the real bodies (the low hesitation, the shot set point for
 // stepbacks and fakes, the one-handed floater) and the draw hooks: small white floor-contact flashes on each plant,
 // thin golden backward arcs for each hop of a stepback, a faint gold afterimage of the real player at the spot he left,
@@ -16,6 +16,8 @@ import { defineMat } from '../../fx/materials.js';
 import { zoneWear } from '../../fx/zonewear.js';
 import { definePose, pose, H } from '../../anim/pose.js';
 import { ID, IDS, PALETTE as C, ILLUS } from './config.js';
+import { registerUlt } from '../../live/ult.js';
+import { ultKit } from './live.js';
 
 const TAU = Math.PI * 2, CHEST = 2.6;
 const W2S = (x, y, z = 0) => ({ x: Math.round(x * PPF), y: Math.round((y - z * HZ) * PPF) });
@@ -73,7 +75,7 @@ const IMPACTS = {
   push: [{ v: 'luka.ring', scale: 0.5 }, { v: 'luka.chip', n: 3, z: 1.6 }],
   awaken: [{ v: 'luka.goldRing', scale: 1.4 }, { v: 'luka.flash', n: 1, z: CHEST }, { v: 'luka.chip', n: 8, z: 2 }, { shake: 0.8 }],
 };
-// the aura: base a thin gold thread and a few white motes; awakened: a gold rimmed outline
+// the aura (q14): an atmospheric strobe of his own body and low court dust; awakened: a warmer, tighter strobe
 function profile(awake = false) {
   const k = awake ? 1.25 : 1;
   return {
@@ -84,10 +86,17 @@ function profile(awake = false) {
         : { cols: [C.ink, C.gold, HOT], thick: [0.2, 0.4], pulse: 0.7, protrude: [1, 1.5], alpha: [0.3, 0.6], add: false },
       light: { col: C.gold, r: [0.9, 1.2 * k], k: [0.04, 0.12] },
     },
-    comps: [
-      { type: 'emit', def: 'luka.mote', rate: [0.6, 2.5 * k], at: 'ring', r: 0.7, z: [0.2, 2.2], clock: 'fast' },
-    ],
-    trail: { style: 'thread', joint: 'body', cols: awake ? [C.gold, HOT, C.white] : [C.gold, C.white, C.ink], core: awake ? HOT : C.gold, width: 0.1, life: 0.18, minSpeed: 7, maxSpeed: 16, k: [0.15, 0.8] },
+    // (q14 aura, fx.md s.18) ATMOSPHERIC and almost nothing - the footwork is the show: a stroboscopic chain of his own
+    // silhouette left behind on every change of pace (warm grey, short-lived), a pinch of wood-coloured court dust
+    // kicked low round the sneakers, a faint warm light. The shared thread trail and the ring of motes are gone: a
+    // thin 'shards' glint at the feet instead. Idle barely there; dribbling and moving fast are where it lives.
+    family: [{ type: 'atmospheric', front: 0.2,
+      mist: { n: awake ? [1, 3] : [0, 2], r: [0.4, 0.7], spread: 0.5, col: '#5e4c38', density: [0.1, 0.22], drift: 0.7, life: [0.35, 0.6], h: 0.04 }, smoke: null,
+      light: { col: C.gold, r: [0.8, 1.1], k: [0.02, 0.07] },
+      ghost: { col: '#e8e0cc', every: awake ? 0.07 : 0.1, life: 0.2, alpha: awake ? 0.32 : 0.22, minSpeed: 6 } }],
+    states: { idle: 0.15, walk: 0.3, dribble: 0.6, sprint: 0.75, ability: 0.3, awakened: 0.15 },
+    comps: [],
+    trail: { style: 'shards', joint: 'feet', cols: awake ? [C.white, HOT, C.gold] : [C.white, C.gold, C.ink], core: C.white, width: 0.06, life: 0.14, minSpeed: 8, maxSpeed: 16, k: [0.1, 0.6] },
     react: { footPlant: [{ v: 'luka.ring', scale: 0.25 }] },
     impacts: IMPACTS,
   };
@@ -107,6 +116,9 @@ export function installFx(anime) {
   const fx = anime.fx, layer = anime.layer, v2 = fx?.v2, v3 = fx?.v3;
   if (!fx || !layer || !v2) return null;
   defineAll();
+  // (q14) his live ultimate overlay (live.js ultKit): registered here, the page only
+  let ultOff = null;
+  try { ultOff = registerUlt(ID, ultKit, { impactFrames: false }); } catch (e) { layer.report?.(e, 'luka ult'); }
   const PROFS = { base: profile(false), awake: profile(true) }, PROFZ = zoneProfile();
   const Vis = layer.visibility;
   const seen = (p) => !p || !Vis?.view ? true : Vis.view(p) > 0.01;
@@ -122,6 +134,9 @@ export function installFx(anime) {
   const myBall = (p) => layer.engine.gameBalls?.().find((b) => !b.heldBy && (b.shot?.by || b.by || b.pass?.by) === p) || null;
 
   // ------------------------------------------------------------ the aura (own wearers; the Zone on anyone)
+  // (q14) his own live Awakening lights him itself and poses his body off his real spot (the step-back): the Style aura
+  // drawn at the real spot is hidden while it plays
+  const inLive = (p) => { const R = anime.live?.run; return !!R && !R.ov && R.who === p && R.T < R.dur; };
   const recs = new Map();
   const zw = zoneWear(anime, { style: ID, name: 'luka', looks: { [IDS.zone]: () => PROFZ }, attach: (p, prof) => v2.aura(p, prof, 'active', { observerVisible: (q) => seen(q) }) || null });
   function sync() {
@@ -130,11 +145,13 @@ export function installFx(anime) {
       if (!isMine(p)) { if (r) { r.au?.detach?.(); r.z?.detach?.(); recs.delete(p); } continue; }
       const awake = !!p.anime?.awaken?.active, zone = p.anime?.zone?.active && p.anime.zone.id === IDS.zone, kind = awake ? 'awake' : 'base';
       if (!r) { r = { au: null, form: null, z: null }; recs.set(p, r); }
-      if (r.form !== kind || !r.au || r.au.alive === false) { r.au?.detach?.(); r.au = v2.aura(p, PROFS[kind], 'hint', { observerVisible: (q) => seen(q) }); r.form = kind; }
+      if (r.form !== kind || !r.au || r.au.alive === false) { r.au?.detach?.(); r.au = v2.aura(p, PROFS[kind], 'hint', { observerVisible: (q) => seen(q) && !inLive(q) }); r.form = kind; }
       if (zone && (!r.z || r.z.alive === false)) { r.z = v2.aura(p, PROFZ, 'active', { observerVisible: (q) => seen(q) }); v2.play(PROFZ.impacts.on, pt(p), p, r.z); }
       if (!zone && r.z) { r.z.detach?.(); r.z = null; }
       const running = (layer.abilities.running(p) || []).some((x) => x.ab.id.startsWith('luka.'));
       r.au?.setLevel?.(awake ? 'awakened' : running || zone ? 'active' : 'hint');
+      // while his own live Awakening plays (the sim may be held, so the aura's own update is not running): hide it now
+      if (r.au && inLive(p)) { r.au.visible = false; const B = r.au.base; if (B) { B.k = 0; B.target = 0; if (B.ol) B.ol.k = 0; } }
     }
     for (const [p, r] of recs) if (!anime.world.athletes.includes(p)) { r.au?.detach?.(); r.z?.detach?.(); recs.delete(p); }
     // ribbons follow their runner; ball trails follow the ball; the drive leaves soft afterimages
@@ -401,6 +418,6 @@ export function installFx(anime) {
 
   return {
     zones: zw,
-    off: () => { offCue?.(); offBus?.(); offCatch?.(); watching.clear(); for (const r of recs.values()) { r.au?.detach?.(); r.z?.detach?.(); } recs.clear(); zw?.off(); marks.length = 0; },
+    off: () => { ultOff?.(); offCue?.(); offBus?.(); offCatch?.(); watching.clear(); for (const r of recs.values()) { r.au?.detach?.(); r.z?.detach?.(); } recs.clear(); zw?.off(); marks.length = 0; },
   };
 }

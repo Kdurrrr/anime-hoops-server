@@ -17,6 +17,8 @@ import { defineMat } from '../../fx/materials.js';
 import { zoneWear } from '../../fx/zonewear.js';
 import { definePose, pose, H } from '../../anim/pose.js';
 import { ID, IDS, PALETTE as C, WPASS, UNDER, HORSE, TUSK, CHIM, GOLD } from './config.js';
+import { registerUlt } from '../../live/ult.js';
+import { ultKit } from './live.js';
 
 const TAU = Math.PI * 2, CHEST = 2.6, PHI = 1.618;
 const W2S = (x, y, z = 0) => ({ x: Math.round(x * PPF), y: Math.round((y - z * HZ) * PPF) });
@@ -80,22 +82,24 @@ const IMPACTS = {
   stack: [{ v: 'johnny.goldRing', scale: 0.5 }],
   awaken: [{ v: 'johnny.shock', scale: 0.7 }, { v: 'johnny.flash', n: 1, z: CHEST }, { v: 'johnny.frag', n: 12, z: 2 }, { shake: 1.0 }],
 };
-// the aura: base a thin turning gold line and a few orange motes; awakened: brighter, a gold-rimmed outline
+// the aura (q14): the GEOMETRIC family - small gold pentagons (the golden ratio's own figure) orbiting him on one ring
+// (two awakened), joined by a thin lattice, turning smoothly at 0.618 rev/s while each pentagon spins on itself at
+// PHI; they draw in toward him on the strong moments. Idle low (a ring of two), awakened high. Under it a faint gold
+// outline and a short ribbon off the strong hand (the spin), never the old turning thread.
 function profile(awake = false) {
   const k = awake ? 1.3 : 1;
   return {
     id: awake ? 'johnny.awake' : 'johnny.base', blend: 3, restrain: awake ? 1.05 : 1.45, style: ID, palette: C, awakened: awake,
     clocks: { fast: 8, med: 1.4, slow: 0.15, slowDepth: 0.2, expand: 0.05 },
     base: {
-      outline: awake ? { cols: [C.gold, HOT, C.orange], thick: [0.25, 0.55], pulse: 1.1, protrude: [1, 2.2], alpha: [0.45, 0.9], add: true }
-        : { cols: [C.purple, C.orange, C.gold], thick: [0.25, 0.5], pulse: 0.9, protrude: [1, 1.8], alpha: [0.4, 0.8], add: false },
-      light: { col: C.gold, r: [1, 1.4 * k], k: [0.05, 0.16] },
+      outline: awake ? { cols: [C.gold, HOT, C.orange], thick: [0.2, 0.45], pulse: 1.1, protrude: [1, 1.8], alpha: [0.35, 0.8], add: true }
+        : { cols: [C.purple, C.orange, C.gold], thick: [0.2, 0.4], pulse: 0.9, protrude: [1, 1.5], alpha: [0.25, 0.6], add: false },
+      light: { col: C.gold, r: [1, 1.4 * k], k: [0.04, 0.14] },
     },
-    comps: [
-      { type: 'emit', def: 'johnny.mote', rate: [1, 4 * k], at: 'ring', r: 0.8, z: [0.2, 2.4], clock: 'fast' },
-      { type: 'ring', period: awake ? 0.9 : 1.5, n: 1, r0: 0.6, r1: [1.0, 1.3], w: 0.03, col: awake ? C.gold : C.orange, alpha: [0.25, 0.5] },
-    ],
-    trail: { style: 'thread', joint: 'body', cols: awake ? [C.gold, HOT, C.orange] : [C.gold, C.orange, C.purple], core: awake ? HOT : C.gold, width: 0.14, life: 0.22, minSpeed: 6, maxSpeed: 16, k: [0.2, 1] },
+    family: { type: 'geometric', n: awake ? [3, 5] : [1, 3], sides: 5, size: awake ? [0.2, 0.32] : [0.16, 0.24], r: [1.05, 1.4], h: awake ? [0.2, 0.85] : [0.35, 0.6], rings: awake ? 2 : 1, spin: 0.618, step: 0, selfSpin: PHI, layout: 'orbit', converge: 0.4, lattice: true, fill: 0.12, cols: ['#fff8ec', C.gold, C.orange], front: 0.6 },
+    states: { idle: 0.28, walk: 0.42, sprint: 0.8, dribble: 0.6, awakened: 0.25, ability: 0.3 },
+    comps: [{ type: 'emit', def: 'johnny.mote', rate: [0.5, 2.5 * k], at: 'ring', r: 0.8, z: [0.2, 2.4], clock: 'fast' }],
+    trail: { style: 'ribbon', joint: 'hand', cols: awake ? [HOT, C.gold, C.orange] : [C.gold, C.orange, C.purple], core: awake ? '#ffffff' : HOT, width: 0.1, life: 0.2, minSpeed: 9, maxSpeed: 18, k: [0.15, 0.8] },
     react: { footPlant: [{ v: 'johnny.mote', n: 1, z: 0.1 }] },
     impacts: IMPACTS,
   };
@@ -116,6 +120,9 @@ export function installFx(anime) {
   const fx = anime.fx, layer = anime.layer, v2 = fx?.v2, v3 = fx?.v3;
   if (!fx || !layer || !v2) return null;
   defineAll();
+  // (q14) his live ultimate overlay (live.js ultKit): registered here, the page only
+  let ultOff = null;
+  try { ultOff = registerUlt(ID, ultKit, { impactFrames: false }); } catch (e) { layer.report?.(e, 'johnny ult'); }
   const PROFS = { base: profile(false), awake: profile(true) }, PROFZ = zoneProfile();
   const Vis = layer.visibility;
   const seen = (p) => !p || !Vis?.view ? true : Vis.view(p) > 0.01;
@@ -409,6 +416,6 @@ export function installFx(anime) {
 
   return {
     zones: zw,
-    off: () => { offCue?.(); offBus?.(); for (const r of recs.values()) { r.au?.detach?.(); r.z?.detach?.(); } recs.clear(); zw?.off(); marks.length = 0; },
+    off: () => { ultOff?.(); offCue?.(); offBus?.(); for (const r of recs.values()) { r.au?.detach?.(); r.z?.detach?.(); } recs.clear(); zw?.off(); marks.length = 0; },
   };
 }

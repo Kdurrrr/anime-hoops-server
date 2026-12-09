@@ -144,6 +144,9 @@ const block = (kind, phase) => [[PROT.BLOCK, kind, phase], [PROT.BLOCK_ABILITY, 
 export const PLAY = {
   blitzFly: [...steal(PROT_KIND.IFRAME, 'fly'), ...block(PROT_KIND.IFRAME, 'fly')],
   trueFly: [...steal(PROT_KIND.IFRAME, 'fly'), ...block(PROT_KIND.IFRAME, 'fly')],
+  // request 14: the Ordinary Shot's lift - the ball floats up out of his hand, out of an ordinary steal's reach (only an
+  // ordinary jump block reaches it, while it rises: the documented counter)
+  lift: [[PROT.STEAL, PROT_KIND.IFRAME, 'lift']],
 };
 
 export const STATUS = { confused: 'psychic.confused', zone: 'psychic.ordinary', pulled: 'psychic.pulled' };

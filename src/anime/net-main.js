@@ -87,15 +87,28 @@ const shadowCv = mk(), sctx = shadowCv.getContext('2d'), lightCv = mk(), lctx = 
 let W = 480, H = 270, scale = 1;
 // (two players on one screen see more of the court: 360 game pixels tall instead of 270, so one camera fits both)
 let sharedView = false;
+// (q14) the overscan of a live cinematic's pull-out (main.js has the same): k times more world at the same size on
+// screen; the live lens keeps the gameplay framing until the script pulls out. W0 x H0 = the gameplay size.
+const view = { k: 1, W0: 480, H0: 270 };
 function resize() {
   const dpr = window.devicePixelRatio || 1;
   scale = Math.max(1, Math.round((innerHeight * dpr) / (sharedView ? 360 : 270))) / dpr;
-  W = Math.max(160, Math.min(1600, Math.ceil(innerWidth / scale))); H = Math.max(90, Math.min(900, Math.ceil(innerHeight / scale)));
+  const W0 = Math.max(160, Math.min(1600, Math.ceil(innerWidth / scale))), H0 = Math.max(90, Math.min(900, Math.ceil(innerHeight / scale)));
+  const k = view.want > 1 ? Math.max(1, Math.min(view.want, 1600 / W0, 900 / H0)) : 1;
+  W = k > 1 ? W0 + 2 * Math.ceil((Math.ceil(W0 * k) - W0) / 2) : W0; H = k > 1 ? H0 + 2 * Math.ceil((Math.ceil(H0 * k) - H0) / 2) : H0;
+  view.k = k; view.W0 = W0; view.H0 = H0;
   for (const c of [out, shadowCv, lightCv]) { c.width = W; c.height = H; }
   for (const c of [ctx, sctx, lctx]) c.imageSmoothingEnabled = false;
-  out.style.width = `${W * scale}px`; out.style.height = `${H * scale}px`;
+  out.style.width = `${(W * scale) / k}px`; out.style.height = `${(H * scale) / k}px`;
 }
 addEventListener('resize', resize); resize();
+view.overscan = (k = 1) => {
+  const want = k > 1.001 ? k : 1;
+  if (want === (view.want || 1)) return view.k;
+  const W1 = W, H1 = H; view.want = want; resize();
+  cam.fx -= (W - W1) / 2; cam.fy -= (H - H1) / 2; cam.x = Math.round(cam.fx) + shake.x; cam.y = Math.round(cam.fy) + shake.y;   // (only called once the page runs)
+  return view.k;
+};
 
 // ---------------------------------------------------------------- sound: heard from the camera; silent while a replica fast-forwards
 const ear = { x: 0, y: 0 };
@@ -205,6 +218,7 @@ function detach() {
   for (const f of g.cleanup.splice(0).reverse()) { try { f(); } catch (e) { report(e, 'detach'); } }
   if (window.anime === g.anime) window.anime = lobbyAnime;
   document.body.classList.remove('cine');
+  try { view.overscan(1); } catch (e) { report(e, 'detach view'); }       // (q14: a room left mid-pull-out)
 }
 
 async function attach(room) {
@@ -234,6 +248,7 @@ async function attach(room) {
     hud: { picking: false, update() {}, openPick() {}, closePick() {}, pickKey() {} },
     get match() { return sim.match; }, get playMatch() { return sim.match; }, get teamGame() { return null; },
     get player() { return me() || followed(); }, get cam() { return cam; }, get W() { return W; }, get H() { return H; }, get t() { return t; },
+    view,                                                       // (q14: the live cinematics' pull-out overscan)
     takePresses: () => [], hookFx: (a) => hookFx(a, layer),
     engine: { drawPlayers, drawPlayerShadow, drawFreeBall, ballScreen, PPF },
     net: { pick: (k) => enc.pick(k), get client() { return client; }, get ui() { return ui; }, get room() { return room; }, get local() { return !!local; } },

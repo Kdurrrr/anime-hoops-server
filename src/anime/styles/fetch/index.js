@@ -33,6 +33,7 @@ import { playOf, slotId, slotBusy, occupy, release } from './play.js';
 import { unit, D2, at, r2, rimOfP, rimDist, toRim, inPaint, fwdOf, wrap, turnToward } from './court.js';
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
+import { moveBusy } from '../../core/moves.js';
 
 const NEEDS_PLAY = 'needs the play layer';
 const SUB = 1 / 120;                     // the sim substep (sim.js SUBSTEP): an ability's own swept test
@@ -110,7 +111,7 @@ registerAbility({
   copy: { ok: true, why: 'works alone: a dive of the borrower at a loose ball', followups: 'none' },
   check(ctx) {
     const p = ctx.p, pl = playOf(ctx.layer);
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (!looseBalls(p, ctx.engine, pl).length) return DIVE.noBall;
     return slotBusy(ctx);
   },
@@ -348,11 +349,12 @@ registerAbility({
   phases: [['plant', CATCH.plant], ['dive', CATCH.maxDur], ['roll', CATCH.roll], ['recover', CATCH.recover]],
   commitAt: 'plant', resolveAt: { phase: 'dive', at: 0 },
   cancelOn: ['stun', 'dead'],
+  window: { dur: CATCH.openWindow, reasons: [CATCH.noShot] },   // (request 14 F-D: a reactive window - core/ability.js stepWatch)
   interruptible: false,
   copy: { ok: false, why: "a once-per-Awakening move tied to Fetch's Awakening" },
   check(ctx) {
     const p = ctx.p;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (!enemyAir(p, ctx.engine, playOf(ctx.layer)).length) return CATCH.noShot;
     return slotBusy(ctx);
   },

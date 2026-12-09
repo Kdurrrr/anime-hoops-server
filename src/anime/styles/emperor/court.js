@@ -2,6 +2,7 @@
 // nothing here draws, rolls dice or changes possession.
 import { COURT } from '../../../config.js';
 import { CAL } from '../../../shoot/calibration.js';
+import { FRONT, PICK } from '../../core/targeting.js';
 
 export const MID_X = COURT.x + COURT.w / 2;
 export const unit = (x, y) => { const l = Math.hypot(x, y); return l > 1e-9 ? { x: x / l, y: y / l } : { x: 1, y: 0 }; };
@@ -28,15 +29,21 @@ export function looksAt(p, q, cone) {
   if (Math.hypot(dx, dy) < 0.5) return true;
   return angleBetween(fwdOf(p.bodyFacing ?? p.facing ?? 0), { x: dx, y: dy }) <= cone;
 }
-// the opponents of p in play, on their feet, inside `R` and the cone around `dir` (default the facing), closest first
-export function opponentsInFront(p, E, status, { R, cone, dir = null, needFacing = null, noBall = false } = {}) {
+// the opponents of p in play, on their feet, inside `R` and the cone around `dir` (default the facing), closest first.
+// Request 14 F-A (q14-protect3, n68): the same forgiveness as core/targeting.js pickFront - the cone at least
+// FRONT.minCone, a body within PICK.touch counts at any angle, PICK.lead s of his motion counts, fallen bodies skipped
+export function opponentsInFront(p, E, status, { R, cone, dir = null, needFacing = null, noBall = false, minCone = FRONT.minCone } = {}) {
   const F = dir ? unit(dir.x, dir.y) : fwdOf(p.bodyFacing ?? p.facing ?? 0), out = [];
+  const C = cone != null ? Math.max(cone, minCone) : null;
   for (const q of E.opponentsOf(p)) {
-    if (!E.inPlay(q) || q.down || status?.noControl?.(q)) continue;
+    if (!E.inPlay(q) || q.down || status?.noControl?.(q) || status?.hasFlag?.(q, 'fallen')) continue;
     if (noBall && q.ball) continue;
     const dx = q.pos.x - p.pos.x, dy = q.pos.y - p.pos.y, d = Math.hypot(dx, dy);
     if (d > R || d < 1e-6) continue;
-    if (cone != null && angleBetween(F, { x: dx, y: dy }) > cone) continue;
+    if (C != null && d > PICK.touch) {
+      const fx = dx + (q.vel?.x || 0) * PICK.lead, fy = dy + (q.vel?.y || 0) * PICK.lead;
+      if (Math.min(angleBetween(F, { x: dx, y: dy }), angleBetween(F, { x: fx, y: fy })) > C) continue;
+    }
     if (needFacing != null && angleBetween(fwdOf(q.facing ?? 0), { x: -dx, y: -dy }) > needFacing) continue;
     out.push({ q, d });
   }

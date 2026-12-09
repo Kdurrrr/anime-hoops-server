@@ -3,14 +3,17 @@
 // here is read by the sim, the AI or the rules; it never touches a body, a ball or a status.
 //
 // States (one aura per athlete wearing LOCK - you, rivals, teammates alike):
-//   idle      'hint'      a dark pressure disc and a slow hex grid at the feet, a violet rim, a shard now and then
-//   active    0.6         an ability running: pressure tongues, more shards and hex panels
+//   idle      'hint'      a dark pressure disc and a ring of dial notches at the feet, a violet rim, a shard now and then
+//   active    0.6         an ability running: pressure tongues, more shards
 //   awakened  'awakened'  ONLY DEFENDER: violet flame aura, lightning, the pink lens glint on the head
-//   zone      UNBREAKABLE: a hex-shield perimeter on the floor, shield fragments orbiting, a blue shield on resists
+//   zone      UNBREAKABLE: a combination dial on the floor (an outer ring of fine notches and an inner one of
+//             coarse notches turning the other way; the shared defensive accent draws its boundary as taut chain
+//             links, fx/zoneaccent.js), shield fragments orbiting, a blue shield on resists. No hexagons: hexes
+//             and grids are GENIUS's, squares and pillars JUDGEMENT's
 //   max       1           impacts: blocks, interceptions, CLAMPS
 //
 // The dome (HANDS UP) is drawn from the same ellipsoid the sim uses (field.js fieldSize): what you see is what blocks.
-// Two pre-rendered sprites per size (8 frames of drifting hex panels): the back half and the floor under the bodies
+// Two pre-rendered sprites per size (8 frames of a dial turning: notched rings round the dome): the back half and the floor under the bodies
 // (hooks.draw.ground), the front shell over them (hooks.draw.air: a sparse dither, so the bodies inside stay readable).
 import { definePreset, LEVELS } from '../../fx/index.js';
 import { zoneWear } from '../../fx/zonewear.js';
@@ -30,37 +33,36 @@ const rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), pa
 // ---------------------------------------------------------------- particle presets (ours, prefixed lock.)
 function presets() {
   definePreset('lock.shard', { shape: 'shard', colors: [P.core, P.electric, P.deep], size: [1.5, 3], life: [0.7, 1.2], speed: [0.4, 1.2], up: [0.2, 0.7], spin: [0.6, 1.6], drag: 2, blend: 'add', alpha: 'heavy' });
-  definePreset('lock.hex', { shape: 'hex', colors: [P.lavender, P.electric, P.deep], size: [2, 3.4], life: [0.6, 1], up: [0.4, 1], spin: [0.3, 0.8], blend: 'add', alpha: 'bell' });
+  definePreset('lock.hex', { shape: 'shard', colors: [P.lavender, P.electric, P.deep], size: [2, 3.4], life: [0.6, 1], up: [0.4, 1], spin: [0.3, 0.8], blend: 'add', alpha: 'bell' });
   definePreset('lock.press', { shape: 'smoke', colors: ['#2a1450', P.ink], size: [2.5, 5], sizeCurve: 'smoke', life: [0.8, 1.4], speed: [0.4, 1.1], dir: 'radial', spawn: { kind: 'ring', r: 0.6 }, alphaMax: 0.75, layer: 'ground', alpha: 'bell' });
   definePreset('lock.impact', { shape: 'shard', colors: ['#ffffff', P.lavender, P.electric, P.deep], count: [16, 30], size: [1.5, 3], life: [0.25, 0.55], speed: [6, 14], drag: 4, spin: [4, 10], blend: 'add' });
   definePreset('lock.streak', { shape: 'streak', colors: ['#ffffff', P.lavender, P.electric], life: [0.12, 0.25], size: [1, 2], speed: [12, 22], drag: 5, stretch: 0.05, blend: 'add', alpha: 'spikeFade' });
   definePreset('lock.flame', { shape: 'ember', colors: [P.core, P.flame, P.magenta], trail: 3, life: [0.3, 0.6], size: [1, 2], speed: [0.1, 0.4], up: [2, 4], drag: 1.5, blend: 'add', alpha: 'flame' });
   definePreset('lock.stream', { shape: 'ember', colors: [P.lavender, P.electric, P.deep], trail: 4, life: [0.4, 0.8], size: [1, 1.6], speed: [0.1, 0.3], up: [3, 5], drag: 1, blend: 'add', alpha: 'bell' });
   definePreset('lock.chain', { shape: 'chip', colors: ['#d8d0e8', '#8a80a0', P.deep], size: [1.5, 2.5], life: [0.6, 1], speed: [5, 10], up: [3, 6], gravity: 20, spin: [5, 12], floor: 'bounce', drag: 1 });
-  definePreset('lock.shield', { shape: 'hex', colors: ['#ffffff', '#7fa0ff', P.shield], size: [2, 3], life: [0.8, 1.4], orbit: 1.6, follow: true, spawn: { kind: 'ring', r: 1.4, z: [0.6, 5] }, blend: 'add', alpha: 'bell' });
+  definePreset('lock.shield', { shape: 'shard', colors: ['#ffffff', '#7fa0ff', P.shield], size: [2, 3], life: [0.8, 1.4], orbit: 1.6, follow: true, spawn: { kind: 'ring', r: 1.4, z: [0.6, 5] }, blend: 'add', alpha: 'bell' });
   definePreset('lock.ribbon', { shape: 'px', colors: ['#ffffff', P.rim, P.electric], life: [0.25, 0.45], size: 1, speed: [0, 0.4], drag: 2, blend: 'add', alpha: 'fadeOut' });
 }
 
 // ---------------------------------------------------------------- the aura profiles
 const REACT = {
-  footPlant: [{ ring: { kind: 'hex', r0: 0.3, r1: 1.2, life: 0.35, w: 2, cols: [P.lavender, P.electric, P.deep] } }, { decal: 'crack', r: 0.9, branches: 3, life: 0.8, col: '#2a1450', w: 1, chance: 0.5 }],
-  hardStop: [{ pulses: { kind: 'hex', n: 2, gap: 0.1, r1: 3, w: 3, life: 0.45, cols: ['#ffffff', P.electric, P.magenta] } }, { sfx: 'thud', v: 0.6 }],
-  block: [{ burst: 'lock.impact', n: 14 }, { ring: { kind: 'hex', r0: 0.5, r1: 3.5, w: 3, cols: ['#ffffff', P.electric] } }, { shake: 2.5 }, { pulse: 0.8 }, { flash: P.core }],
+  footPlant: [{ ring: { kind: 'circle', r0: 0.3, r1: 1.2, life: 0.35, w: 2, cols: [P.lavender, P.electric, P.deep] } }, { decal: 'crack', r: 0.9, branches: 3, life: 0.8, col: '#2a1450', w: 1, chance: 0.5 }],
+  hardStop: [{ pulses: { kind: 'circle', n: 2, gap: 0.1, r1: 3, w: 3, life: 0.45, cols: ['#ffffff', P.electric, P.magenta] } }, { sfx: 'thud', v: 0.6 }],
+  block: [{ burst: 'lock.impact', n: 14 }, { ring: { kind: 'circle', r0: 0.5, r1: 3.5, w: 3, cols: ['#ffffff', P.electric] } }, { shake: 2.5 }, { pulse: 0.8 }, { flash: P.core }],
   steal: [{ decal: 'crack', r: 2.4, branches: 6, life: 2, col: P.ink, col2: P.electric, w: 1 }, { burst: 'lock.impact', n: 18 }, { shake: 2.5 }, { pulse: 0.9 }, { flash: P.core }],
-  ankle: [{ decal: 'crack', r: 2.8, branches: 7, life: 2.4, col: P.ink, col2: P.lavender, w: 2 }, { pulses: { kind: 'hex', n: 3, r1: 4, cols: ['#ffffff', P.electric] } }],
-  release: [{ ring: { kind: 'hex', r0: 0.4, r1: 1.8, life: 0.25, w: 1, cols: [P.lavender, P.electric] }, dz: 6 }, { pulse: 0.3 }],
-  dunk: [{ decal: 'crack', r: 2.6, branches: 6, life: 2.4, col: P.ink, col2: P.electric, w: 2 }, { pulses: { kind: 'hex', n: 2, r1: 4, cols: ['#ffffff', P.electric] } }, { shake: 3 }],
-  zoneOn: [{ pulses: { kind: 'hex', n: 3, gap: 0.08, r1: 3.6, w: 2, cols: ['#ffffff', '#7fa0ff', P.shield] } }, { burst: 'lock.shield', n: 10 }, { flash: '#7fa0ff' }],
-  awakenOn: [{ pulses: { kind: 'hex', n: 4, gap: 0.07, r1: 5, w: 3, cols: ['#ffffff', P.flood, P.deep] } }, { burst: 'lock.impact', n: 24 }, { decal: 'crack', r: 3.2, branches: 8, life: 3, col: P.ink, col2: P.flood, w: 2 }, { shake: 3 }, { flash: P.flood }],
+  ankle: [{ decal: 'crack', r: 2.8, branches: 7, life: 2.4, col: P.ink, col2: P.lavender, w: 2 }, { pulses: { kind: 'circle', n: 3, r1: 4, cols: ['#ffffff', P.electric] } }],
+  release: [{ ring: { kind: 'circle', r0: 0.4, r1: 1.8, life: 0.25, w: 1, cols: [P.lavender, P.electric] }, dz: 6 }, { pulse: 0.3 }],
+  dunk: [{ decal: 'crack', r: 2.6, branches: 6, life: 2.4, col: P.ink, col2: P.electric, w: 2 }, { pulses: { kind: 'circle', n: 2, r1: 4, cols: ['#ffffff', P.electric] } }, { shake: 3 }],
+  zoneOn: [{ pulses: { kind: 'circle', n: 3, gap: 0.08, r1: 3.6, w: 2, cols: ['#ffffff', '#7fa0ff', P.shield] } }, { burst: 'lock.shield', n: 10 }, { flash: '#7fa0ff' }],
+  awakenOn: [{ pulses: { kind: 'circle', n: 4, gap: 0.07, r1: 5, w: 3, cols: ['#ffffff', P.flood, P.deep] } }, { burst: 'lock.impact', n: 24 }, { decal: 'crack', r: 3.2, branches: 8, life: 3, col: P.ink, col2: P.flood, w: 2 }, { shake: 3 }, { flash: P.flood }],
 };
 function profile({ awake = false, zone = false } = {}) {
   const Pr = {
     id: `lock${awake ? '.awake' : ''}${zone ? '.zone' : ''}`, blend: 1.8, pulse: { rate: 0.7, depth: 0.22 },
     ground: [
       { type: 'disc', r: [1.2, 2.2], col: '#05020c', density: [0.35, 0.7], add: false, stretch: 0.1 },
-      { type: 'hexgrid', r: [1.4, 2.4], cell: 5, col: awake ? P.flood : P.deep, alpha: [0.4, 0.8] },
       { type: 'pressure', r0: 0.8, r1: [2.2, 3.2], n: 3, rate: 0.45, col: P.electric, w: 2 },
-      { type: 'glyph', glyph: 'hexring', r: [1.5, 2.6], spin: 0.15, col: P.lavender, alpha: [0.3, 0.7], detail: 0.7 },
+      { type: 'glyph', glyph: 'ticks', r: [1.5, 2.3], spin: 0.15, n: 16, col: P.lavender, alpha: [0.3, 0.7], detail: 0.7 },
     ],
     light: { col: awake ? P.flood : P.deep, r: [2, 3.4], k: [0.2, 0.5] },
     outline: { cols: awake ? [P.deep, P.flood] : [P.magenta, P.electric], thick: [0.5, 1], pulse: 0.8, protrude: [0, awake ? 8 : 4], alpha: [0.6, 1], add: true },
@@ -70,48 +72,53 @@ function profile({ awake = false, zone = false } = {}) {
     ],
     particles: [
       { preset: 'lock.shard', rate: [1, 6], at: 'ring', r: 1.6, z: [0.5, 4] },
-      { preset: 'lock.hex', rate: [0, 1.5], at: 'body' },
       { preset: 'lock.press', rate: [1, 4], at: 'feet', layer: 'ground' },
     ],
     react: { ...REACT },
+    // (q14 aura, fx.md s.18) ATMOSPHERIC, held to the ground: a heavy dark-violet mist that pools round his feet and
+    // barely drifts (the pressure of being guarded by him), a little cold smoke, a low violet light. It does not lean:
+    // he is planted.
+    family: [
+      { type: 'atmospheric', mist: { n: [4, 9], r: [1.0, 1.7], spread: 0.9, col: P.ink, density: [0.35, 0.65], drift: 0.15, life: [1.6, 2.6], h: 0.12 }, smoke: { n: [0, 2], rise: 0.5, col: P.magenta, w: 2, life: [1, 1.6] }, light: { col: awake ? P.flood : P.deep, r: [0.8, 1.4], k: [0.05, 0.14] } },
+    ],
+    states: { idle: 0.35, walk: 0.45, sprint: 0.6, dribble: 0.5, ability: 0.55, awakened: 0.2 },
+    bendGain: 0.2,
   };
   if (awake) {
     Pr.bolts = { rate: [0.5, 5], r: 1.4, cols: [P.core, P.lavender, P.flood], w: 1, life: [0.08, 0.16], branches: [0, 2] };
     Pr.particles = Pr.particles.concat([{ preset: 'lock.stream', rate: [2, 8], at: 'head', layer: 'air' }]);
   }
   if (zone) {
-    Pr.ground = Pr.ground.concat([{ type: 'glyph', glyph: 'hexring', r: [2.6, 3.2], spin: -0.1, col: '#7fa0ff', alpha: [0.4, 0.8] }, { type: 'arcs', r: [2.8, 3.4], n: 6, span: 0.6, spin: 0.2, col: P.shield, w: 1 }]);
+    Pr.ground = Pr.ground.concat([{ type: 'glyph', glyph: 'ticks', r: [2.6, 3.2], spin: -0.1, n: 32, col: '#7fa0ff', alpha: [0.4, 0.8] }, { type: 'glyph', glyph: 'ticks', r: [1.9, 2.3], spin: 0.16, n: 10, col: P.lavender, alpha: [0.35, 0.7], detail: 0.8 }]);
     Pr.particles = Pr.particles.concat([{ preset: 'lock.shield', rate: [1, 3], at: 'body' }]);
   }
   return Pr;
 }
 const PROFILES = { '': profile(), A: profile({ awake: true }), Z: profile({ zone: true }), AZ: profile({ awake: true, zone: true }) };
-// directive 11: UNBREAKABLE worn by another Style - the Zone parts alone (the hex-shield perimeter, the orbiting shield
+// directive 11: UNBREAKABLE worn by another Style - the Zone parts alone (the dial on the floor, the orbiting shield
 // fragments), a second aura beside the wearer's own (fx/zonewear.js)
 const ZONE_PROFILE = {
   id: 'lock.zone.unbreakable', blend: 1.8, pulse: { rate: 0.7, depth: 0.18 },
-  ground: [{ type: 'glyph', glyph: 'hexring', r: [2.6, 3.2], spin: -0.1, col: '#7fa0ff', alpha: [0.4, 0.8] }, { type: 'arcs', r: [2.8, 3.4], n: 6, span: 0.6, spin: 0.2, col: P.shield, w: 1 }],
+  ground: [{ type: 'glyph', glyph: 'ticks', r: [2.6, 3.2], spin: -0.1, n: 32, col: '#7fa0ff', alpha: [0.4, 0.8] }, { type: 'glyph', glyph: 'ticks', r: [1.9, 2.3], spin: 0.16, n: 10, col: P.lavender, alpha: [0.35, 0.7], detail: 0.8 }],
   light: { col: P.shield, r: [1.4, 2.4], k: [0.1, 0.3] },
   particles: [{ preset: 'lock.shield', rate: [1, 3], at: 'body' }],
-  react: { zoneOn: REACT.zoneOn, block: [{ burst: 'lock.shield', n: 8 }, { ring: { kind: 'hex', r0: 0.5, r1: 3.5, w: 3, cols: ['#ffffff', '#7fa0ff'] } }, { shake: 2 }] },
+  react: { zoneOn: REACT.zoneOn, block: [{ burst: 'lock.shield', n: 8 }, { ring: { kind: 'circle', r0: 0.5, r1: 3.5, w: 3, cols: ['#ffffff', '#7fa0ff'] } }, { shake: 2 }] },
 };
 
 // ---------------------------------------------------------------- the dome sprites
 // The field: x^2/R^2 + y^2/R^2 + z^2/Hz^2 <= 1, z >= 0. On screen (feet): sx = x, sy = y - z*HZ. Its outline is the
 // upper half of the ellipse (R, B = sqrt(R^2 + (HZ*Hz)^2)) and the near half of the floor circle R.
 // For each screen pixel the front surface point is the larger root z of (sy + z*HZ)^2/R^2 + z^2/Hz^2 = 1 - sx^2/R^2;
-// the back one the smaller. Hex panels are laid on the surface (arc length round the vertical axis, height).
+// the back one the smaller. The dial is laid on the surface (arc length round the vertical axis, height): rings of
+// constant height, each with short notches across it, turning a notch per cycle.
 const sprites = new Map();
 function makeCanvas(w, h) { if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h); const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
-function hexEdge(u, v, s) {
-  // distance difference between the two nearest hex centres (lattice a = (s*sqrt3, 0), b = (s*sqrt3/2, 1.5 s))
-  const w = s * Math.sqrt(3), j = Math.floor(v / (1.5 * s)), i = Math.floor((u - j * w / 2) / w);
-  let d1 = Infinity, d2 = Infinity;
-  for (let dj = -1; dj <= 2; dj++) for (let di = -1; di <= 2; di++) {
-    const cx = (i + di) * w + (j + dj) * w / 2, cy = (j + dj) * 1.5 * s, d = (u - cx) * (u - cx) + (v - cy) * (v - cy);
-    if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
-  }
-  return Math.sqrt(d2) - Math.sqrt(d1);
+function dialEdge(u, v, s) {
+  // ~2x the distance (ft) to the nearest dial line: rings every 1.6 s in height, notches every 1.2 s round each ring
+  // (half a ring gap tall). Same scale as the old panel edge test, so the thresholds below stand.
+  const g = 1.6 * s, dv = Math.abs(v - Math.round(v / g) * g);
+  const n = 1.2 * s, du = Math.abs(u - Math.round(u / n) * n);
+  return 2 * Math.min(dv, dv < 0.3 * s ? du : Infinity);
 }
 function buildSprites(R, Hz, frames) {
   const key = `${Math.round(R * 4)}:${Math.round(Hz * 2)}:${frames}`;
@@ -143,24 +150,24 @@ function buildSprites(R, Hz, frames) {
     geo.push({ i, j, edgePx, fres, u, v, back, floor: inLow, zf });
   }
   for (let f = 0; f < frames; f++) {
-    const shift = (f / frames) * cell * Math.sqrt(3);
+    const shift = (f / frames) * cell * 1.2;
     const fc = makeCanvas(W, H), bc = makeCanvas(W, H);
     const fctx = fc.getContext('2d'), bctx = bc.getContext('2d');
     const fi = fctx.createImageData(W, H), bi = bctx.createImageData(W, H);
     const put = (img, i, j, c, al = 255) => { const k = (j * W + i) * 4; img.data[k] = c[0]; img.data[k + 1] = c[1]; img.data[k + 2] = c[2]; img.data[k + 3] = al; };
     for (const g of geo) {
       const { i, j } = g;
-      // back sprite: the floor under the dome (dark dither), the floor ring, the far hex panels (dim)
+      // back sprite: the floor under the dome (dark dither), the floor ring, the far dial lines (dim)
       if (g.floor || g.zf <= 0.01) {
         const r = Math.hypot((i + 0.5 - cx) / PPF, (j + 0.5 - top) / PPF);
         if (Math.abs(r - R) < 0.22) put(bi, i, j, cols.rim);
         else if (bayer(i, j) < 0.32) put(bi, i, j, cols.ink, 200);
       }
-      if (g.back && hexEdge(g.back.u - shift, g.back.v, cell) < 0.12) put(bi, i, j, cols.back, 190);
-      // front sprite: the outline, the hex panel edges, a sparse shell brighter toward the rim
+      if (g.back && dialEdge(g.back.u - shift, g.back.v, cell) < 0.12) put(bi, i, j, cols.back, 190);
+      // front sprite: the outline, the dial's rings and notches, a sparse shell brighter toward the rim
       if (g.edgePx < 1) { put(fi, i, j, g.zf > Hz * 0.75 ? cols.core : cols.rim); continue; }
       if (g.edgePx < 2 && !g.floor) { if (bayer(i, j) < 0.6) put(fi, i, j, cols.rim, 230); continue; }
-      const e = hexEdge(g.u + shift, g.v, cell);
+      const e = dialEdge(g.u + shift, g.v, cell);
       if (e < 0.11) { if (g.fres > 0.45 || bayer(i, j) < 0.55) put(fi, i, j, g.fres > 0.6 ? cols.edgeHi : cols.edge, 235); continue; }
       const dens = 0.05 + 0.42 * g.fres * g.fres;
       if (bayer(i + f, j) < dens) put(fi, i, j, g.fres > 0.7 ? cols.rim : cols.dome, 200);
@@ -233,7 +240,7 @@ export function installLock(anime) {
       if (!T.banked && T.hoop && Math.abs(b.x - T.hoop.boardX) < 0.7 && b.z > 9) {
         T.banked = true;
         fx.glow(b.x, b.y, b.z, { r: 2.6, col: P.rim, life: 0.25 });
-        fx.ring(b.x, b.y, b.z, { kind: 'hex', r0: 0.3, r1: 2.4, life: 0.3, w: 2, cols: ['#ffffff', P.rim, P.electric], layer: 'air', squash: 1 });
+        fx.ring(b.x, b.y, b.z, { kind: 'circle', r0: 0.3, r1: 2.4, life: 0.3, w: 2, cols: ['#ffffff', P.rim, P.electric], layer: 'air', squash: 1 });
         fx.burst('lock.impact', b.x, b.y, b.z, { n: 10 });
         fx.sfx('lock.bank', b.x, b.y, { v: 0.9 });
       }
@@ -265,7 +272,7 @@ export function installLock(anime) {
     const p = e.who, d = p && domes.get(p); if (!d) return;
     d.onT = now();
     fx.glow(p.pos.x, p.pos.y, 4, { r: d.R, col: P.core, life: 0.28 });
-    fx.pulses(p.pos.x, p.pos.y, 0, { kind: 'hex', n: 2, gap: 0.08, r0: 0.5, r1: d.R + 1.5, life: 0.4, w: 3, cols: ['#ffffff', P.rim, P.deep] });
+    fx.pulses(p.pos.x, p.pos.y, 0, { kind: 'circle', n: 2, gap: 0.08, r0: 0.5, r1: d.R + 1.5, life: 0.4, w: 3, cols: ['#ffffff', P.rim, P.deep] });
     fx.burst('lock.hex', p.pos.x, p.pos.y, 3, { n: low() ? 4 : 10, r: d.R * 0.8 });
     if (!lowMotion()) fx.shake(2, 0.15);
     d.em = fx.emitter('lock.stream', p, low() ? 4 : 10, { joint: 'head' });
@@ -274,8 +281,8 @@ export function installLock(anime) {
     const p = e.who, d = p && domes.get(p), at = e.at; if (!at) return;
     const k = Math.min(1.4, 0.5 + (e.speed || 8) / 30), block = e.kind === 'block';
     d?.hits.push({ t: now(), x: at.x, y: at.y, z: at.z });
-    fx.impact({ x: at.x, y: at.y, z: at.z, dur: 0.07, flash: { r: 1.6 + k, col: P.core }, ring: { r1: 3 + k * 2, col: P.electric, w: 3 }, lines: block ? { n: 14, col: P.lavender, inner: 0.4 } : undefined, hitStop: block && !lowMotion() ? 0.05 : 0 });
-    fx.ring(at.x, at.y, at.z, { kind: 'hex', r0: 0.3, r1: 2 + k, life: 0.35, w: 2, cols: ['#ffffff', P.electric, P.deep], layer: 'air', squash: 1 });
+    fx.impact({ x: at.x, y: at.y, z: at.z, dur: 0.07, flash: { r: 1.6 + k, col: P.core }, ring: { r1: 3 + k * 2, col: P.electric, w: 3 }, hitStop: block && !lowMotion() ? 0.05 : 0 });
+    fx.ring(at.x, at.y, at.z, { kind: 'circle', r0: 0.3, r1: 2 + k, life: 0.35, w: 2, cols: ['#ffffff', P.electric, P.deep], layer: 'air', squash: 1 });
     fx.play([{ burst: 'lock.impact', n: Math.round(14 + k * 12) }, { burst: 'lock.streak', n: low() ? 3 : 8 }], { x: at.x, y: at.y, z: at.z, dir: e.n ? Math.atan2(e.n.y, e.n.x) : 0 });
     fx.sfx('lock.fieldHit', at.x, at.y, { v: 1, k });
     if (!lowMotion()) fx.shake(block ? 3 : 2, 0.15);
@@ -290,14 +297,14 @@ export function installLock(anime) {
     d.on = false; d.end = now(); d.why = e.why; d.em?.stop(); d.em = null;
     fx.sfx('lock.fieldDown', p.pos.x, p.pos.y, { v: 0.8 });
     if (e.why !== 'time') fx.burst('lock.hex', p.pos.x, p.pos.y, 3, { n: low() ? 4 : 12, r: d.R * 0.7 });
-    fx.ring(p.pos.x, p.pos.y, 0, { kind: 'hex', r0: d.R, r1: 0.4, life: 0.3, w: 2, cols: [P.rim, P.deep] });
+    fx.ring(p.pos.x, p.pos.y, 0, { kind: 'circle', r0: d.R, r1: 0.4, life: 0.3, w: 2, cols: [P.rim, P.deep] });
   });
 
   // ------------------------------------------------------------ INTERCEPT: scan, target, capture, outlet
   on('ability:start', (e) => {
     if (e.ab?.id !== 'lock.intercept' || !e.who) return;
     const p = e.who;
-    fx.pulses(p.pos.x, p.pos.y, 0, { kind: 'hex', n: 2, gap: 0.12, r0: 0.5, r1: C.intercept.range * 0.6, life: 0.5, w: 1, cols: [P.lavender, P.deep] });
+    fx.pulses(p.pos.x, p.pos.y, 0, { kind: 'circle', n: 2, gap: 0.12, r0: 0.5, r1: C.intercept.range * 0.6, life: 0.5, w: 1, cols: [P.lavender, P.deep] });
     anim()?.pose(p, 'anticipationCrouch', 0.4, { in: 0.08, out: 0.12 });
     fx.sfx('lock.scan', p.pos.x, p.pos.y, { v: 0.7 });
   });
@@ -310,9 +317,9 @@ export function installLock(anime) {
   });
   on('ball:intercept', (e) => {
     const p = e.by, at = e.at; if (!p || !at || !isLock(p)) return;
-    fx.impact({ x: at.x, y: at.y, z: at.z, dur: 0.09, flash: { r: 2.6, col: P.core }, ring: { r1: 5, col: P.electric, w: 3 }, lines: { n: 18, col: P.lavender, inner: 0.35 }, hitStop: lowMotion() ? 0 : 0.07 });
-    fx.ring(at.x, at.y, at.z, { kind: 'hex', r0: 0.4, r1: 3, life: 0.4, w: 3, cols: ['#ffffff', P.electric, P.deep], layer: 'air', squash: 1 });
-    fx.pulses(p.pos.x, p.pos.y, 0, { kind: 'hex', n: 3, gap: 0.07, r1: 4.5, w: 2, cols: ['#ffffff', P.electric, P.magenta] });
+    fx.impact({ x: at.x, y: at.y, z: at.z, dur: 0.09, flash: { r: 2.6, col: P.core }, ring: { r1: 5, col: P.electric, w: 3 }, hitStop: lowMotion() ? 0 : 0.07 });
+    fx.ring(at.x, at.y, at.z, { kind: 'circle', r0: 0.4, r1: 3, life: 0.4, w: 3, cols: ['#ffffff', P.electric, P.deep], layer: 'air', squash: 1 });
+    fx.pulses(p.pos.x, p.pos.y, 0, { kind: 'circle', n: 3, gap: 0.07, r1: 4.5, w: 2, cols: ['#ffffff', P.electric, P.magenta] });
     const d = e.vin ? Math.atan2(e.vin.y, e.vin.x) : 0;
     fx.play([{ burst: 'lock.impact', n: 24 }, { burst: 'lock.streak', n: 8, dir: d, spread: 0.5 }], { ...at, dir: d });
     fx.auraOf(p)?.react('steal', { ...at, dir: d });
@@ -332,9 +339,9 @@ export function installLock(anime) {
   // ------------------------------------------------------------ CLAMPS: lock on, strike, recover / toss
   on('lock:clampsLock', (e) => {
     const p = e.who, v = e.target; if (!p || !v) return;
-    fx.ring(v.pos.x, v.pos.y, 0, { kind: 'hex', r0: 4.5, r1: 0.8, life: C.clamps.lock + 0.08, w: 2, cols: [P.lavender, P.electric, P.deep] });
+    fx.ring(v.pos.x, v.pos.y, 0, { kind: 'circle', r0: 4.5, r1: 0.8, life: C.clamps.lock + 0.08, w: 2, cols: [P.lavender, P.electric, P.deep] });
     fx.ring(v.pos.x, v.pos.y, 0, { kind: 'rays', r0: 6, r1: 1.2, n: 8, life: C.clamps.lock + 0.05, w: 1, cols: [P.electric, P.deep] });
-    fx.decal('glyph', v.pos.x, v.pos.y, { glyph: 'hexring', r: 1.8, n: 6, col: P.rim, life: 1.2, spin: -1.5 });
+    fx.decal('glyph', v.pos.x, v.pos.y, { glyph: 'ticks', r: 1.8, n: 12, col: P.rim, life: 1.2, spin: -1.5 });
     anim()?.pose(p, 'anticipationCrouch', C.clamps.lock, { in: 0.05, out: 0.05 });
     fx.afterimage(p, P.electric, { life: 0.25, alpha: 0.6, add: true });
     fx.moveName('CLAMPS', { pal: [P.core, P.flood], rim: P.ink });
@@ -346,14 +353,14 @@ export function installLock(anime) {
     const at = { x: (p.pos.x + v.pos.x) / 2, y: (p.pos.y + v.pos.y) / 2, z: 3.5 };
     anim()?.pose(p, 'reachSteal', 0.3, { at: { x: v.pos.x, y: v.pos.y, z: 3.5 }, in: 0.03, out: 0.15 });
     fx.impact({ x: at.x, y: at.y, z: at.z, dur: 0.11, bg: lowMotion() ? undefined : P.ink, who: [p, v], silCol: '#05020c', lines: { n: 24, col: P.flood, inner: 0.3 }, flash: { r: 2.8, col: P.core }, hitStop: lowMotion() ? 0 : 0.08 });
-    fx.play([{ burst: 'lock.impact', n: 26 }, { burst: 'lock.chain', n: low() ? 6 : 12 }, { pulses: { kind: 'hex', n: 3, gap: 0.06, r1: 4, w: 3, cols: ['#ffffff', P.flood, P.deep] } }, { decal: 'crack', r: 2.6, branches: 7, life: 2.4, col: P.ink, col2: P.flood, w: 2 }], at);
+    fx.play([{ burst: 'lock.impact', n: 26 }, { burst: 'lock.chain', n: low() ? 6 : 12 }, { pulses: { kind: 'circle', n: 3, gap: 0.06, r1: 4, w: 3, cols: ['#ffffff', P.flood, P.deep] } }, { decal: 'crack', r: 2.6, branches: 7, life: 2.4, col: P.ink, col2: P.flood, w: 2 }], at);
     fx.auraOf(p)?.react('steal', at);
     fx.stamp('CLAMPED', v.pos.x, v.pos.y, 7.5, { pal: [P.core, P.flood], rim: P.ink });
     fx.label('!!!', v.pos.x, v.pos.y, 9.5, { pal: ['#ffffff', P.red] });
     fx.sfx('lock.clampsStrike', at.x, at.y, { v: 1 });
     if (!lowMotion()) fx.shake(4, 0.25);
   });
-  on('lock:clampsRecover', (e) => { const p = e.who; if (p) { fx.burst('lock.impact', p.pos.x, p.pos.y, 3, { n: 10 }); fx.pulses(p.pos.x, p.pos.y, 0, { kind: 'hex', n: 2, r1: 2.5, w: 2, cols: ['#ffffff', P.electric] }); } });
+  on('lock:clampsRecover', (e) => { const p = e.who; if (p) { fx.burst('lock.impact', p.pos.x, p.pos.y, 3, { n: 10 }); fx.pulses(p.pos.x, p.pos.y, 0, { kind: 'circle', n: 2, r1: 2.5, w: 2, cols: ['#ffffff', P.electric] }); } });
   on('lock:clampsToss', (e) => {
     const p = e.who; if (!p) return;
     if (e.how === 'bank' && e.ball) {
@@ -377,7 +384,7 @@ export function installLock(anime) {
   function resist(p, by, crash = false) {
     if (!p || !(isLock(p) || zw.on(p))) return;
     anim()?.react?.resist(p, { dir: by || null, dur: 0.6 });
-    fx.play([{ pulses: { kind: 'hex', n: 3, gap: 0.06, r1: 2.8, w: 3, cols: ['#ffffff', '#7fa0ff', P.shield] } }, { burst: 'lock.shield', n: 8 }, { glow: { r: 2, col: '#7fa0ff', life: 0.2 }, dz: 3 }], pt(p));
+    fx.play([{ pulses: { kind: 'circle', n: 3, gap: 0.06, r1: 2.8, w: 3, cols: ['#ffffff', '#7fa0ff', P.shield] } }, { burst: 'lock.shield', n: 8 }, { glow: { r: 2, col: '#7fa0ff', life: 0.2 }, dz: 3 }], pt(p));
     fx.label('UNBREAKABLE', p.pos.x, p.pos.y, 8, { pal: ['#ffffff', '#7fa0ff'] });
     if (crash && by?.pos) fx.stamp('CRASH!', by.pos.x, by.pos.y, 6, { pal: ['#ffe9a3', P.red], rim: P.ink });
     fx.sfx('lock.resist', p.pos.x, p.pos.y, { v: 1 });
@@ -405,7 +412,7 @@ export function installLock(anime) {
   // ------------------------------------------------------------ ONLY DEFENDER
   const cine = installCine(anime);
   on('awaken:start', (e) => { if (e.who && isLock(e.who)) rec(e.who).awakePending = true; });
-  on('awaken:end', (e) => { if (e.who && recs.has(e.who)) { fx.ring(e.who.pos.x, e.who.pos.y, 0, { kind: 'hex', r0: 3, r1: 0.5, life: 0.4, w: 2, cols: [P.flood, P.deep] }); fx.sfx('lock.fieldDown', e.who.pos.x, e.who.pos.y, { v: 0.5 }); } });
+  on('awaken:end', (e) => { if (e.who && recs.has(e.who)) { fx.ring(e.who.pos.x, e.who.pos.y, 0, { kind: 'circle', r0: 3, r1: 0.5, life: 0.4, w: 2, cols: [P.flood, P.deep] }); fx.sfx('lock.fieldDown', e.who.pos.x, e.who.pos.y, { v: 0.5 }); } });
   on('layer:reset', () => { for (const d of domes.values()) d.em?.stop(); domes.clear(); for (const T of tosses) T.em?.stop(); tosses.length = 0; });
 
   // ------------------------------------------------------------ the dome's own draw hooks
@@ -448,16 +455,15 @@ export function installLock(anime) {
         const b = scr(fx0, fy0), h = 3 + Math.floor(hsh(q * 13 + i) * 7);
         for (let j = 0; j < h; j++) { ctx.fillStyle = j < 1 ? P.core : j < h * 0.5 ? P.flame : P.magenta; ctx.fillRect(b.X + Math.round(Math.sin(j * 0.9 + i + q * 0.5) * (j / h) * 2), b.Y - j, 1, 1); }
       }
-      // the hit segments: a bright hex patch where something struck, for 0.25 s
+      // the hit segments: a notched ring where something struck (a dial's notches), for 0.25 s
       for (let i = d.hits.length - 1; i >= 0; i--) {
         const H = d.hits[i], age = t - H.t;
         if (age > 0.25) { d.hits.splice(i, 1); continue; }
         const c = scr(H.x, H.y, H.z), r = 3 + Math.round(age * 40);
         ctx.fillStyle = age < 0.08 ? '#ffffff' : P.lavender;
-        for (let k = 0; k < 6; k++) {
-          const a0 = k / 6 * Math.PI * 2 + Math.PI / 6, a1 = (k + 1) / 6 * Math.PI * 2 + Math.PI / 6;
-          for (let m = 0; m <= r; m++) { const u = m / r, x = c.X + Math.round((Math.cos(a0) * (1 - u) + Math.cos(a1) * u) * r), y = c.Y + Math.round((Math.sin(a0) * (1 - u) + Math.sin(a1) * u) * r * 0.8); ctx.fillRect(x, y, 1, 1); }
-        }
+        const nP = Math.max(12, Math.round(r * 2 * Math.PI));
+        for (let m = 0; m < nP; m++) { const a = m / nP * Math.PI * 2; ctx.fillRect(c.X + Math.round(Math.cos(a) * r), c.Y + Math.round(Math.sin(a) * r * 0.8), 1, 1); }
+        for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a) * 0.8; for (let m = 1; m <= 2; m++) ctx.fillRect(c.X + Math.round(ca * (r - m)), c.Y + Math.round(sa * (r - m)), 1, 1); }
       }
     }
   }

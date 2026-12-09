@@ -109,7 +109,7 @@ export const tests = {
   async reboundSlash() {
     return court({ ball: false, at: { d: 12, s: 8 }, others: [{ name: 'M', d: 22, s: -4, team: 0 }, { name: 'A', d: 30, s: 20 }] }, async (o) => {
       const { sim, p, pl, M, G } = o;
-      const none = act(o, 'a1', {});
+      const none = act(o, 'a1', { noWindow: true });                   // (request 14: without noWindow it opens a window)
       pl.ball.restart(M, { why: 'test' }); sim.run(0.05, null, NO_STOP);
       const sh = o.miss(M);
       sim.until(() => { const b = pl.ball.state().ball; return !!b && !!b.shot?.judged; }, 3);
@@ -128,7 +128,7 @@ export const tests = {
         q.pl.ball.restart(q.A, { why: 'test' }); q.sim.run(0.05, null, NO_STOP);
         q.miss(q.A);
         q.sim.until(() => !!q.pl.ball.state().ball?.shot?.judged, 3); q.sim.run(0.15, null, NO_STOP);
-        return act(q, 'a1', {}).reason;
+        return act(q, 'a1', { noWindow: true }).reason;   // (request 14: without noWindow it opens a window)
       });
       // beyond the arc the Slash Layup is refused
       const deep = await court({ ball: false, at: { d: 12, s: 8 }, others: [{ name: 'M', d: 22, s: -4, team: 0 }] }, async (q) => {
@@ -167,7 +167,7 @@ export const tests = {
   async dismantleShot() {
     return withDev(() => court({ ball: false, at: { d: 30, s: 10 }, others: [{ name: 'A', d: 22, s: 0 }] }, async (o) => {
       const { sim, p, pl, A, G } = o;
-      const none = act(o, 'a2', {});
+      const none = act(o, 'a2', { noWindow: true });
       pl.ball.restart(A, { why: 'test' }); sim.run(0.05, null, NO_STOP);
       // A attacks the other hoop in practice? He shoots at the nearest one - whichever it is, the cut does not care
       const ev = listen(sim, [EV.BLOCK, 'curseking:dism']);

@@ -38,6 +38,8 @@ export const PHANTOM = {
   side: 2.6,              // adaptation: ft the arc bends out to his side
   dur: 0.3,               // adaptation: s
   ghosts: 3,              // adaptation: afterimages left along the arc
+  open: 9,                // adaptation (request 14 §16): ft - with nobody in front the ghost step still goes this far
+                          //   along the aim (same i-frames and afterimages; the research's evidence is community only)
 };
 
 // ---------------------------------------------------------------- V (ball): SOUL WALK

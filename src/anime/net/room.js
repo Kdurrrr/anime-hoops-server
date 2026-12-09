@@ -86,7 +86,7 @@ import { loadStyles, STYLE_IDS } from '../styles/index.js';
 import { directorFor } from '../anim/timeline.js';
 import { pick100 } from '../styles/copycat/index.js';
 import { Writer, Reader, KIND, CONTROLLERS, FrameError, VERSION as VERSION_CORE, writeHeader, writeEvents, decodeFrame } from './frame.js';
-import { writeInput, readInput, NetHumanSource, RELEASE_KEYS } from './input.js';
+import { writeInput, readInput, NetHumanSource, RELEASE_KEYS, dirFromHeld } from './input.js';
 import { createCapture, createReplayer } from './aitape.js';
 import { createHolds, TICK_RATE } from './hold.js';
 import { roomHash, hasher } from './hash.js';
@@ -305,6 +305,18 @@ export function createRoom(cfg = {}) {
     }
   };
   hooks.inputs.push(netHook);
+  // (request 14 s.17, every press answers: an ability press in a HOLD tick - the sim doesn't step - is answered in that
+  // tick, the same on the authority and every replica (the frame's inputs, the hold's ticks): in the hold's last
+  // CINE_TAIL s it waits in the press buffer and fires on the first step after the hold; earlier it is refused 'in a
+  // cinematic' - never an action seconds later. cfg.buffer false (the first rooms' logs): kept, delivered after it)
+  const holdPresses = () => {
+    if (cfg.buffer === false) return;
+    const left = holds.state.left / TICK_RATE;
+    for (const s of seats) {
+      if (s.base !== 'human' || s.gone) continue;
+      for (const slot of s.src.takeAbilities()) { const d = dirFromHeld(s.src.held); layer.pausedPress(s.athlete, slot, { dir: d && (d.x || d.y) ? d : undefined, buffer: true }, left); }
+    }
+  };
 
   // ------------------------------------------------------------ the match (or the lobby)
   const brainFor = (a, info) => {
@@ -802,7 +814,7 @@ export function createRoom(cfg = {}) {
         if (s.leaving) s.letGo = true;
         inputs.push(q);
       }
-      if (!hold) { cap.begin(seats.length); step(); }
+      if (!hold) { cap.begin(seats.length); step(); } else holdPresses();
       // the frame
       const body = new Writer(256);
       let flags = hold ? 1 : 0;
@@ -861,6 +873,7 @@ export function createRoom(cfg = {}) {
       retryBench();
       holds.take(tick);
       for (let i = 0; i < seats.length; i++) if (fr.seats[i].kind === 'human') seats[i].src.push(fr.seats[i].input, world.time);
+      if (hold) holdPresses();
       if (!hold) {
         rep.feed(fr);
         step();

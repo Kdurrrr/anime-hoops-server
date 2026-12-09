@@ -15,6 +15,8 @@ import { zoneWear } from '../../fx/zonewear.js';
 import { definePose, pose, H } from '../../anim/pose.js';
 import { ID, IDS, PALETTE as C, OBSERVE, LIB, DRUMS } from './config.js';
 import { playOf } from './play.js';
+import { registerUlt } from '../../live/ult.js';
+import { ULT_KIT } from './live.js';
 
 const TAU = Math.PI * 2, HEAD = 3.4, CHEST = 2.6;
 const W2S = (x, y, z = 0) => ({ x: Math.round(x * PPF), y: Math.round((y - z * HZ) * PPF) });
@@ -146,16 +148,19 @@ function profile(gear = 'defense', awake = false) {
         : { cols: awake ? [C.lavender, C.white] : [C.gold, C.white], thick: [0.2, 0.5 * k], pulse: 1.6, protrude: [1, 2.5 * k], alpha: [0.35, 0.85], add: true },
       light: { col: def ? C.red : awake ? C.white : C.gold, r: [1, 1.5 * k], k: [0.05, 0.2] },
     },
-    comps: [
-      { type: 'emit', def: def ? 'rubberman.mote' : 'rubberman.gold', rate: [1, 5 * k], at: 'ring', r: 0.9, z: [0.4, 2.6], clock: 'fast' },
-      ...(def ? [{ type: 'ring', period: 1.4, n: 1, r0: 0.6, r1: [1.0, 1.2], w: 0.04, col: C.deep, alpha: [0.2, 0.5] }] : []),
-      ...(awake ? [
-        { type: 'emit', def: 'rubberman.cloud', rate: [3, 9], at: 'shoulders', clock: 'med' },
-        { type: 'emit', def: 'rubberman.gold', rate: [1, 4], at: 'body', clock: 'fast' },
-        { type: 'ring', period: 1.2, n: 2, r0: 0.5, r1: [1.2, 1.5], w: 0.03, col: C.lavender, alpha: [0.2, 0.55] },
-      ] : []),
+    // (q14) aura family ORGANIC from the SHOULDERS: soft rubbery limbs with a round end (tip 'bulb'), low tension so
+    // they wobble and bounce (fast springy sway, quick extend, slow retract), curling up; red and firm on defense,
+    // gold on offense, white cloud shaded lavender awakened, with an ATMOSPHERIC cloud mist rolling at his feet. Not
+    // tentacles (no point, no hook): rubber.
+    family: [
+      { type: 'organic', n: awake ? [2, 4] : def ? [1, 2] : [1, 3], roots: 'shoulders', len: awake ? [0.9, 1.7] : [0.6, 1.2], thick: [3, 2], segs: 7, sway: 0.5, swayFreq: 1.8, cycle: [1.0, 1.6], extend: 0.18, retract: 0.3, tension: 0.35, curl: 0.4, up: 0.6, tip: 'bulb', lag: 0.9,
+        cols: awake ? [C.white, C.lavender, '#8f7fbf'] : def ? [C.red, C.deep, DARK] : [HOT, C.gold, '#a8641c'], front: 0.45 },
+      { type: 'atmospheric', mist: awake ? { n: [2, 5], r: [0.6, 1.1], spread: 1.0, col: C.white, density: [0.18, 0.4], drift: 0.25, life: [1.0, 1.8], h: 0.2 } : null, smoke: null, ghost: null,
+        light: { col: def ? C.red : awake ? C.white : C.gold, r: [0.8, 1.3], k: [0.03, awake ? 0.1 : 0.06] }, front: 0.25 },
     ],
-    trail: { style: 'thread', joint: 'body', cols: awake ? [C.white, C.lavender, C.gold] : def ? [C.red, C.deep, DARK] : [C.white, HOT, C.gold], core: C.white, width: 0.18, life: 0.25, minSpeed: 6, maxSpeed: 14, k: [0.2, 1] },
+    states: { idle: 0.4, walk: 0.55, sprint: 0.9, dribble: 0.65, ability: 1, awakened: 0.45 },
+    comps: [],
+    trail: { style: 'ribbon', joint: 'body', cols: awake ? [C.white, C.lavender, C.gold] : def ? [C.red, C.deep, DARK] : [C.white, HOT, C.gold], core: C.white, width: 0.18, life: 0.25, minSpeed: 6, maxSpeed: 14, k: [0.2, 1] },
     motion: { accel: { thr: 24, every: 0.12, acts: [{ v: def ? 'rubberman.ghost' : 'rubberman.ghostW', n: 1 }, { v: 'rubberman.mote', n: 2, z: 1 }] } },
     react: { footPlant: [{ v: def ? 'rubberman.mote' : 'rubberman.gold', n: 2, z: 0.2 }] },
     impacts: IMPACTS,
@@ -177,6 +182,9 @@ export function installFx(anime) {
   const fx = anime.fx, layer = anime.layer, v2 = fx?.v2, v3 = fx?.v3;
   if (!fx || !layer || !v2) return null;
   defineAll();
+  // (q14) his live ultimate overlay (live.js ULT_KIT): registered here, the page only
+  let ultOff = null;
+  try { ultOff = registerUlt(ID, ULT_KIT); } catch (e) { layer.report?.(e, 'rubberman ult'); }
   const PROFS = { def: profile('defense'), off: profile('offense'), awake: profile('offense', true) }, PROFZ = zoneProfile();
   const Vis = layer.visibility;
   const seen = (p) => !p || !Vis?.view ? true : Vis.view(p) > 0.01;
@@ -478,6 +486,6 @@ export function installFx(anime) {
 
   return {
     zones: zw,
-    off: () => { offCue?.(); offBus?.(); for (const r of recs.values()) { r.au?.detach?.(); r.z?.detach?.(); } recs.clear(); zw?.off(); for (const tr of trails) tr?.stop?.(); trails.clear(); marks.length = 0; },
+    off: () => { ultOff?.(); offCue?.(); offBus?.(); for (const r of recs.values()) { r.au?.detach?.(); r.z?.detach?.(); } recs.clear(); zw?.off(); for (const tr of trails) tr?.stop?.(); trails.clear(); marks.length = 0; },
   };
 }

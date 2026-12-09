@@ -62,18 +62,24 @@
 //                       refuses to copy from an athlete whose live instance of it is a stolen one ('stolen instance')
 import { FOLLOWUP_WINDOW, REJECT_LOCK, DEV } from '../balance.js';
 import { acquire, revalidate } from './targeting.js';
+import { cutMove } from './moves.js';
 
 // ---------------------------------------------------------------- refusal text (directive 09 §16.7)
 // reason code -> a short human sentence (a reason that is already a sentence, a Style's toast, is kept as it is)
 const TEXT = {
-  'need ball': 'no possession', 'have ball': 'not with the ball', 'no carrier': 'no opposing ball carrier', 'no ball': 'your team has no ball',
+  'need ball': 'requires possession', 'have ball': 'not with the ball', 'no carrier': 'no opposing ball carrier', 'no ball': 'your team has no ball',
   'no loose ball': 'no loose ball', used: 'no uses left', stunned: 'stunned', down: 'down', sealed: 'abilities sealed', busy: 'busy with another move',
-  wait: 'paused', 'dead ball': 'dead ball', 'not awakened': 'not awakened', 'wrong half': 'outside the area (attacking half)',
+  wait: 'paused', 'dead ball': 'dead ball', 'not awakened': 'requires Awakening', 'wrong half': 'outside the area (attacking half)',
   'not on defense': 'outside the area (defending half)', 'not in air': 'must be in the air', 'in air': 'in the air', shooting: 'mid-shot',
   'no target': 'no target in range', cinematic: 'in a cinematic', 'no control': 'no control (stunned or scripted)', reserved: 'in a team move',
   'ball reserved': 'the ball is in a team move', 'no style': 'no Style', empty: 'empty slot', 'no defender': 'no defender in range',
-  'no teammate': 'no teammate to pass to', 'too far': 'too far', 'no shot': 'nobody is shooting', 'no pass': 'no pass to read',
+  'no teammate': 'requires a teammate', 'too far': 'outside finishing range', 'no shot': 'nobody is shooting', 'no pass': 'no pass to read',
   stolen: 'stolen', 'stolen instance': 'a stolen move', 'not an opponent': 'not an opponent', 'no history': 'no move to take',
+  // request 14 §16 (F-E): the readable sentences the spec names, and the layer gates' words
+  'no aerial': 'requires an airborne basketball', 'no air ball': 'requires an airborne basketball', 'no hoop': 'no basket to attack',
+  'followup expired': 'follow-up expired', challenge: 'in a challenge', 'pass it in': 'pass it in first', frozen: 'time is frozen',
+  'out of range': 'outside finishing range', 'no free ball': 'no loose ball', 'nobody met': 'nobody met (the move still ran)', 'window expired': 'window expired: nothing came',
+  gone: 'the target is gone', 'got away': 'the target got away',
 };
 // a human sentence for a refusal; st (the ability's counters) gives the seconds left on a cooldown
 export function refusalText(reason, st = null) {
@@ -87,6 +93,30 @@ const WAIT_CONDS = new Set(['state', 'busy', 'slot', 'requires.airborne', 'requi
 // the press buffer's length when a caller passes buffer: true and no play layer gives parity input.buffer
 // (adaptation: the directive suggests 80-150 ms; = parity input.buffer)
 export const ABILITY_BUFFER = 0.15;
+// request 14 §16 (F-B): the default acquisition window - a buffered press refused because the somebody it needs (the
+// man in front, a holder, a shooter, a ball in the air, a team-mate) is not there YET waits this long for him, then
+// is dropped with the refusal shown. Bounded, sim time; it never waits out a cooldown (the fire re-checks every gate).
+// A def's acquire.window wins (0 = never wait); adaptation: the 8 audited Styles of directive 09 use 0.25-0.35 s.
+export const ACQUIRE_WINDOW = 0.3;
+// request 14 §17 (F-F): a press in the last CINE_TAIL s (real time, layer.pausedLeft) of a cinematic is held and fires
+// when the pause ends (through every gate, cooldowns included); earlier presses are refused 'cinematic' on the slot
+// (never an action seconds later: core/layer.js pausedPress). Adaptation.
+export const CINE_TAIL = 0.5;
+// request 14 s.17 (n113 / n119 / n129 / n87, n71): the longest a buffered press waits for the landing when it was
+// refused 'in the air' (a whole jump: load 0.1 + air + land 0.1 s, parity jump.*), and for the end of a play action
+// whose matrix cell is B ("buffer until it ends": a crossover's burst), counted from the press. Adaptation, sim time.
+export const LANDING_WAIT = 1.2;
+export const BUSY_WAIT = 0.8;
+// a check() refusal that means "nobody / nothing to act on yet" (a Style's toast or a short code), not a spot, a
+// state or a rule: those wait the acquisition window. Spots (hoop, line, half, side, paint), protections, history
+// ("just used", "lost the ball") and possession refusals never wait.
+const NEEDS_BODY = /(in ?front|close|nearby|near you|in range|too far away|nobody|no ?one|no opponent|no enemy|no target|notarget|no defender|no shooter|no shot|no pass|no holder|no carrier|no ball (holder|carrier|handler)|no loose|no free ball|no aerial|no air|team-?mate|enemy|opponent|defender|shooter|holder|handler|carrier|someone|somebody|to (pull|confuse|mark|pillage|rebound|dismantle|follow)|in the air|must be shot|must have been (just )?(shot|passed)|just been shot)/i;
+const NOT_BODY = /(hoop|rim\b|line|court|half|side of|paint|arc\b|corner|protected|iframes|moving|used|ability|lost the ball|seconds|dribbling|ragdolled|must have (the )?ball!|need the ball|must have ball|not usable|must not|you must)/i;
+const LANDING = new Set(['in air', 'in the air']);
+// a Style's resolve failures that mean "the target left before the move acted" (with a stale target at the resolve -
+// targeting.js revalidate - that could not be re-acquired): a limited use is given back (request 14 n77)
+const LOST = new Set(['gone', 'got away', 'target gone', 'target lost']);
+export const needsBody = (reason) => typeof reason === 'string' && NEEDS_BODY.test(reason) && !NOT_BODY.test(reason);
 const REJECT_RING = 64;
 
 export const SLOTS = ['a1', 'a2', 'a3'];
@@ -115,6 +145,9 @@ export function registerAbility(def) {
     kind, phases, commitAt, resolveAt,
     requires: { ball: 'any', half: null, awakened: kind === 'awakened' || kind === 'ultimate', airborne: null, live: true, notShooting: true, ...(def.requires || {}) },
   };
+  // (request 14 n77: a move with a limited number of uses re-acquires a target that went stale before its resolve -
+  // the def's own target.reacquire wins)
+  if (Number.isFinite(A.uses) && A.target && A.target.kind !== 'none' && A.target.reacquire === undefined) A.target = { ...A.target, reacquire: true };
   if (ABILITIES.has(A.id) && !DEV.on) (globalThis.console || {}).warn?.(`[anime] ability ${A.id} registered again (replaced)`);
   ABILITIES.set(A.id, A);
   return A;
@@ -350,7 +383,12 @@ export function createAbilities(layer) {
       if (!target) return { ok: false, reason: ab.target?.noTarget || 'no target', ab, cond: 'target', st };
       if (ab.check) {
         const r = ab.check(makeCtx({ p, ab, slot, target, intent, data: {}, t: 0, phaseIdx: 0, phaseT: 0, cleanups: [], borrowed }));
-        if (r) { const reason = String(r); return { ok: false, reason, ab, target, cond: SLOT_WORDS.has(reason) ? 'slot' : 'check', st }; }
+        if (r) {
+          const reason = String(r);
+          // (request 14 F-D: a reactive window's "the trigger is not here yet" opens the window instead)
+          if (ab.window && (ab.window.reasons || []).includes(reason) && !intent?.noWindow) return { ok: true, ab, target, borrowed, watch: reason };
+          return { ok: false, reason, ab, target, cond: SLOT_WORDS.has(reason) ? 'slot' : 'check', st };
+        }
       }
       return { ok: true, ab, target, borrowed };
     },
@@ -380,6 +418,30 @@ export function createAbilities(layer) {
     setBuffer(p, s) { const rec = p?.anime?.layer === layer ? p.anime : p ? layer.rec(p) : null; if (rec) rec.abBufLife = Math.max(0, +s || 0); return !!rec; },
     buffered(p) { const B = p?.anime?.abBuf; return B ? { slot: B.slot, t0: B.t0, until: B.until, reason: B.reason, cond: B.cond, id: B.id } : null; },
     clearBuffer(p, why = 'cleared') { const rec = p?.anime; if (!rec?.abBuf) return false; dropBuffer(p, rec, why); return true; },
+    // request 14 F-E: a press the layer refused before the ability was asked (a gate: a challenge, an inbound, a team
+    // move; a cinematic): the readable text on the slot and in the rejection log. quiet (a cinematic's presses are its
+    // skip keys): still answered - every press answers (request 14) - but the 'ability:fail' carries no ab (the
+    // Styles' fizzle sounds key on e.ab) and quiet: true, and the slot is not locked
+    refuseGate(p, slot, reason, { cond = 'gate', quiet = false } = {}) {
+      const rec = p?.anime, text = refusalText(reason);
+      if (!rec || rec.layer !== layer || !rec.slots[slot]) { bus.emit('ability:fail', { who: p, ab: null, slot, reason, text, cond, rejected: true, ...(quiet ? { quiet: true } : {}) }); return { reason, text, cond }; }
+      const c = { reason, cond, ab: getAbility(rt.current(p, slot)) };
+      if (quiet) {
+        rec.slots[slot].lastFail = { reason, text, cond, t: layer.now(), id: c.ab?.id || null };
+        bus.emit('ability:fail', { who: p, ab: null, abId: c.ab?.id || null, slot, reason, text, cond, rejected: true, quiet: true });
+      } else refuse(p, rec, slot, c, text);
+      return { reason, text, cond };
+    },
+    // request 14 F-F: hold a press the layer can't take yet (the last moment of a cinematic) in the press buffer; it
+    // fires when layer.check passes (the pause over) through every gate - cooldowns included - or is dropped. -> bool
+    hold(p, slot, intent = {}, reason = 'cinematic', life = defaultBuffer()) {
+      const rec = p?.anime;
+      if (!rec || rec.layer !== layer || !rec.slots[slot] || !rec.style) return false;
+      const now = layer.now(), id = rt.current(p, slot);
+      rec.abBuf = { slot, intent: { ...intent, buffer: false }, t0: now, until: now + life, life, reason, cond: 'gate', id, hold: reason };
+      bus.emit('ability:buffer', { who: p, ab: getAbility(id), slot, state: 'buffered', reason, text: refusalText(reason), cond: 'gate', life });
+      return true;
+    },
   };
   rt.startRun = (p, slot, c, intent) => startRun(p, p.anime, slot, c, intent);
 
@@ -415,11 +477,17 @@ export function createAbilities(layer) {
     const base = typeof want === 'number' ? want : want === true ? defaultBuffer() : rec.abBufLife || 0;
     if (!(base > 0) || !c.ab) return 0;
     const acq = c.ab.acquire || {};
+    if (c.cond === 'requires.airborne' && LANDING.has(c.reason) && c.ab.acquire !== false) return Math.max(base, acq.window ?? ACQUIRE_WINDOW);
     if (WAIT_CONDS.has(c.cond)) return base;
     if (c.cond === 'cooldown') return c.st && c.st.cd <= base + 1e-9 ? base : 0;
     if (c.cond === 'requires.ball' && c.reason === 'need ball' && layer.play?.ballIncoming?.(p)) return base;   // catch -> ability
-    if (c.cond === 'target') return Math.max(base, acq.window ?? 0);
-    if (c.cond === 'check' && (acq.reasons || []).includes(c.reason)) return Math.max(base, acq.window ?? 0);
+    // (request 14 F-B: a target / a "needs somebody" check waits ACQUIRE_WINDOW unless the def says otherwise)
+    const win = c.ab.acquire === false ? 0 : acq.window ?? ACQUIRE_WINDOW;
+    if (c.cond === 'target') return Math.max(base, win);
+    if (c.cond === 'check' && (acq.reasons || []).includes(c.reason)) return Math.max(base, win);
+    if (c.cond === 'check' && needsBody(c.reason)) return Math.max(base, win);
+    // (a ground move pressed in the air - the end of a jump - waits for the landing as long; never fired in the air)
+    if ((c.cond === 'check' || c.cond === 'slot') && LANDING.has(c.reason)) return Math.max(base, win);
     return 0;
   }
   function defaultBuffer() { try { return layer.play?.P ? layer.play.P('input.buffer') : ABILITY_BUFFER; } catch { return ABILITY_BUFFER; } }
@@ -448,14 +516,38 @@ export function createAbilities(layer) {
       return;
     }
     B.reason = c.reason; B.cond = c.cond || 'gate';
+    // (request 14 F-F: a press held through a cinematic's last moment waits while the pause lasts - the tail only: a
+    // new cinematic (more than the tail left) drops it - and gets its full buffer once the pause is over)
+    if (B.hold === 'cinematic' && c.reason === 'cinematic') {
+      if (layer.pausedLeft?.() > CINE_TAIL + 1e-9) { dropBuffer(p, rec, 'cinematic', { reason: 'cinematic', cond: 'gate' }); return; }
+      B.until = Math.max(B.until, now + (B.life ?? defaultBuffer()));
+      return;
+    }
+    // (request 14 s.17, bounded waits that outlast the plain buffer: a press refused 'in the air' waits for the
+    // landing - up to LANDING_WAIT s after the press; one refused 'busy' by a play action whose matrix cell is B
+    // (buffer until it ends: a crossover) waits for that action's end - up to BUSY_WAIT s. Each is re-checked every
+    // substep and fires the moment it is legal, through every gate)
+    if (B.until - now < defaultBuffer() + 1e-9) {
+      if (LANDING.has(c.reason)) B.until = Math.max(B.until, Math.min(B.t0 + LANDING_WAIT, now + defaultBuffer()));
+      else if (c.reason === 'busy' && (c.ab?.id || B.id)) {
+        const w = waitLeftOf(p, c.ab?.id || B.id);
+        if (w > 0) B.until = Math.max(B.until, Math.min(B.t0 + BUSY_WAIT, now + w + defaultBuffer()));
+      }
+    }
     if (now > B.until + 1e-9) dropBuffer(p, rec, 'expired', { reason: c.reason, cond: c.cond || 'gate', st: c.ab ? rec.abil.get(cooldownKey(c.ab.id)) : null });
+  }
+  // the play layer's buffer cell for this ability's slot (play/actions.js waitLeft; 'ability:' = play/contracts.js
+  // ABILITY_PREFIX - core never imports the play layer)
+  function waitLeftOf(p, id) {
+    const pl = layer.play && !layer.play.disposed ? layer.play : null;
+    try { return pl?.actions?.waitLeft ? +pl.actions.waitLeft(p, 'ability:' + id) || 0 : 0; } catch (e) { layer.report(e, 'waitLeft'); return 0; }
   }
   // the rejection log (dev): every refused press, from here, the layer's gates and meters, and the play layer's
   // actions ('act:fail') - with the condition that failed
   const ring = [];
   const logRefusal = (e, src) => {
     const who = e.who;
-    ring.push({ t: +(e.t ?? layer.now()).toFixed(4), who: who?.anime?.key ?? who?.name ?? null, name: who?.name ?? null, ability: e.ab?.id ?? e.act ?? null, slot: e.slot ?? null,
+    ring.push({ t: +(e.t ?? layer.now()).toFixed(4), who: who?.anime?.key ?? who?.name ?? null, name: who?.name ?? null, ability: e.ab?.id ?? e.abId ?? e.act ?? null, slot: e.slot ?? null,
       reason: e.reason ?? null, text: e.text ?? refusalText(e.reason), cond: e.cond ?? (src === 'play' ? `play.${e.cell ?? 'check'}` : e.slot === 'zone' || e.slot === 'awaken' ? 'meter' : 'gate'), src, repeat: !!e.repeat });
     if (ring.length > REJECT_RING) ring.splice(0, ring.length - REJECT_RING);
   };
@@ -482,6 +574,20 @@ export function createAbilities(layer) {
       if (fromOverride && fromOverride.consumeAt === 'activate') useOverride(p, rec, slot, fromOverride);
       rec.runs.push(run);
       rec.runs.sort((a, b) => SLOT_ORDER[a.slot] - SLOT_ORDER[b.slot] || a.id - b.id);
+      // (request 14 F-D: a reactive window - the cost is paid now, the move starts when its trigger comes: stepWatch)
+      if (c.watch) {
+        const now = layer.now(), dur = Math.max(0, +(typeof ab.window.dur === 'function' ? ab.window.dur(p) : ab.window.dur) || 0);
+        run.watch = { t0: now, until: now + dur, reason: c.watch };
+        run.watched = true; run.free = true;
+        commit(run);
+        bus.emit('ability:window', { who: p, ab, slot, state: 'open', dur, reason: c.watch, run, ...mark(run) });
+        // (the press's answer: held in the window - the same event a buffered press gets)
+        bus.emit('ability:buffer', { who: p, ab, slot, state: 'window', reason: c.watch, text: refusalText(c.watch), cond: 'window', life: dur });
+        return { ok: true, run, window: true };
+      }
+      // (request 14 F-G: a harmless engine move still playing - a fake, a jab, a reach's recovery, a pass's follow-
+      // through - is cut: the ability takes the body; moveBusy() refused the moves that own it)
+      if (p.move && !p.move.dribble) cutMove(p);
       try { ab.start?.(run.ctx); } catch (e) { layer.report(e, `${ab.id} start`); }
       bus.emit('ability:start', { who: p, ab, slot, target: c.target, run, ...mark(run) });
       // (styles4-p3: a listener may call the run off at its start - REFEREE's Technical: nothing is entered or spent)
@@ -514,7 +620,7 @@ export function createAbilities(layer) {
             if (st.cd <= 1e-9) { st.charges++; st.cd = st.charges < st.chargesMax ? st.cdMax : 0; }
           }
         }
-        if (rec.abBuf) { try { stepBuffer(p, rec); } catch (e) { rec.abBuf = null; layer.report(e, 'ability buffer'); } }
+        if (rec.abBuf) { try { stepBuffer(p, rec); } catch (e) { layer.report(e, 'ability buffer'); try { dropBuffer(p, rec, 'error'); } catch { rec.abBuf = null; } } }
         if (rec.suppressed?.size) expireSuppressions(p, rec);
       }
     },
@@ -781,6 +887,17 @@ export function createAbilities(layer) {
       // a status on someone, sourced from this ability (ends with it when the status says endWith: true)
       apply(q, def) { const s = layer.status.apply(q, { source: ab.id, by: p, ...def }); if (s && def.endWith) run.cleanups.push(() => layer.status.remove(q, s.id, 'ability end')); return s; },
       fail(reason) { return { ok: false, reason }; },
+      // request 14 F-C: a move that ran (it resolved ok) but met nobody to act on - the whiff policy applies once, as a
+      // failed resolve's would ('ability:fail' with open: true; the slot says so)
+      whiff(reason = 'nobody met') {
+        if (run.whiffed) return false;
+        run.whiffed = true;
+        whiff(p, ab);
+        const S = p.anime?.slots?.[run.slot];
+        if (S) S.lastFail = { reason, text: refusalText(reason), cond: 'whiff', t: layer.now(), id: ab.id };
+        bus.emit('ability:fail', { who: p, ab, slot: run.slot, reason, run, open: true, ...mark(run) });
+        return true;
+      },
     };
     return ctx;
   }
@@ -841,9 +958,37 @@ export function createAbilities(layer) {
     if (ab.cancelIf) { const r = ab.cancelIf(run.ctx); if (r) return String(r); }
     return null;
   }
+  // request 14 §16 F-D (def.window = { dur, reasons }): a reactive ability pressed before its trigger (no shot yet, no
+  // miss, no pass) opens a window instead of being refused. The cost is paid as it opens (the commit); the run holds
+  // nobody (free: move, dribble, use another ability); every substep the ability's own check() is asked again and the
+  // first time it passes (and nothing else runs) the move starts exactly as a press at that moment would. A window
+  // that ends with nothing to react to expires through the whiff rule ('ability:window' open / fired / expired).
+  function stepWatch(run, h) {
+    const { p, ab } = run, rec = p.anime, W = run.watch;
+    run.t += h;
+    if (layer.status.noControl(p) || p.down) { bus.emit('ability:window', { who: p, ab, slot: run.slot, state: 'expired', why: 'stunned', run, ...mark(run) }); run.ctx.whiff('window expired'); endRun(run, 'interrupted'); return; }
+    let r = null;
+    try { r = checkRequires(ab.requires, p, layer) || (ab.check ? ab.check(run.ctx) : null); } catch (e) { layer.report(e, `${ab.id} window check`); r = 'error'; }
+    const other = rec.runs.some((x) => x !== run && !x.done && !x.ab.overlap && !x.free);
+    if (!r && !other) {
+      run.watch = null; run.watched = false; run.free = false; run.t = 0; run.phaseT = 0;
+      if (p.move && !p.move.dribble) cutMove(p);
+      try { ab.start?.(run.ctx); } catch (e) { layer.report(e, `${ab.id} start`); }
+      bus.emit('ability:start', { who: p, ab, slot: run.slot, target: run.target, run, window: true, ...mark(run) });
+      bus.emit('ability:window', { who: p, ab, slot: run.slot, state: 'fired', after: layer.now() - W.t0, run, ...mark(run) });
+      if (!run.done) enterPhase(run, 0);
+      return;
+    }
+    if (layer.now() >= W.until - 1e-9) {
+      bus.emit('ability:window', { who: p, ab, slot: run.slot, state: 'expired', why: 'time', run, ...mark(run) });
+      run.ctx.whiff('window expired');
+      endRun(run, 'expired');
+    }
+  }
   function stepRun(run, h) {
     if (run.done) return;
     const { p, ab } = run;
+    if (run.watch) { stepWatch(run, h); return; }
     if (!run.committed) {
       const why = cancelReason(run);
       if (why) { cancelRun(run, why); return; }
@@ -872,8 +1017,9 @@ export function createAbilities(layer) {
     let res;
     let stale = revalidate(p, run.target, ab.target, layer.engine);
     if (stale && reacquire(run)) stale = null;
+    const lost = !!stale;
     stale = stale || (ab.requires.live && !layer.engine.isLive() ? 'dead ball' : null);
-    if (stale) res = { ok: false, reason: stale };
+    if (stale) res = { ok: false, reason: stale, lost };
     else {
       try { res = ab.resolve ? ab.resolve(run.ctx) : { ok: true }; } catch (e) { layer.report(e, `${ab.id} resolve`); res = { ok: false, reason: 'error' }; }
     }
@@ -889,8 +1035,12 @@ export function createAbilities(layer) {
     bus.emit('ability:resolve', { who: p, ab, slot: run.slot, ok: !!res.ok, result: res.result ?? null, target: run.target, run, ...mark(run) });
     if (!res.ok) {
       whiff(p, ab);
-      rec.slots[run.slot] && (rec.slots[run.slot].lastFail = { reason: res.reason || 'missed', t: layer.now(), id: ab.id });
-      bus.emit('ability:fail', { who: p, ab, slot: run.slot, reason: res.reason || 'missed', run, ...mark(run) });
+      // (request 14 n77: the target left before the move could act - it never really tried, so a limited use comes
+      // back; a real miss keeps the def's whiff policy)
+      const kept = targetLost(res) && refundUse(p, rec, ab, run);
+      const text = refusalText(res.reason || 'missed') + (kept ? ' (use kept)' : '');
+      rec.slots[run.slot] && (rec.slots[run.slot].lastFail = { reason: res.reason || 'missed', text, cond: 'whiff', t: layer.now(), id: ab.id });
+      bus.emit('ability:fail', { who: p, ab, slot: run.slot, reason: res.reason || 'missed', run, ...(kept ? { useKept: true, text } : {}), ...mark(run) });
     }
     // a chain stage: the chain decides what comes next
     const C = STAGE_OF.get(ab.id);
@@ -927,6 +1077,20 @@ export function createAbilities(layer) {
     if (why !== 'reset') rt.startCooldown(p, chain.stages[0], cd, false);
     bus.emit('chain:end', { who: p, chain: chain.id, stage: st.stage, why, cooldown: cd, borrowed: st.borrowed });
   }
+  // a resolve that failed because its target left (a stale target - targeting.js revalidate - that could not be
+  // re-acquired, or a Style's resolve reporting { lost: true } / one of these reasons): not a miss
+  function targetLost(res) { return !!res && (res.lost === true || LOST.has(res.reason)); }
+  // give back the use a limited move spent at its commit (its own counter and its use group's), unless the whiff
+  // policy already did ('refund'); -> true if a use came back
+  function refundUse(p, rec, ab, run) {
+    if ((ab.whiff ?? 'full') === 'refund' || run.borrowed) return false;
+    const st = rt.stateOf(p, ab), G = useGroupOf(ab.id);
+    let back = false;
+    if (Number.isFinite(st.usesMax) && st.uses < st.usesMax) { st.uses = Math.min(st.usesMax, st.uses + 1); back = true; }
+    if (G && G.spend === 'commit' && G.spendOn.includes(ab.id) && groupState(rec, G).left < groupState(rec, G).max) { changeUses(p, G.id, 1, 'refund'); back = true; }
+    if (back) bus.emit('ability:refund', { who: p, ab, slot: run.slot, why: 'target lost', uses: st.uses, run, ...mark(run) });
+    return back;
+  }
   // what a whiffed resolve costs: 'full' (the cooldown runs), 'refund' (nothing), { cooldown: s } (a short one)
   function whiff(p, ab) {
     const st = rt.stateOf(p, ab), w = ab.whiff ?? 'full';
@@ -947,7 +1111,8 @@ export function createAbilities(layer) {
   function endRun(run, why) {
     if (run.done) return;
     run.done = true;
-    try { run.ab.end?.(run.ctx, why); } catch (e) { layer.report(e, `${run.ab.id} end`); }
+    // (a reactive window that never fired: the Style's start never ran, so neither does its end)
+    if (!run.watched) try { run.ab.end?.(run.ctx, why); } catch (e) { layer.report(e, `${run.ab.id} end`); }
     for (const fn of run.cleanups.splice(0).reverse()) { try { fn(why); } catch (e) { layer.report(e, `${run.ab.id} cleanup`); } }
     const rec = run.p.anime, S = rec?.slots?.[run.slot];
     if (run.committed && run.overrideRef && run.overrideRef.consumeAt === 'end' && S?.override === run.overrideRef) useOverride(run.p, rec, run.slot, run.overrideRef);
@@ -977,6 +1142,8 @@ export function createAbilities(layer) {
     const S = rec.slots[slot], f = S.followup;
     if (!f) return;
     S.followup = null;
+    // (request 14 F-E: a window that ran out says so on the slot - "follow-up expired" - not a silent swap back)
+    if (why === 'time') S.lastFail = { reason: 'followup expired', text: refusalText('followup expired'), cond: 'followup', t: layer.now(), id: f.id };
     bus.emit('followup:expire', { who: p, ab: getAbility(f.id), from: getAbility(f.from), slot, why, borrowed: f.borrowed, chain: f.chain });
     if (f.chain && rec.chains?.has(f.chain)) endChain(p, rec, CHAINS.get(f.chain), why === 'time' ? 'expired' : why === 'replaced' ? 'replaced' : 'expired');
   }

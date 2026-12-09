@@ -54,6 +54,13 @@ export const SCRIPTS = {
     if (f && slot === 0 && tick % 30 === 15) f.pressed |= 8192;
     return f;
   },
+  // 'awaken', and seat 0 also taps C every 9 ticks (request 14 s.17: presses inside the hold are answered in the hold
+  // ticks - refused early, held in its last moment - the same on every replica; q14-activation3)
+  awakenPress: (tick, slot) => {
+    const f = SCRIPTS.awaken(tick, slot);
+    if (f && slot === 0 && tick % 9 === 4) f.pressed |= 512;
+    return f;
+  },
   // a long session (tools/mp-hunt.mjs): every seat plays like a person mashing the whole keyboard - moves, shots,
   // fakes, passes, dribbles, C V B, the Zone, the Awakening, the mouse, and the Copycat menu's digits
   hunt: (tick, slot) => {
@@ -75,6 +82,14 @@ function poke(room, pokes, tick) {
   }
 }
 
+// job.watch: the Styles layer's events of these types, recorded with the tick, the seat and what they said (the
+// same list on the authority and a replica = the same answers)
+function watchBus(room, types, out) {
+  for (const ty of types || []) room.sim.layer.bus.on(ty, (e) => {
+    const k = room.seats.findIndex((s) => s.athlete === e.who);
+    out.push([room.tick, ty, k, e.slot ?? null, e.reason ?? null, e.state ?? null, e.ab?.id ?? null, !!room.sim.hold.left]);
+  });
+}
 function noteHold(room, list, tick) {
   const H = room.sim.hold;
   if (H.count > list.length) list.push({ tick, kind: H.kind, name: H.name, total: H.total, start: H.startTick });
@@ -86,7 +101,8 @@ export function author(job) {
   const now = job.clock || (() => performance.now());
   const room = createRoom({ ...job.cfg, authority: true });
   const script = SCRIPTS[job.script || 'none'], ctl = [...(job.controls || [])];
-  const frames = [], hashes = [], events = [], holdList = [], sizeLog = [], track = {};
+  const frames = [], hashes = [], events = [], holdList = [], sizeLog = [], track = {}, watched = [];
+  watchBus(room, job.watch, watched);
   let prev = room.seats.map((s) => s.controller), ms = 0, bytes = 0, maxBytes = 0, holdTicks = 0, v0 = room.view();
   for (let i = 0; i < job.ticks; i++) {
     const tick = room.tick;
@@ -112,7 +128,7 @@ export function author(job) {
   }
   const v = room.view();
   const out = {
-    frames, hashes, events, holdTicks, holds: room.sim.hold.count, holdList, sizeLog, track, seats: room.seats.map((x) => ({ slot: x.slot, team: x.team, pos: x.pos, styleId: x.styleId, controller: x.controller, name: x.name })), teamSize: room.teamSize, rosterCheck: room.sim.play.roster?.check?.() || [],
+    frames, hashes, events, holdTicks, holds: room.sim.hold.count, holdList, sizeLog, track, watched, seats: room.seats.map((x) => ({ slot: x.slot, team: x.team, pos: x.pos, styleId: x.styleId, controller: x.controller, name: x.name })), teamSize: room.teamSize, rosterCheck: room.sim.play.roster?.check?.() || [],
     stats: { ticks: room.tick, msPerTick: ms / frames.length, bytesPerTick: bytes / frames.length, maxBytes, leaks: room.leaks, byOp: room.captureStats.byOp, aiErrors: room.aiErrors.length, errors: room.errors.slice(0, 5), score: v.score, state: v.state, over: room.over, viewBytes: JSON.stringify(v).length, possTeam: v.possTeam, clock: v.clock },
   };
   room.dispose();
@@ -130,7 +146,8 @@ export async function replica(job) {
     room.sim.layer.paused = () => true;
     room.sim.director.present = true;
   }
-  const hashes = [], events = [], progress = [], holdList = [], sizeLog = [];
+  const hashes = [], events = [], progress = [], holdList = [], sizeLog = [], watched = [];
+  watchBus(room, job.watch, watched);
   let prev = room.seats.map((s) => s.controller), ffMs = 0, applyMs = 0, holdTicks = 0, nSeats = room.seats.length;
   const frames = job.frames.map((f) => (f instanceof Uint8Array ? f : new Uint8Array(f)));
   const joinAt = job.joinAt || 0;
@@ -154,7 +171,7 @@ export async function replica(job) {
     if (room.seats.length !== nSeats) { nSeats = room.seats.length; sizeLog.push([tick, nSeats]); }
     if ((tick + 1) % (job.hashEvery || 60) === 0) hashes.push([tick, room.hash()]);
   }
-  const out = { hashes, events, progress, ffMs, applyMs: applyMs / Math.max(1, frames.length - joinAt), ticks: room.tick, holdTicks, holds: room.sim.hold.count, holdList, errors: room.errors.slice(0, 5), score: room.view().score, sizeLog, seats: room.seats.map((x) => ({ slot: x.slot, team: x.team, pos: x.pos, styleId: x.styleId, controller: x.controller, name: x.name })), teamSize: room.teamSize };
+  const out = { hashes, events, watched, progress, ffMs, applyMs: applyMs / Math.max(1, frames.length - joinAt), ticks: room.tick, holdTicks, holds: room.sim.hold.count, holdList, errors: room.errors.slice(0, 5), score: room.view().score, sizeLog, seats: room.seats.map((x) => ({ slot: x.slot, team: x.team, pos: x.pos, styleId: x.styleId, controller: x.controller, name: x.name })), teamSize: room.teamSize };
   room.dispose();
   return out;
 }

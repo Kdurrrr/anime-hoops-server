@@ -12,6 +12,9 @@
 //                   onCatch(e), onMiss(why) }) -> { ok, reason, R, V, ball }
 //         the ball tossed (release 'toss') under a ball reservation of p alone: nobody else can take it until it is
 //         caught or the window runs out (onMiss('time'); the reservation ends, the ball is anybody's)
+//         request 14: expose (true | s): the toss is an EXPOSED ball (King's Self Alley) - while it flies to the catch it
+//         is a block candidate (kind 'shot', not held: play.contest decides like any block), and a tip by anyone else
+//         ends the self-pass (onMiss('tipped')); after the catch the move's own protection applies
 //     boardThrow(p, hoop, { aimZ, speed, aimY, from }) -> { vx, vy, vz }   a throw at the glass above the rim
 //     predictBoard(state, hoop, { catchZ, maxT, dt }) -> { hitT, hit, catchT, at, apex, path } | null   (pure)
 //     predictFall(state, { catchZ, maxT, dt }) -> { t, at, apex, path } | null   (pure: a ball already off the glass;
@@ -90,10 +93,16 @@ export function install(play) {
     const vel = o.vel || { vx: 0, vy: 0, vz: 12 };
     const rel = R.release(p, 'toss', { vel });
     if (!rel?.ok) { R.cancel('refused'); return { ok: false, reason: rel?.reason || 'not released' }; }
-    play.ball.reserve?.(p, window);
-    const S = { p, R, until: now() + window, onMiss: o.onMiss || null, source: o.source || null, done: false };
+    const resKey = { selfPass: p };
+    play.ball.reserve?.(p, window, { source: resKey });
+    const S = { p, R, resKey, until: now() + window, onMiss: o.onMiss || null, source: o.source || null, done: false, ball: rel.ball };
+    if (o.expose) {
+      const exUntil = o.expose === true ? S.until : now() + +o.expose;
+      S.offSrc = play.block?.addSource?.(() => (!S.done && now() <= exUntil + 1e-9 && S.ball && !S.ball.heldBy && gameFree().includes(S.ball) ? [{ ball: S.ball, by: p, kind: 'shot', held: false, toss: true }] : []));
+      S.offTip = play.bus.on(EV.LOOSE, (e) => { if (!S.done && e.ball === S.ball && e.who && e.who !== p) miss(S, 'tipped'); });
+    }
     S.V = catchVolume(p, { zMin: C.zMin, zMax: C.zMax, r: C.r, until: S.until, R, source: o.source, delay: C.delay ?? 0.15, descending: C.descending !== false, onCatch: (e) => {
-      S.done = true; pending.delete(p);
+      S.done = true; pending.delete(p); unexpose(S);
       if (!o.keepReserve && R.state === 'live') R.end('caught');
       try { o.onCatch?.({ ...e, R }); } catch (err) { play.report(err, 'selfPass onCatch'); }
     } });
@@ -102,11 +111,12 @@ export function install(play) {
     play.emit('play:aerial.selfPass', { who: p, vel, kind: o.kind || 'selfPass', source: o.source || null });
     return { ok: true, reason: null, R, V: S.V, ball: rel.ball };
   }
+  function unexpose(S) { if (S.offSrc) { S.offSrc(); S.offSrc = null; } if (S.offTip) { S.offTip(); S.offTip = null; } }
   function miss(S, why) {
     if (S.done) return;
-    S.done = true; pending.delete(S.p); S.V.off();
+    S.done = true; pending.delete(S.p); S.V.off(); unexpose(S);
     if (S.R.state === 'live') S.R.end('missed');
-    play.ball.unreserve?.();
+    play.ball.unreserve?.(S.resKey);                // (request 14: its own reserve only, never another's)
     play.emit('play:aerial.miss', { who: S.p, why, source: S.source });
     try { S.onMiss?.(why); } catch (e) { play.report(e, 'selfPass onMiss'); }
   }

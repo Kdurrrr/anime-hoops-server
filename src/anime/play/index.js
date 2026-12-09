@@ -66,6 +66,7 @@ import * as actors from './actors.js';
 import * as tether from './tether.js';
 import * as feed from './feed.js';
 import * as guard from './guard.js';
+import * as contest from './contest.js';
 
 // install order: the ball first (everyone reads it), then what moves bodies, then what resolves, then the game
 // (directive 08, installed after the modules: they wrap the ball and the actions)
@@ -83,8 +84,10 @@ import * as guard from './guard.js';
 // rewind), play.forms (transformations, props, body proportions), play.actors (cosmetic clones / cinematic actors),
 // play.tether (webs, tendrils, rubber, elastic), play.feed (committed-action counts), play.guard (the protection /
 // counter matrix). Installed after the others (they read play.reserve, play.mods, play.protect); each is default-off.
+// request 14 (docs/anime/play-defense.md §8): play.contest (contest.js) - the one defensive resolution every block,
+// steal, deflect, tip, knock, pull and Style capture goes through; play.ball.loose / transfer are gated by it below.
 const EXTRA = Object.freeze([['reserve', reserve], ['mods', mods], ['aerial', aerial], ['plan', plan], ['link', link], ['reactions', reactions], ['ragdoll', ragdoll], ['impacts', impact], ['shotwaves', shotwave], ['inbound', inbound], ['roster', roster],
-  ['guard', guard], ['time', time], ['challenge', challenge], ['score', score], ['space', space], ['forms', forms], ['actors', actors], ['tether', tether], ['feed', feed]]);
+  ['guard', guard], ['contest', contest], ['time', time], ['challenge', challenge], ['score', score], ['space', space], ['forms', forms], ['actors', actors], ['tether', tether], ['feed', feed]]);
 export const MODULES = Object.freeze([['ball', ball], ['pass', pass], ['loose', loose], ['move', move], ['dribble', dribble], ['steal', steal], ['ankle', ankle], ['block', block], ['shoot', shoot], ['finish', finish], ['court', court], ['teams', teams], ['modes', modes], ['match', match]]);
 
 export function newRec() {
@@ -124,7 +127,7 @@ export function createPlay({ world, layer, hooks = null, getMatch = null } = {})
     try { play[name] = mod.install(play) || {}; } catch (e) { play.report(e, `install ${name}`); play[name] = {}; }
   }
   // ---------------------------------------------------------------- the directive-08 gates (A03)
-  const can0 = play.actions.can, transfer0 = play.ball.transfer, release0 = play.ball.release;
+  const can0 = play.actions.can, transfer0 = play.ball.transfer, release0 = play.ball.release, loose0 = play.ball.loose;
   play.actions.can = function (p, id, args = {}, o = {}) {
     const why = play.reserve.actionGate?.(p, id, args, o) || play.plan?.actionGate?.(p, id, args, o) || play.time?.actionGate?.(p, id, args, o) || play.challenge?.actionGate?.(p, id, args, o);
     if (why) return { ok: false, reason: why, cell: null };
@@ -132,12 +135,23 @@ export function createPlay({ world, layer, hooks = null, getMatch = null } = {})
   };
   if (transfer0) {
     play.ball.transfer = function (from, to, how, opts = {}) {
-      const why = play.reserve.ballGate?.(from, to, how, opts);
+      const why = play.reserve.ballGate?.(from, to, how, opts) || play.contest?.gateTransfer?.(from, to, how, opts);
       if (why) { play.ball.counts.refusals++; return { ok: false, reason: why }; }
-      const r = transfer0.call(this, from, to, how, opts);
+      let r;
+      try { r = transfer0.call(this, from, to, how, opts); } finally { play.contest?.clearPass?.(); }
       if (r?.ok) { try { play.pass?.afterTransfer?.(to, how); } catch (e) { play.report(e, 'touch pass'); } }
       return r;
     };
+  }
+  // request 14: a knock / tip / block of someone else's ball goes through play.contest (contest.js gateLoose) unless
+  // the caller already decided it there (opts.contest); a self-drop (fumble, drop, toss) is never gated
+  if (loose0) {
+    play.ball.loose = function (ball = null, opts = {}) {
+      const why = play.contest?.gateLoose?.(ball, opts);
+      if (why) { play.ball.counts.refusals++; return { ok: false, reason: why }; }
+      try { return loose0.call(this, ball, opts); } finally { play.contest?.clearPass?.(); }
+    };
+    play.ball.deflect = (ball = null, { by = null, vel = null, ...rest } = {}) => play.ball.loose(ball, { by, vel, why: 'deflect', ...rest });
   }
   if (release0) {
     play.ball.release = function (p, how, spec = {}) {
@@ -162,7 +176,7 @@ export function createPlay({ world, layer, hooks = null, getMatch = null } = {})
     if (w !== world || play.disposed) return;
     subT = h;
     try {
-      play.protect.step();
+      play.protect.step(h);
       play.actions.step(h);
       play.input.stepBuffer();
       play.resolve.run(h);
@@ -187,6 +201,23 @@ export function createPlay({ world, layer, hooks = null, getMatch = null } = {})
   };
   if (hooks) { hooks.inputs.unshift(onInputs); hooks.frame.push(onFrame); }
   play.inputsHook = onInputs; play.frameHook = onFrame;
+
+  // request 14 (§28, a restart is a reset for ball-bound work): at a restart after a basket every ability run tied to
+  // the ball ends - one holding the action slot, a reservation, an open score transaction, a ball requirement or a
+  // 'dead' cancel rule - and every open score transaction closes, so nothing of the old possession acts in the new one
+  play.endBallWork = (why = 'restart') => {
+    const L = layer;
+    try { play.score?.cancelOpen?.(why); } catch (e) { play.report(e, 'endBallWork score'); }
+    for (const p of world.athletes) {
+      for (const run of L.abilities?.running?.(p) || []) {
+        if (run.done || !run.committed) continue;
+        const ab = run.ab;
+        const R = play.reserve?.of?.(p);
+        const tied = ab.requires?.ball === 'own' || (ab.cancelOn || []).includes('dead') || (R && R.by === p) || (p.play?.runs || []).some((r) => r.id === 'ability:' + ab.id && !r.done);
+        if (tied) { try { L.abilities.cancelRun(run, why); } catch (e) { play.report(e, 'endBallWork run'); } }
+      }
+    }
+  };
 
   play.reset = () => {
     play.actions.reset(); play.protect.reset(); play.resolve.reset();

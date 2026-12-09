@@ -26,6 +26,7 @@ import { registerAbility } from '../../core/ability.js';
 import { PROT, PROT_KIND, EV } from '../../play/contracts.js';
 import { GUARD_CATS } from '../../play/guard.js';
 import { faceBody, launch, rimOf, flightTime, airborne } from '../../play/shoot.js';
+import { protectFinish } from '../../play/finish.js';
 import { P } from '../../parity/index.js';
 import { ID, PALETTE, LAPSE, LSHOT, PULL, REV, HDASH, AWAKEN, MAXD, HSHOT, IDUNK, INFINITY, PLAY, STATUS, RNG } from './config.js';
 import { playOf, slotBusy, occupy, release, protectRun } from './play.js';
@@ -33,6 +34,8 @@ import { unit, D2, at, r2, rimDist, toRim, angleBetween, fwdOf } from './court.j
 import { NEEDS_PLAY, notCleared, eidOf, ang, perp, lookDir, leg, stopLeg, stickDir, clampLeg, throwTo, watchFinish, followShot, scoreBound, sayScore, dunkNow } from './kit.js';
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
+import { moveBusy } from '../../core/moves.js';
+import { pickFront } from '../../core/targeting.js';
 
 // ---------------------------------------------------------------- helpers
 // his own snapshot left behind (a cosmetic actor, tinted, fading)
@@ -66,15 +69,9 @@ function displace(ctx, q, to, speed) {
   return r?.ok ? { ok: true, handle: r.handle } : { ok: false, why: r?.reason || 'busy' };
 }
 // the opponent he looks at within r and the cone (nearest first): -> q | null
+// (request 14 F-A: the forgiving front pick - a touch radius, prediction, cones of at least 0.8 rad)
 function lookedAt(p, E, dir, r, cone) {
-  let best = null, bd = Infinity;
-  for (const q of E.opponentsOf(p)) {
-    if (!E.inPlay(q) || q.down) continue;
-    const dx = q.pos.x - p.pos.x, dy = q.pos.y - p.pos.y, d = Math.hypot(dx, dy);
-    if (d > r || d < 0.3 || angleBetween(dir, { x: dx, y: dy }) > cone) continue;
-    if (d < bd) { bd = d; best = q; }
-  }
-  return best;
+  return pickFront(p, E, { dir, range: r, cone })?.q || null;
 }
 function rollMake(ctx, key, chance) {
   const p = ctx.p;
@@ -97,7 +94,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     return slotBusy(ctx);
   },
   start(ctx) {
@@ -151,7 +148,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p, E = ctx.engine;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     const d = rimDist(p, E);
     if (d > LSHOT.maxD) return LSHOT.far;
     if (d < LSHOT.minD) return LSHOT.near;
@@ -292,7 +289,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     return slotBusy(ctx);
   },
   start(ctx) {
@@ -399,7 +396,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     return slotBusy(ctx);
   },
   start(ctx) {
@@ -466,7 +463,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p, st = hollowState(ctx);
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (st && st.uses < st.usesMax && !(p.anime?.statuses || []).some((s) => s.id === STATUS.again)) return 'used';
     if (rimDist(p, ctx.engine) > HSHOT.maxD) return LSHOT.far;
     return notCleared(ctx) || slotBusy(ctx);
@@ -549,7 +546,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (!oppsNear(p, ctx.engine, IDUNK.r).length) return IDUNK.near;
     return notCleared(ctx) || slotBusy(ctx);
   },
@@ -596,7 +593,8 @@ registerAbility({
       freezeOff(ctx);
       if (!D.walking) return;
       if (!p.ball) { ctx.emit('honoredone:idunk', { stage: 'lost', at: at(p), eid: D.eid }); return; }
-      const r = dunkNow(ctx);
+      // (request 14: the walk's protection carried into the dunk itself - its rise and rim frame)
+      const r = dunkNow(ctx, { protect: protectFinish(PLAY.idunk.filter((w) => w[2] === 'walk')) });
       D.launched = r.ok;
       ctx.emit('honoredone:idunk', { stage: 'launch', at: at(p), ok: r.ok, why: r.why, eid: D.eid });
       if (r.ok && q && E.inPlay(q) && !q.down && !(pl.ragdoll?.active?.() || []).includes(q) && D2(q.pos, p.pos) < 14) {

@@ -12,7 +12,7 @@
 //   B  basketballgod.gods3           GOD'S 3 (awakened, ball, inside the arc, a man in front; once): he is ankle-broken,
 //                                    the Jeep drives in, the ball is banked off its roof into the rim - three points
 //                                    through one score transaction
-//   T  basketballgod.realBasketball  REAL BASKETBALL: unblockable dunks (ordinary blocks), longer range, faster
+//   T  basketballgod.realBasketball  REAL BASKETBALL: unblockable dunks (counters: Majestic, Unbreakable), longer range, faster
 import { registerStyle, registerZone } from '../../core/style.js';
 import { registerAbility } from '../../core/ability.js';
 import { EV, ACT, CAUSE, PROT, PROT_KIND } from '../../play/contracts.js';
@@ -23,6 +23,7 @@ import { unit, D2, at, rimOfP, rimDist, toRim, opponentInFront, beyondArc, fwdOf
 import { NEEDS_PLAY, notCleared, eidOf, ang, perp, leg, stopLeg, clampLeg, stickDir, watchFinish, followShot, scriptedBasket } from './kit.js';
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
+import { moveBusy } from '../../core/moves.js';
 
 const rot = (v, a) => ({ x: v.x * Math.cos(a) - v.y * Math.sin(a), y: v.x * Math.sin(a) + v.y * Math.cos(a) });
 const teamOf = (pl, p) => { const m = pl?.match?.current?.(); const t = m?.teamOf ? m.teamOf(p) : -1; return t === 0 || t === 1 ? t : null; };
@@ -73,7 +74,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (beyondArc(p, ctx.engine)) return REVERSE.arc;
     return notCleared(ctx) || slotBusy(ctx);
   },
@@ -119,7 +120,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     return slotBusy(ctx);
   },
   start(ctx) {
@@ -188,7 +189,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (!atCentre(p, ctx.engine)) return HEAVEN.centre;
     return notCleared(ctx) || slotBusy(ctx);
   },
@@ -244,7 +245,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p, E = ctx.engine;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (beyondArc(p, E)) return GODS3.arc;
     if (!manInFront(p, E, GODS3.r, GODS3.cone)) return GODS3.front;
     return notCleared(ctx) || slotBusy(ctx);
@@ -304,7 +305,7 @@ registerZone({
   id: 'basketballgod.realBasketball', name: 'REAL BASKETBALL', style: ID, dur: ZONE.dur,
   blurb: 'Unblockable dunks, longer shooting range and faster speed.',
   components: [
-    { id: 'dunk', kind: 'general', tag: 'finish', text: 'Unblockable dunks (ordinary blocks)' },
+    { id: 'dunk', kind: 'general', tag: 'finish', text: 'Unblockable dunks (only Majestic and Unbreakable reach them)' },
     { id: 'range', kind: 'general', tag: 'shoot', text: 'Longer shooting range' },
     { id: 'speed', kind: 'general', tag: 'move', text: 'Faster' },
   ],
@@ -312,14 +313,14 @@ registerZone({
     const p = ctx.p, L = ctx.layer;
     ctx.apply(p, { id: STATUS.zone, name: 'REAL BASKETBALL', cat: 'buff', family: STATUS.zone, show: false, dur: ctx.left,
       caps: { 'pp.shoot.range.max': { add: ZONE.range }, 'pp.move.run': { mul: ZONE.speed }, 'pp.move.ballRun': { mul: ZONE.speed } } });
-    // every dunk of his while it lasts: a window against ordinary blocks from its start to its end (ability volumes -
-    // the special counters - still meet it)
+    // every dunk of his while it lasts: a window against every block from its start to its end, with the documented
+    // special counters (Majestic, Lock's Unbreakable) listed - they, and only they, still meet it (q14-protect3)
     let n = 0;
     const offS = L.bus.on(EV.ACT_START, (e) => {
       if (e.who !== p || e.act !== ACT.DUNK || !p.anime?.godReal) return;
       const pl = playOf(L); if (!pl) return;
       const src = `basketballgod.realBasketball#${++n}`;
-      pl.block.unblockable(p, { by: ZONE.dunkBy, dur: ZONE.dunkDur, source: src });
+      pl.block.unblockable(p, { by: ZONE.dunkBy, dur: ZONE.dunkDur, source: src, counters: ZONE.counters, untilAct: ACT.DUNK });
       p.anime.godReal.src = src;
       L.bus.emit('basketballgod:zone', { who: p, stage: 'dunk', at: at(p), zone: 'basketballgod.realBasketball' });
     });

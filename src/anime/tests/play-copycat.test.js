@@ -172,6 +172,25 @@ export const tests = {
 
   // Copy Chain under a reservation: the defenders beaten in turn, the finish through play.finish, ONE score, one
   // ball the whole way; with a single defender too
+  // q14-protect3 (n68): the rival straight in front of him while the aim (the mouse) points away - Copy Chain is not
+  // refused "Someone must be infront of you!" (the aim first, then his facing, then the way to the rim); with nobody
+  // anywhere near, it still is
+  async copyChainFrontByFacing() {
+    const run = (withRival) => withPractice({ seed: 21 }, async ({ sim, p, L }) => {
+      place(sim, p, 26, 0); sim.run(0.2, null, NO_STOP);
+      if (withRival) other(sim, ahead(sim, p, 5), { name: 'Rival', style: 'flash' });
+      sim.run(0.1, null, NO_STOP);
+      const aw = await awaken(L, p); sim.run(0.1, null, NO_STOP);
+      if (!p.ball) sim.play.ball.restart(p, {});
+      const back = (p.facing ?? 0) + Math.PI;
+      p.play.aim = { ang: back, x: p.pos.x + Math.cos(back) * 10, y: p.pos.y + Math.sin(back) * 10, src: 'mouse' };
+      const c = L.check(p, 'a3', {});
+      return { aw: aw.ok, aim: sim.play.input.aim(p)?.src ?? null, check: c.ok ? 'ok' : c.reason };
+    });
+    const a = await run(true), b = await run(false);
+    const ok = a.aw && a.aim === 'mouse' && a.check === 'ok' && b.check !== 'ok';
+    return { ok, rival: a, nobody: b };
+  },
   async copyChainThroughPlay() {
     const run = (n) => withPractice({ seed: 7 + n }, async ({ sim, p, L, G }) => {
       place(sim, p, 26, 0); sim.run(0.2, null, NO_STOP);

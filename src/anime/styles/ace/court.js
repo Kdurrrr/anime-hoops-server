@@ -1,6 +1,7 @@
 // ACE's geometry helpers (pure; no randomness, no side effects). Units: feet, radians.
 import { where as courtWhere } from '../../../team/court.js';
 import { rimOf } from '../../play/shoot.js';
+import { pickFront } from '../../core/targeting.js';
 
 export const unit = (x, y) => { const l = Math.hypot(x, y); return l > 1e-9 ? { x: x / l, y: y / l } : { x: 0, y: 0 }; };
 export const fwdOf = (a) => ({ x: Math.cos(a), y: Math.sin(a) });
@@ -30,16 +31,10 @@ export function inPaint(p, E, at = p.pos) { return !!whereOf(p, E, at)?.paint; }
 // in front of the attacked basket (not behind the backboard's plane)
 export function inFront(p, E, at = p.pos) { const w = whereOf(p, E, at); return !!w && w.depth > 0.5; }
 // the nearest opponent of p inside the cone around dir within range (null = none)
-export function opponentInFront(p, E, dir, { range, cone, skip = null }) {
-  let best = null, bd = Infinity;
-  for (const q of E.opponentsOf(p)) {
-    if (!E.inPlay(q) || q.down || (skip && skip.has(q))) continue;
-    const dx = q.pos.x - p.pos.x, dy = q.pos.y - p.pos.y, d = Math.hypot(dx, dy);
-    if (d > range || d < 0.2) continue;
-    if (angleBetween(dir, { x: dx, y: dy }) > cone) continue;
-    if (d < bd) { bd = d; best = q; }
-  }
-  return best ? { q: best, d: bd } : null;
+// (request 14 F-A: a thin wrapper over core/targeting.js pickFront - a touch radius, prediction, line-of-sight
+// priority, cones of at least 0.8 rad, fallen bodies skipped; the same { q, d } shape)
+export function opponentInFront(p, E, dir, { range, cone, skip = null } = {}) {
+  return pickFront(p, E, { dir, range, cone, skip });
 }
 // the nearest standing opponent within range (any direction)
 export function nearestOpponent(p, E, range = Infinity) {

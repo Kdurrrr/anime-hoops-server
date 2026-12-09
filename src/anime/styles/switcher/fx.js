@@ -35,11 +35,21 @@ function profile(awake = false) {
     clocks: { fast: 3, med: 0.9, slow: 0.3, slowDepth: 0.12, expand: 0.03 },
     base: {
       outline: { cols: [C.main, awake ? C.glow : C.deep], thick: [0.2, 0.3], pulse: 0.5, protrude: [1, awake ? 2 : 1], alpha: [0.25, awake ? 0.65 : 0.35], add: true },
-      tongues: [{ variant: 'lick', rate: [0.2, awake ? 1.8 : 0.6], max: [1, awake ? 2 : 1], len: [0.2, awake ? 0.5 : 0.3], w: [1, 1], life: [0.3, 0.4], cols: awake ? [C.glow, C.main, C.white] : [C.main, C.deep], rise: 0.8, bend: 0.3, spread: 0.5, curl: 0.4, stretch: 0.3, h: [0.4, 1.6], front: 0.3 }],
+      tongues: [],
       light: { col: C.main, r: [0.5, awake ? 1.1 : 0.7], k: [0.03, awake ? 0.12 : 0.06] },
     },
+    // (q14) aura family ATMOSPHERIC: the TWIN - his own real silhouette echoed behind him as he moves (the friend is
+    // always one step away), a low violet mist that trails the motion, a soft violet light. No flames, no tongues.
+    family: {
+      type: 'atmospheric', front: 0.3,
+      ghost: { col: awake ? C.glow : C.main, every: awake ? 0.11 : 0.22, life: 0.26, alpha: awake ? 0.55 : 0.3, minSpeed: awake ? 4 : 7 },
+      mist: { n: awake ? [3, 7] : [2, 4], r: [0.8, 1.3], spread: 1.0, col: awake ? C.main : C.deep, density: awake ? [0.25, 0.5] : [0.15, 0.3], drift: 0.7, life: [0.9, 1.6], h: 0.2 },
+      smoke: null,
+      light: { col: C.glow, r: [0.8, 1.4], k: awake ? [0.05, 0.14] : [0.02, 0.06] },
+    },
+    states: { idle: 0.3, walk: 0.5, sprint: 0.95, dribble: 0.6, awakened: 0.2, ability: 0.3 },
     comps: [],
-    trail: { style: 'ribbon', joint: 'body', cols: [C.crimson, C.main, C.redBlack], core: C.white, edge: C.main, width: 0.07, life: 0.16, minSpeed: 12, maxSpeed: 28, blend: 'normal', k: [0.1, 0.5] },
+    trail: { style: 'thread', joint: 'body', cols: [C.white, C.glow, C.main], core: C.white, edge: C.main, width: 0.05, life: 0.14, minSpeed: 12, maxSpeed: 28, blend: 'normal', k: [0.1, 0.5] },
     motion: { accel: { thr: 30, every: 0.2, acts: [{ v: 'switcher.trail', n: 1, dir: 'with' }] } },
     react: { footPlant: [] },
     impacts: {

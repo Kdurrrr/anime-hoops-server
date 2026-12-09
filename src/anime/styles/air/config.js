@@ -60,6 +60,7 @@ export const DRIBBLE = {
 
 // ---------------------------------------------------------------- V off ball: AIR FREEZE
 export const FREEZE = {
+  openWindow: 0.8,           // adaptation (request 14 §16 F-D): s - pressed before the shot: the freeze waits for it; it expires by the whiff rule
   cooldown: 65,          // community: 65 s (wiki)
   toast: 'Ball must just have been shot by an enemy player!',   // observed (4GdDyxQiupY ~0:14-0:18 subtitle)
   fresh: 1.0,            // estimate: s after the release a shot still counts as "just shot"
@@ -94,8 +95,8 @@ export const FLYING = {
   // own variant (community: "must have the ball"; the teammate's brick is scripted inside the B:Z cutscene): from the
   // free-throw-line region a long gliding takeoff to the rim; putback variant (request: a REAL missed shot of a
   // teammate): his hands catch the actual rebound in the air and slam it
-  minD: 11,              // estimate: ft from the rim (inside this the leap has no glide; the free-throw line is 15 ft)
-  maxD: 22,              // estimate: ft - the free-throw line (15) plus the elbows / a long stride
+  minD: 8,               // estimate: ft from the rim (inside this the leap has no glide; the free-throw line is 15 ft) (request 14: widened - an estimate band, not the reference)
+  maxD: 26,              // estimate: ft - the free-throw line (15) plus the elbows / a long stride (request 14: widened - an estimate band, not the reference)
   toast: 'Must be near the free-throw line!',   // adaptation
   gather: 0.24,          // adaptation: the power first step and the plant
   rise: 0.78,            // adaptation: s of the flight to the rim (a long glide, request "convincing vertical separation")

@@ -1,5 +1,6 @@
 // KING's geometry helpers (pure; no randomness, no side effects). Units: feet, radians.
 import { where as courtWhere, THREE_R } from '../../../team/court.js';
+import { pickFront } from '../../core/targeting.js';
 
 export const unit = (x, y) => { const l = Math.hypot(x, y); return l > 1e-9 ? { x: x / l, y: y / l } : { x: 0, y: 0 }; };
 export const D2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -18,14 +19,8 @@ export const rimDist = (p, E) => { const h = E.attackHoop(p); return h ? Math.hy
 // q stands on p's side of the court: the half of the basket p defends (= the half q attacks)
 export function onSideOf(p, q, E) { const h = E.attackHoop(q); return !!h && courtWhere(h, q.pos.x, q.pos.y).front && !E.sameTeam(p, q); }
 // the nearest standing opponent within range inside the cone around dir (ang)
-export function opponentInFront(p, E, ang, { range, cone }) {
-  let best = null, bd = Infinity;
-  for (const q of E.opponentsOf(p)) {
-    if (!E.inPlay(q) || q.down) continue;
-    const dx = q.pos.x - p.pos.x, dy = q.pos.y - p.pos.y, d = Math.hypot(dx, dy);
-    if (d > range || d < 0.2) continue;
-    if (Math.abs(angDiff(Math.atan2(dy, dx), ang)) > cone) continue;
-    if (d < bd) { bd = d; best = q; }
-  }
-  return best ? { q: best, d: bd } : null;
+// (request 14 F-A: a thin wrapper over core/targeting.js pickFront - a touch radius, prediction, line-of-sight
+// priority, cones of at least 0.8 rad, fallen bodies skipped; the same { q, d } shape)
+export function opponentInFront(p, E, dir, { range, cone } = {}) {
+  return pickFront(p, E, { dir, range, cone });
 }

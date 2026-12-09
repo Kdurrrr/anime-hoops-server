@@ -1,6 +1,6 @@
 // LAZY WORKER presentation (request 13 s.16 "Visual identity"; docs/anime/lazyworker.md): safety orange, hi-vis yellow,
 // work-shirt gray, coffee brown, a little cream. Slow, relaxed motion that turns sharp at the exact moment: reflective
-// stripes of light, a few lazy steam motes, sharp contact flashes. Trap: two brackets of yellow light close on the ball
+// stripes of light, lazy steam (q14: the aura is atmospheric steam, strongest when he stands still), sharp contact flashes. Trap: two brackets of yellow light close on the ball
 // where the sim caught it. Catch Me: the dust of the lazy step back, the 360 (a visual turn of the real body while he
 // rises; the sim's facing never changes). Cook: a pan, steam and sizzle; the burger is a tiny pixel burger over his
 // head until his shot uses it; the fries leave yellow streaks while he runs. The toss: a dotted line of light pulls the
@@ -10,6 +10,8 @@ import { PPF, HZ } from '../../../config.js';
 import { ID, PALETTE as C, NEXT } from './config.js';
 import { defineV } from '../../fx/prims.js';
 import { definePose } from '../../anim/pose.js';
+import { registerUlt } from '../../live/ult.js';
+import { ultKit } from './live.js';
 const BURGER = 'lazyworker.burger', FRIES = 'lazyworker.fries';   // (index.js's status ids)
 
 const TAU = Math.PI * 2, HEAD = 3.4, CHEST = 2.6;
@@ -45,29 +47,27 @@ definePose('lazyworker.cook', { in: 0.08, out: 0.14, dur: 0.7, at(p, u, t, o, P)
   P.crouch = 0.3; P.lf = 0.25; P.nod = 0.3; P.twist = 0.08 * Math.sin(t * 14);
 } });
 
+// the aura (q14, fx.md s.18): ATMOSPHERIC STEAM - he runs hot because he does nothing: lazy wisps of steam rise off
+// his shoulders, strongest standing still and weakest at a sprint (states inverted on purpose), a faint work-light
+// yellow, a soft smear behind the feet. The shared pressure disc, flame tongues and blade trail are gone.
 function auraProfile(awake) {
-  const P = {
-    id: awake ? 'lazyworker.awake' : 'lazyworker', blend: 3, restrain: 2.1, style: 'lazyworker', palette: C, awakened: awake,
-    clocks: { fast: 4, med: 0.7, slow: 0.08, slowDepth: 0.1, expand: 0.04 },
+  return {
+    id: awake ? 'lazyworker.awake' : 'lazyworker', blend: 2.5, restrain: awake ? 1.5 : 2.1, style: 'lazyworker', palette: C, awakened: awake,
+    clocks: { fast: 3, med: 0.6, slow: 0.08, slowDepth: 0.1, expand: 0.04 },
     base: {
-      outline: { cols: [C.rust, C.yellow], thick: [0.2, awake ? 0.6 : 0.35], pulse: 0.4, protrude: [1, awake ? 3 : 2], alpha: [0.45, 0.95], add: true },
-      tongues: [{ variant: 'flame', rate: [0, awake ? 3 : 1.5], max: [1, 2], len: [0.3, awake ? 0.9 : 0.6], w: [1, 2], life: [0.25, 0.4], cols: [C.pale, C.yellow, C.orange], rise: 0.8, bend: 0.2, spread: 0.4, curl: 0.1, stretch: 0.4, h: [0.3, 0.9], front: 0.45 }],
-      light: { col: C.yellow, r: [1, 1.5], k: [0.05, 0.16] },
+      outline: awake ? { cols: [C.yellow, C.pale], thick: [0.2, 0.4], pulse: 0.3, protrude: [1, 1.6], alpha: [0.35, 0.7], add: true }
+        : { cols: [C.slate, C.yellow], thick: [0.2, 0.3], pulse: 0.3, protrude: [1, 1.4], alpha: [0.25, 0.5], add: false },
+      light: { col: C.yellow, r: [0.9, 1.3], k: [0.03, 0.1] },
     },
-    comps: [
-      { type: 'pressureDisc', r: [0.55, 0.8], col: C.slate, col2: C.rust, density: [0.25, 0.45] },
-      { type: 'emit', def: 'lazyworker.mote', rate: [0.5, 3], at: 'head', clock: 'slow' },
-    ],
-    trail: { style: 'blade', joint: 'feet', cols: [C.pale, C.yellow, C.orange], core: '#ffffff', width: 0.12, life: 0.2, minSpeed: 6, maxSpeed: 15, k: [0.3, 1] },
-    motion: { tear: { thr: 2.8, minSpeed: 9, every: 0.22, acts: [{ v: 'lazyworker.ghost', n: 1 }] } },
-    react: { takeoff: [{ v: 'lazyworker.floor', scale: 0.7 }], land: [{ v: 'lazyworker.contact', n: 1 }, { v: 'lazyworker.dust', n: 2 }] },
+    family: [{ type: 'atmospheric', front: 0.35, mist: null, ghost: null,
+      smoke: { n: awake ? [2, 4] : [1, 3], rise: [0.5, 0.9], col: '#d8d4c8', w: [0.25, 0.4], life: [0.9, 1.4] },
+      light: { col: C.yellow, r: [0.8, 1.1], k: [0.02, 0.07] } }],
+    states: { idle: 0.75, walk: 0.5, dribble: 0.4, sprint: 0.2, ability: 0.35, awakened: 0.2 },
+    comps: [],
+    trail: { style: 'smear', joint: 'feet', cols: [C.pale, C.yellow, C.slate], core: C.pale, width: 0.1, life: 0.3, minSpeed: 8, maxSpeed: 16, k: [0.1, 0.5] },
+    react: { takeoff: [{ v: 'lazyworker.floor', scale: 0.5 }], land: [{ v: 'lazyworker.dust', n: 1 }] },
     impacts: {},
   };
-  if (awake) P.comps.push(
-    { type: 'emit', def: 'lazyworker.spark', rate: [0.5, 1.5], at: 'body', clock: 'med' },
-    { type: 'ring', period: 2.0, n: 1, r0: 0.6, r1: [1.0, 1.3], w: 0.03, col: C.yellow, alpha: [0.25, 0.45] },
-  );
-  return P;
 }
 
 // ------------------------------------------------------------ pixel helpers (screen pixels)
@@ -110,6 +110,8 @@ export function installFx(anime) {
   const headOf = (p) => (p.J?.head ? p.J.head : { x: p.pos.x, y: p.pos.y, z: (p.z || 0) + 5.6 });
   const chestOf = (p) => (p.J?.chest ? p.J.chest : { x: p.pos.x, y: p.pos.y, z: (p.z || 0) + 3.6 });
 
+  // (q14) his own live Awakening lights him itself (the sim may be held, so the aura could not hide itself): off then
+  const inLive = (p) => { const R = anime.live?.run; return !!R && !R.ov && R.who === p && R.T < R.dur; };
   const recs = new Map();
   const PROF = { base: auraProfile(false), awake: auraProfile(true) };
   function sync() {
@@ -118,6 +120,7 @@ export function installFx(anime) {
       if (!isMe(p)) { if (r) { r.au?.detach?.(); recs.delete(p); } continue; }
       const st = p.anime, awake = !!st?.awaken?.active;
       if (!r) { r = { au: null, awake: null }; recs.set(p, r); }
+      if (inLive(p)) { if (r.au) { r.au.detach?.(true); r.au = null; } continue; }
       if (!r.au || r.au.alive === false || r.awake !== awake) { r.au?.detach?.(); r.au = v3.aura(p, awake ? PROF.awake : PROF.base, 'hint', { observerVisible: (q) => seen(q) }); r.awake = awake; }
       r.au?.setLevel?.(awake ? 'max' : (st?.runs || []).some((x) => !x.done && x.ab?.id?.startsWith('lazyworker.')) ? 'active' : 'hint');
     }
@@ -207,6 +210,9 @@ export function installFx(anime) {
     } catch (e) { layer.report?.(e, 'lazyworker air'); }
   });
 
+  let ultOff = null;
+  try { ultOff = registerUlt(ID, ultKit, { impactFrames: false }); } catch (e) { layer.report?.(e, 'lazyworker ult'); }
+
   const bus = layer.bus;
   const on = (type, fn) => bus.on(type, (e) => { try { fn(e); } catch (err) { layer.report?.(err, `lazyworker fx ${type}`); } });
   const offs = [
@@ -214,6 +220,6 @@ export function installFx(anime) {
     on('ability:fail', (e) => { if (e.ab?.id?.startsWith('lazyworker.') && e.who?.isPlayer) sfx('lazyworker.whiff', e.who, { v: 0.35 }); }),
   ];
   sync();
-  return { recs, marks, off: () => { offCues(); for (const o of offs) o(); for (const p of [...ghosts.keys()]) ghostOff(p); stopTrails(); marks.length = 0; } };
+  return { recs, marks, off: () => { ultOff?.(); offCues(); for (const o of offs) o(); for (const p of [...ghosts.keys()]) ghostOff(p); stopTrails(); marks.length = 0; } };
 }
 void TAU;

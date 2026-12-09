@@ -33,7 +33,7 @@ const REACT = {
   footPlant: [{ burst: 'flash.spark', n: 4, dir: 'back', spread: 1.5 }, { crawl: { n: 1, len: 1.2, life: [0.05, 0.1] }, chance: 0.5 }],
   hardStop: [{ crawl: { n: 4, len: 2.2 } }, { ring: { kind: 'jagged', r0: 0.4, r1: 2.4, life: 0.22, w: 2, cols: ['#ffffff', C.main, C.orange] } }, { burst: 'flash.spark', n: 10 }, { burst: 'flash.dust', n: 5 }, { sfx: 'flash.plant', v: 0.6 }],
   accel: [{ decal: 'streak', alongDir: true, r: 3, col: C.main, life: 0.4, w: 1 }, { burst: 'flash.dust', n: 3, dir: 'back', spread: 0.8 }],
-  steal: [{ strike: { cols: GOLD } }, { impact: { dur: 0.06, flash: { r: 2.5, col: C.core }, lines: { n: 18, col: C.main, inner: 0.35 } } }, { burst: 'flash.spark', n: 20 }, { pulse: 0.8 }, { flash: '#ffffff' }],
+  steal: [{ strike: { cols: GOLD } }, { impact: { dur: 0.06, flash: { r: 2.5, col: C.core } } }, { burst: 'flash.spark', n: 20 }, { pulse: 0.8 }, { flash: '#ffffff' }],
   ankle: [{ crawl: { n: 5, len: 3 } }, { burst: 'flash.spark', n: 10 }, { pulse: 0.6 }],
   release: [{ ring: { kind: 'rays', r0: 0.6, r1: 2.6, n: 8, life: 0.2, w: 1, cols: ['#ffffff', C.main] }, dz: 6 }, { burst: 'flash.hot', n: 10, dz: 6 }, { pulse: 0.4 }],
   dunk: [{ strike: { cols: GOLD } }, { crawl: { n: 6, len: 3.5 } }, { decal: 'scorch', r: 2.2, col: C.dark, life: 3 }, { shake: 3 }],
@@ -60,6 +60,15 @@ function profile({ awake = false, zone = false } = {}) {
     trail: { joint: 'body', cols: awake ? ['#ffffff', C.cyan, C.main] : ['#ffffff', C.main, C.orange], width: 4, life: 0.4, minSpeed: 6, maxSpeed: 24, taper: 0.9, breakPreset: 'flash.spark', breakAngle: 0.7, breakN: 8 },
     afterimage: { col: awake ? C.cyan : C.main, minK: 0.45, every: 0.045, minSpeed: 11, life: BOLT.ghostLife[1] * 0.6, alpha: 0.5, add: true },
     react: { ...REACT },
+    // (q14 aura, fx.md s.18) ELECTRIC on the GROUND + ATMOSPHERIC: his charge lives in the floor (short gold arcs that
+    // crawl between points round his feet, never on his limbs - Izure's are on the limbs, Basketball God's on the crown)
+    // and he leaves his real silhouette behind when he goes (the ghost, gold, only at a run)
+    family: [
+      { type: 'electric', anchors: 'ground', n: [1, awake ? 3 : 2], regen: [0.05, 0.1], segs: 6, jag: 0.45, branches: [0, 1], branchLen: 0.3, r: 1.1, reach: 1.4, duty: awake ? 0.55 : 0.4, crawl: 20, w: 1, pressure: 0.2, bend: 0.2, cols: awake ? ['#ffffff', C.cyan, C.main] : ['#ffffff', C.main, C.orange] },
+      { type: 'atmospheric', mist: null, smoke: null, light: { col: awake ? '#8fd8ff' : C.gold, r: [0.6, 1.2], k: [0.04, 0.14] }, ghost: { col: awake ? C.cyan : C.main, every: 0.08, life: 0.22, alpha: 0.35, minSpeed: 9 } },
+    ],
+    states: { idle: 0.25, walk: 0.4, sprint: 1, dribble: 0.65, ability: 0.4, awakened: 0.2 },
+    bendGain: 1.4,                                       // he is all lean: the aura is dragged hard by his speed
   };
   if (zone) {
     P.particles = P.particles.concat([
@@ -243,7 +252,7 @@ export function installFx(anime) {
     fx.decal('crack', at.x, at.y, { r: 2.4, branches: 6, life: 2.2, col: '#1a1024', col2: C.main, w: 1 });
     fx.crawl(at.x, at.y, { n: 5, len: 2.8, cols: GOLD });
     fx.stamp('ANKLES!', at.x, at.y, 7, { pal: [C.core, C.main], rim: C.dark });
-    fx.impact({ x: at.x, y: at.y, z: 3, dur: 0.06, flash: { r: 2, col: C.core }, lines: { n: 14, col: C.main, inner: 0.4 }, hitStop: lowMotion() ? 0 : 0.04 });
+    fx.impact({ x: at.x, y: at.y, z: 3, dur: 0.06, flash: { r: 2, col: C.core }, hitStop: lowMotion() ? 0 : 0.04 });
     fx.shake(2);
     fx.sfx('flash.ankle', at.x, at.y, { v: 1 });
   });
@@ -317,7 +326,8 @@ export function installFx(anime) {
       case 'strike': {                                 // the delayed impact: the ball pops, the light lands late
         const b = e.at || at;
         fx.auraOf(p)?.react('steal', { x: b.x, y: b.y, z: b.z ?? 4, dir: angOf(e.dir) });
-        fx.impact({ x: b.x, y: b.y, z: b.z ?? 4, dur: 0.09, bg: lowMotion() ? undefined : '#0e0c18', who: e.victim ? [p, e.victim] : [p], silCol: '#0e0c18', lines: { n: 22, col: C.cyan, inner: 0.3 }, flash: { r: 2.6, col: C.core }, hitStop: lowMotion() ? 0 : 0.06 });
+        fx.impact({ x: b.x, y: b.y, z: b.z ?? 4, dur: 0.09, flash: { r: 2.6, col: C.core }, hitStop: lowMotion() ? 0 : 0.06 });        // (q14) no flat frame: a local flash, then the floor bolts
+        fx.crawl(b.x, b.y, { n: 5, len: 3, cols: CYAN });
         fx.ring(b.x, b.y, b.z ?? 4, { kind: 'star', r0: 0.5, r1: 4, n: 4, life: 0.3, w: 2, cols: ['#ffffff', C.cyan, C.main], layer: 'air' });
         fx.play([{ burst: 'flash.cyanSpark', n: 14 }, { burst: 'flash.spark', n: 12 }], { x: b.x, y: b.y, z: b.z ?? 4 });
         if (e.victim) fx.stamp('ALREADY WON', e.victim.pos.x, e.victim.pos.y, 8, { pal: ['#ffffff', C.cyan], rim: C.dark });

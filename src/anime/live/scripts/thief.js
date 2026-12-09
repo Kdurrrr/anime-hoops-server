@@ -8,6 +8,17 @@
 // Reference (docs/research/cine-vfx-breakdown.md s.8, observed): court blacked out with the avatar alone, thin
 // forked lines wrapping the head, a ring arc, only two effect colours, short with hard cuts at both ends.
 // Adapted: the reach, the drain, the near-black hold and the implosion are ours; the colours are violet and crimson.
+// (q14) The six phases (3.3 s = awakening.hold):
+//   ESTABLISHMENT 0 - 0.55   wide on him and his man ('pair:defender', z 0.8): the court still lit, the others there
+//   ANTICIPATION  0.55 - 1.0 a step in (the weak foot planted) and the reach, from the real hand
+//   ESCALATION    1.0 - 2.2  the drain: threads from every opponent's place to his open hand, the light going out;
+//                            near-black, one crimson point in his fist; the other hand comes over (hand over hand)
+//   CLIMAX        2.2 - 2.35 THE TAKING: both hands yank in, the hips counter, a step back (planted); a dark pool blooms
+//                            under each opponent, edged in crimson (their light is gone), the threads come back as crimson
+//                            VEINS along the floor running from them into his feet, and his aura erupts. No flat
+//                            silhouette frame.
+//   AFTERMATH     2.35 - 3.0 the title; the veins hold and cool; the camera opens on him and his man
+//   RETURN        3.0 - 3.3  home
 import { TAU, ev, sat, lerp, hsh, win } from '../kit.js';
 import { stagePt, nearest } from './util.js';
 import { line } from '../../fx/raster.js';
@@ -17,6 +28,7 @@ const CRIM = '#ff2a55', CRIM2 = '#a8102e';
 const HOLD = 'hold';
 const T_REACH = 1.0, T_DRAIN = 1.0, T_HELD = 1.92, T_CLOSE = 2.2, T_REL = 2.3;
 const SQ = 0.62;
+const JH = {};
 
 const FACE = [[0, 0.2], [0.6, 0.6, 'io'], [3.0, 0.6, 'io'], [3.3, 0.2]];
 // the open hand: reaches forward, creeps on, then closes and comes to his chest
@@ -24,13 +36,14 @@ const HS = [[0, [0.2, 0.5, -1.9]], [0.55, [0.2, 0.5, -1.9]], [0.78, [0.0, 0.75, 
 
 // where his hand is now, in the world (feet): from the same tracks that pose him
 function hand(C, T) {
+  if (C.joint && Math.abs(T - (C.T ?? T)) < 1e-6) { const j = C.joint('handS', JH); return { x: j.x, y: j.y, z: j.z }; }
   const v = ev(HS, T), f = v[0], r = v[1], z = v[2], p = stagePt(C, f, r, ev(FACE, T));
   return { x: p.x, y: p.y, z: 5.6 + z };
 }
 // who the threads come from: the nearest opponents' places on the floor (found once per run); light only
 function sources(C) {
   if (C.R.src) return C.R.src;
-  const out = nearest(C, 4).map((a) => ({ x: a.pos.x, y: a.pos.y }));
+  const out = nearest(C, 4).map((a) => ({ x: a.pos.x, y: a.pos.y, real: true }));
   while (out.length < 2) { const s = out.length ? -1 : 1; out.push({ x: C.x + s * 9, y: C.y + s * 2.5 }); }
   return (C.R.src = out);
 }
@@ -68,19 +81,24 @@ export default {
     // (while he drains, the reach trembles very slightly)
     fn: (Pm, p, T) => { const k = win(T, 1.2, T_CLOSE, 0.3, 0.02); Pm.lf += Math.sin(T * 31) * 0.012 * k; },
     hS: HS,
-    hW: [[0, [0.2, 0.5, -1.9]], [0.9, [0.0, 1.0, -1.3], 'io'], [T_CLOSE, [0.1, 0.9, -1.4]], [T_REL, [0.2, 0.5, -0.5], 'snap'], [3.0, [0.2, 0.7, -1.2]], [3.3, [0.2, 0.5, -1.9], 'io']],
+    // (hand over hand: the weak hand comes over to join the reach just before the yank)
+    hW: [[0, [0.2, 0.5, -1.9]], [0.9, [0.0, 1.0, -1.3], 'io'], [1.98, [0.1, 0.9, -1.4]], [2.12, [1.85, 0.75, 0.1], 'out3'], [T_CLOSE, [1.9, 0.6, 0.2]], [T_REL, [0.2, 0.5, -0.5], 'snap'], [3.0, [0.2, 0.7, -1.2]], [3.3, [0.2, 0.5, -1.9], 'io']],
     pS: [[0, 1]], pW: [[0, 1]],
-    fS: [[0, [0.05, 0.5, 0]], [0.9, [0.3, 0.45, 0], 'io'], [3.0, [0.3, 0.5, 0]], [3.3, [0.05, 0.5, 0]]],
-    fW: [[0, [-0.05, 0.5, 0]], [0.9, [-0.35, 0.5, 0], 'io'], [3.0, [-0.3, 0.55, 0]], [3.3, [-0.05, 0.5, 0]]],
+    // the hips: turned into the reach, then countering hard on the yank
+    hip: [[0, 0], [0.9, 0.18, 'io'], [2.1, 0.28, 'io'], [T_REL, -0.46, 'snap'], [2.9, -0.15, 'out3'], [3.3, 0, 'io']], hipFollow: 0.8,
+    // a step in with the reach (the weak foot down at 0.9); a step back on the yank (the strong foot down at 2.34)
+    fS: [[0, [0.05, 0.5, 0]], [0.9, [0.3, 0.45, 0], 'io'], [2.2, [0.3, 0.45, 0]], [2.27, [0.05, 0.55, 0.28], 'out'], [T_REL + 0.04, [-0.3, 0.6, 0], 'in'], [3.0, [-0.25, 0.55, 0]], [3.3, [0.05, 0.5, 0]]],
+    fW: [[0, [-0.05, 0.5, 0]], [0.7, [-0.05, 0.5, 0]], [0.8, [-0.2, 0.5, 0.24], 'out'], [0.9, [-0.35, 0.5, 0], 'in'], [3.0, [-0.3, 0.55, 0]], [3.3, [-0.05, 0.5, 0]]],
     fSon: [[0, 0], [0.4, 1], [3.0, 1], [3.3, 0]], fWon: [[0, 0], [0.4, 1], [3.0, 1], [3.3, 0]],
   },
 
   // ---------------------------------------------------------------- the camera: a creep inward, then a hard cut wider
   lens: {
     follow: 0,
-    z: [[0, 1], [0.45, 1.25, 'io'], [1.0, 1.4, 'io'], [2.29, 1.98, 'io'], [T_REL, 1.34, HOLD], [2.8, 1.42, 'out3'], [3.26, 1, 'io']],
-    ox: [[0, 0], [0.6, -0.04, 'io'], [2.29, -0.09, 'io'], [T_REL, 0.05, HOLD], [2.9, 0.03], [3.26, 0, 'io']],
-    oy: [[0, 0], [0.6, 0.04, 'io'], [2.29, 0.06], [T_REL, 0.07, HOLD], [3.26, 0, 'io']],
+    z: [[0, 1], [0.22, 0.8, 'crit'], [0.55, 0.82], [1.0, 1.4, 'push'], [2.29, 1.98, 'io'], [T_REL, 1.34, HOLD], [2.6, 1.3, 'out3'], [2.8, 1.1, 'crit'], [3.05, 1.08], [3.26, 1, 'io']],
+    target: [[0, 'hero'], [0.22, 'pair:defender', 'crit'], [0.55, 'pair:defender'], [1.0, 'hero', 'io'], [2.6, 'hero'], [2.8, 'pair:defender', 'crit'], [3.05, 'pair:defender'], [3.26, 'hero', 'io']],
+    ox: [[0, 0], [0.55, 0], [1.0, -0.04, 'io'], [2.29, -0.09, 'io'], [T_REL, 0.05, HOLD], [2.9, 0.03], [3.26, 0, 'io']],
+    oy: [[0, 0], [0.55, 0], [1.0, 0.04, 'io'], [2.29, 0.06], [T_REL, 0.07, HOLD], [3.26, 0, 'io']],
     roll: [[0, 0], [2.29, 0.7, 'io'], [T_REL, -1.1, HOLD], [3.2, 0, 'io']],
     fz: [[0, 3.3], [2.29, 3.9, 'io'], [T_REL, 3.3, HOLD], [3.2, 3.3]],
   },
@@ -89,24 +107,26 @@ export default {
   // ---------------------------------------------------------------- light: it is taken out of the court
   stage: {
     col: '#030108',
-    dark: [[0, 0], [0.4, 0.9, 'io'], [1.2, 0.94, 'io'], [1.9, 0.985, 'io'], [T_REL, 0.985], [T_REL + 0.01, 0.9, HOLD], [2.8, 0.92], [3.26, 0, 'io']],
+    dark: [[0, 0], [0.22, 0.4, 'io'], [0.55, 0.5], [1.0, 0.9, 'io'], [1.2, 0.94, 'io'], [1.9, 0.985, 'io'], [T_REL, 0.985], [T_REL + 0.01, 0.9, HOLD], [2.8, 0.92], [3.26, 0, 'io']],
     pool: [[0, 80], [0.4, 46, 'io'], [1.0, 40, 'io'], [1.85, 14, 'io'], [2.12, 0, 'io'], [T_REL, 0, 'hold'], [T_REL + 0.01, 62, HOLD], [2.9, 44], [3.26, 90, 'io']],
-    mono: [[0, 0], [0.4, 0.75, 'io'], [3.0, 0.75], [3.26, 0, 'io']],
+    mono: [[0, 0], [0.22, 0.3, 'io'], [0.55, 0.35], [1.0, 0.75, 'io'], [3.0, 0.75], [3.26, 0, 'io']],
     bars: [[0, 0], [0.5, 0.1, 'io'], [3.0, 0.1], [3.26, 0, 'io']],
     rimCol: P.hot, rim: [[0, 0], [0.6, 0.5, 'io'], [1.5, 0.7, 'io'], [1.95, 0.9, 'io'], [T_REL, 0.9], [T_REL + 0.02, 1, HOLD], [3.0, 0.45], [3.26, 0]],
     // the body fades with the light; at the held beat he is mostly his outline
     heroTint: '#07030f', heroTintA: [[0, 0], [1.2, 0], [1.85, 0.62, 'io'], [2.1, 0.94, 'io'], [T_REL, 0.94], [T_REL + 0.02, 0, HOLD], [3.3, 0]],
     floorCol: P.mid, floor: [[0, 0], [0.5, 0.14, 'io'], [1.9, 0.05, 'io'], [2.1, 0, 'io'], [T_REL + 0.01, 0.55, HOLD], [2.9, 0.22], [3.3, 0]],
     floorR: [[0, 3], [T_REL + 0.01, 7, HOLD], [3.3, 4]],
-    vignCol: '#010004', vign: [[0, 0], [0.5, 0.75, 'io'], [1.9, 0.92, 'io'], [3.0, 0.75], [3.26, 0, 'io']],
+    vignCol: '#010004', vign: [[0, 0], [0.22, 0.35, 'io'], [0.55, 0.4], [1.0, 0.75, 'io'], [1.9, 0.92, 'io'], [3.0, 0.75], [3.26, 0, 'io']],
   },
   aura: {
     k: [[0, 0], [T_REL, 0, 'hold'], [T_REL + 0.02, 1.3, HOLD], [2.9, 0.9], [3.2, 0, 'io']],
     h: 20, amp: 3.2, speed: 0.45, side: 4, w: 2, alpha: 0.95, cols: [CRIM, '#7a2cc8', '#3b1470', '#150833', '#05020c'],
   },
-  flash: [{ t: T_REL, d: 0.06, col: '#efe0ff', a: 0.85 }],
-  impact: [{ t: T_REL + 0.03, d: 0.13, n: 24, frames: [{ bg: '#ecdcff', sil: P.ink }, { bg: P.ink, sil: P.mid, lines: CRIM }] }],
+  // (no flat silhouette frame: the climax is the taking - the pools, the veins, the aura)
+  flash: [{ t: T_REL, d: 0.03, col: '#efe0ff', a: 0.35 }],
   lines: [],
+  kick: [{ t: T_REL, amp: 6, dir: 'foe', f: 12, damp: 0.7, roll: 0.6 }],
+  plant: { sfx: 'live.thief.step', v: 0.5, fx: [{ d: 0.5, pass: 'ground', tag: 'ground', fn: (g, lt, C, it) => g.pool({ x: it.x, y: it.y, r: 0.3 + 0.8 * sat(lt / 0.12), col: '#07030f', alpha: 0.6 * (1 - sat((lt - 0.2) / 0.3)) }) }] },
 
   cues: [
     { t: 0.0, sfx: 'live.thief.hush', v: 0.9 },
@@ -171,7 +191,23 @@ export default {
       line(c, ax, ay, bx, by, 1);
     } })),
 
-    // -- THE RELEASE (2.3): a jagged wave out of his chest and along the floor, violet-white then crimson
+    // -- THE TAKING (2.3): a dark pool blooms under every opponent (their light is gone), edged in crimson
+    ...[0, 1, 2, 3].map((i) => ({ t: T_REL, d: 3.3 - T_REL, pass: 'ground', tag: 'ground', fn: (g, lt, C) => {
+      const S = sources(C)[i]; if (!S || !S.real) return;
+      const u = 1 - Math.pow(1 - sat((lt - i * 0.03) / 0.16), 3), k = 1 - sat((lt - 0.6) / 0.35);
+      g.pool({ x: S.x, y: S.y, r: 0.3 + 1.7 * u, col: '#07030f', alpha: 0.75 * k, dither: true });
+      g.ring({ x: S.x, y: S.y, r: 0.3 + 1.7 * u, w: 1, col: lt < 0.12 ? CRIM : CRIM2, alpha: k, kind: 'jagged', jag: 0.18, seed: C.seed + 70 + i, regen: 0.08 });
+    } })),
+    // the threads come back as crimson VEINS along the floor, from each of them into his feet (they run toward him)
+    ...[0, 1, 2, 3].map((i) => ({ t: T_REL - 0.02, d: 3.3 - T_REL, pass: 'ground', tag: 'energy', fn: (g, lt, C) => {
+      const S = sources(C)[i]; if (!S || !S.real) return;
+      const u = sat(lt / 0.16), k = 1 - sat((lt - 0.5) / 0.4), N = 9, pts = [];
+      for (let j = 0; j <= N; j++) { const f = j / N, w = j && j < N ? (hsh(C.seed + 75, i, j) - 0.5) * 0.9 : 0, dx = C.x - S.x, dy = C.y - S.y, L = Math.hypot(dx, dy) || 1; pts.push([S.x + dx * f - dy / L * w, S.y + dy * f + dx / L * w * SQ]); }
+      const n = Math.floor(u * N);
+      for (let j = 0; j < n; j++) g.lineW(pts[j][0], pts[j][1], 0, pts[j + 1][0], pts[j + 1][1], 0, lt < 0.2 && j >= n - 2 ? '#ffd0dc' : j % 3 ? CRIM : CRIM2, lt < 0.25 ? 2 : 1, k);
+      if (u < 1) { const q = pts[n], c = g.c, x = Math.round(g.X(q[0])), y = Math.round(g.Y(q[1], 0)); c.globalAlpha = 1; c.fillStyle = '#ffffff'; c.fillRect(x - 1, y - 1, 2, 2); }
+    } })),
+    // -- the release out of his chest: a jagged wave, violet-white then crimson
     { t: T_REL, d: 0.5, pass: 'back', tag: 'waves', fn: (g, lt, C) => {
       g.wave({ x: C.hx, y: C.hy, z: 3.5, lt, dur: 0.42, r0: 0.3, r1: 6.4, w0: 3, w1: 1, ease: 'out5', sq: 0.9, cols: [P.core, P.core, P.hot, CRIM, CRIM2], kind: 'jagged', jag: 0.2, seed: C.seed + 41, regen: 0.05 });
       g.wave({ x: C.x, y: C.y, lt, dur: 0.46, r0: 0.5, r1: 9.5, w0: 2, w1: 1, ease: 'out3', cols: [P.core, P.hot, P.mid, CRIM2], kind: 'jagged', jag: 0.16, seed: C.seed + 42, regen: 0.05 });
@@ -191,6 +227,11 @@ export default {
   // ---- sound: everything is pulled in. It thins to two heartbeats, then one violet-white hit.
   sounds: {
     // the room loses its air
+    'live.thief.step': (s) => {
+      s.osc('sine', 120, 60, 0.08, { gain: 0.22 });
+      s.noise(0.04, { type: 'lowpass', f0: 900, gain: 0.08, attack: 0.002 });
+      return 0.1;
+    },
     'live.thief.hush': (s) => {
       s.sweep(2400, 200, 0.5, { gain: 0.08, q: 2 });
       s.osc('sine', 80, 40, 0.6, { gain: 0.25, attack: 0.1 });

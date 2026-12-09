@@ -18,6 +18,8 @@ import { defineMat } from '../../fx/materials.js';
 import { zoneWear } from '../../fx/zonewear.js';
 import { definePose, pose, H } from '../../anim/pose.js';
 import { ID, IDS, PALETTE as C, TRI } from './config.js';
+import { registerUlt } from '../../live/ult.js';
+import { ULT_KIT } from './live.js';
 
 const TAU = Math.PI * 2, CHEST = 2.6;
 const W2S = (x, y, z = 0) => ({ x: Math.round(x * PPF), y: Math.round((y - z * HZ) * PPF) });
@@ -75,9 +77,17 @@ function profile(awake = false) {
         : { cols: [C.ink, C.main, C.violet], thick: [0.2, 0.4], pulse: 0.5, protrude: [1, 1.4], alpha: [0.3, 0.55], add: false },
       light: { col: C.violet, r: [0.8, 1.1 * k], k: [0.04, 0.12] },
     },
-    comps: [{ type: 'emit', def: 'eclipse.mote', rate: [0.4, 2 * k], at: 'ring', r: 0.7, z: [0.4, 3], clock: 'fast' }],
-    trail: { style: 'thread', joint: 'body', cols: awake ? [C.pale, C.glow, C.violet] : [C.violet, C.main, C.ink], core: awake ? '#ffffff' : C.glow, width: 0.1, life: 0.18, minSpeed: 7, maxSpeed: 16, k: [0.15, 0.8] },
-    react: { footPlant: [{ v: 'eclipse.ring', scale: 0.2 }] },
+    // (q14) aura families ATMOSPHERIC + GEOMETRIC: THE ECLIPSED LIGHT. A pool of umbra-dark haze lies at his feet and
+    // trails him (his shadow taking the light), a small cold light; behind his head a thin halo of fine pale points
+    // that barely turns (the corona). No flame, no motes. The trail is a thin band with mirror glints (a blade's light).
+    family: [
+      { type: 'atmospheric', mist: { n: awake ? [3, 5] : [2, 3], r: [0.7, 1.2], spread: 0.6, col: '#0b0816', density: [0.3, awake ? 0.6 : 0.45], drift: 0.3, life: [1.0, 1.6], h: 0.05 }, smoke: null, light: { col: C.pale, r: [0.5, 0.9], k: [0.02, awake ? 0.1 : 0.05] }, ghost: null, front: 0.3 },
+      { type: 'geometric', n: awake ? [8, 12] : [6, 8], sides: 3, size: [0.05, awake ? 0.09 : 0.07], r: [0.75, 0.95], h: [1, 1], rings: 1, spin: 0.04, step: 0, selfSpin: 0.2, layout: 'halo', converge: 0.2, lattice: false, fill: 0, cols: ['#ffffff', C.pale, C.glow], front: 0 },
+    ],
+    states: { idle: 0.3, walk: 0.45, sprint: 0.8, dribble: 0.55, ability: 0.95, awakened: 0.35 },
+    comps: [],
+    trail: { style: 'shards', joint: 'body', cols: awake ? [C.pale, C.silver, C.violet] : [C.silver, C.violet, C.ink], core: '#ffffff', width: 0.08, life: 0.18, minSpeed: 7, maxSpeed: 16, k: [0.15, 0.8] },
+    react: { footPlant: [] },
     impacts: IMPACTS,
   };
 }
@@ -97,6 +107,9 @@ export function installFx(anime) {
   const fx = anime.fx, layer = anime.layer, v2 = fx?.v2, v3 = fx?.v3;
   if (!fx || !layer || !v2) return null;
   defineAll();
+  // (q14) his live ultimate overlay (live.js ULT_KIT): registered here, the page only
+  let ultOff = null;
+  try { ultOff = registerUlt(ID, ULT_KIT); } catch (e) { layer.report?.(e, 'eclipse ult'); }
   const PROFS = { base: profile(false), awake: profile(true) }, PROFZ = zoneProfile();
   const Vis = layer.visibility;
   const seen = (p) => !p || !Vis?.view ? true : Vis.view(p) > 0.01;
@@ -438,6 +451,6 @@ export function installFx(anime) {
 
   return {
     zones: zw,
-    off: () => { offCue?.(); offBus?.(); for (const r of recs.values()) { r.au?.detach?.(); r.z?.detach?.(); } recs.clear(); zw?.off(); marks.length = 0; fields.clear(); },
+    off: () => { ultOff?.(); offCue?.(); offBus?.(); for (const r of recs.values()) { r.au?.detach?.(); r.z?.detach?.(); } recs.clear(); zw?.off(); marks.length = 0; fields.clear(); },
   };
 }

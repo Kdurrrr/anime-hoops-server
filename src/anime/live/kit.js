@@ -24,6 +24,10 @@ export const EASE = {
   hold: (t) => (t < 1 ? 0 : 1),
   elastic: (t) => (t <= 0 ? 0 : t >= 1 ? 1 : 2 ** (-10 * t) * Math.sin((t * 10 - 0.75) * (TAU / 3)) + 1),
   bounce: outBounce,
+  // (q14) camera moves without overshoot: `crit` arrives like a critically damped spring (quick, then eases in, never
+  // past the key); `push` creeps (a slow controlled approach) and accelerates hard into the key (the event)
+  crit: (t) => (1 - (1 + 7 * t) * Math.exp(-7 * t)) / (1 - 8 * Math.exp(-7)),
+  push: (t) => 0.3 * t + 0.7 * Math.pow(t, 5),
 };
 export const ease = (name, t) => (EASE[name] || EASE.io)(sat(t));
 

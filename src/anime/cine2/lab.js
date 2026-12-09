@@ -12,6 +12,12 @@ const Q = new URLSearchParams(globalThis.location?.search || '');
 export function install(anime) {
   const style = Q.get('style') || 'emperor', which = Q.get('c') || 'awaken', at = Q.has('at') ? parseFloat(Q.get('at')) : null;
   // settings first (the HD layer reads them twice a second)
+  // (q14) the lab's switches are for this page only: the player's own saved settings come back when it closes, so a lab
+  // visit never leaves the old illustrated scenes (cineHD) on in the game or overwrites reduced motion / flash
+  try {
+    const before = localStorage.getItem('anime.fx');
+    addEventListener('pagehide', () => { try { if (before == null) localStorage.removeItem('anime.fx'); else localStorage.setItem('anime.fx', before); } catch { /* (no storage) */ } });
+  } catch { /* (no storage) */ }
   try {
     const s = JSON.parse(localStorage.getItem('anime.fx') || '{}');
     s.cineHD = Q.get('hd') !== '0'; s.reducedMotion = Q.get('rm') === '1'; s.reducedFlash = Q.get('rf') === '1';

@@ -32,16 +32,21 @@ function profile(awake = false) {
   return {
     id: awake ? 'fetch.awake' : 'fetch', blend: 3, restrain: 1.25, style: 'fetch', palette: C, awakened: awake,
     clocks: { fast: 7, med: 1.2, slow: 0.22, slowDepth: 0.18, expand: 0.03 },
+    // (q14) the spatial family as claw marks: short, slightly curved tears that open low round him and close fast,
+    // pale lips on a black void (no drawn animal; the old dark smoke at the feet read as a blob and is gone)
+    family: { type: 'spatial', seams: [1, awake ? 3 : 2], seamLen: [0.7, awake ? 1.3 : 1.0], curve: 0.15, life: [0.35, 0.6], r: 1.0, h: [0.15, 0.7], open: awake ? 3 : 2, refract: 0, layers: 1, sides: 0, spin: 0, fill: 0, compress: 0,
+      cols: [C.pale, C.black, C.deep], front: 0.5 },
+    states: { idle: 0.25, walk: 0.4, dribble: 0.5, sprint: 0.9 },
     base: {
-      outline: { cols: [C.black, C.deep, C.main], thick: [0.2, awake ? 0.55 : 0.4], pulse: 1.1, protrude: [1, awake ? 4 : 2], alpha: [0.4, 0.9], add: false },
+      // (q14 climax pass) no dark outline: the outline layer is cut from the REAL body, so in the Awakening (the posed
+      // body crouched on all fours, the real one standing) it showed as a flat dark-green mass behind him - the "blob"
       // low, thin green flame tongues (awake: more of them; the dark pressure is the low smoke at his feet - dark
       // tongues on the body read as a blob at this scale)
-      tongues: [{ variant: awake ? 'flame' : 'pressure', rate: [1, awake ? 5 : 3], max: [1, awake ? 3 : 2], len: [0.3, awake ? 0.8 : 0.6], w: [1, 1], life: [0.14, 0.24], cols: awake ? [C.pale, C.main, C.forest] : [C.pale, C.forest, C.main], rise: 0.6, bend: 0.8, spread: 0.6, curl: 0.4, stretch: 0.3, h: [0.1, 0.7], front: 0.2 }],
+      tongues: [{ variant: awake ? 'flame' : 'pressure', rate: [0.5, awake ? 2.5 : 1.5], max: [1, awake ? 2 : 1], len: [0.3, awake ? 0.8 : 0.6], w: [1, 1], life: [0.14, 0.24], cols: awake ? [C.pale, C.main, C.forest] : [C.pale, C.forest, C.main], rise: 0.6, bend: 0.8, spread: 0.6, curl: 0.4, stretch: 0.3, h: [0.1, 0.7], front: 0.2 }],
       light: { col: C.main, r: [0.8, 1.6], k: [0.05, awake ? 0.22 : 0.14] },
     },
     comps: [
       { type: 'emit', def: 'fetch.mote', rate: [0.3, awake ? 5 : 2], at: 'feet', clock: 'med' },
-      ...(awake ? [{ type: 'emit', def: 'fetch.smoke', rate: [0.5, 3], at: 'feet', clock: 'slow' }] : []),
     ],
     // a curved translucent ribbon (the dive, the euro step): dark green with a pale edge, short-lived
     trail: { style: 'ribbon', joint: 'body', cols: [C.pale, C.main, C.forest, C.deep], core: C.pale, edge: C.deep, width: awake ? 0.22 : 0.16, life: 0.3, minSpeed: 7, maxSpeed: 22, blend: 'alpha', k: [0.15, 0.8] },
@@ -64,7 +69,7 @@ function profile(awake = false) {
       launch: [{ v: 'fetch.pulse', scale: 1 }, { v: 'fetch.kick', n: 12, z: 0.1 }, { v: 'fetch.smear', n: 1, dir: 'with' }, { v: 'fetch.claw', n: 3, z: 1.2 }],
       snatch: [{ v: 'fetch.flick', n: 1, z: 2 }, { v: 'fetch.chip', n: 9, z: 2 }, { v: 'fetch.ring', scale: 0.6 }, { shake: 0.5 }],
       skid: [{ v: 'fetch.dust', n: 6, z: 0.1 }, { v: 'fetch.kick', n: 8, z: 0.1 }, { v: 'fetch.ring', scale: 0.8 }],
-      awaken: [{ v: 'fetch.pulse', scale: 1.4 }, { v: 'fetch.claw', n: 5, z: 1.4 }, { v: 'fetch.smoke', n: 4, z: 0.1 }, { shake: 0.8 }],
+      awaken: [{ v: 'fetch.pulse', scale: 1.4 }, { v: 'fetch.claw', n: 5, z: 1.4 }, { v: 'fetch.dust', n: 2, z: 0.1 }, { shake: 0.8 }],
     },
   };
 }

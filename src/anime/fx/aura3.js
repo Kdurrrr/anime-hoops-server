@@ -21,7 +21,13 @@
 //   trail  pathtrail.js opts + k [lo, hi] (width by intensity),
 //   react  { name: [action...] }   footPlant / hardStop / takeoff / land fire automatically (visible, K >= 0.05)
 //   impacts { name: [action...] }  v2.impact(profile, name, at, who)
+//   family  aurafam.js families (flame / electric / organic / spatial / geometric / atmospheric), drawn by the base
+//   states  the state machine's shares (aurastate.js) or false; role 'primary' | 'zone' (a profile with zone: true is
+//           a Zone accent: compose.js gives it a share of the budget, at most ZONE_CAP)
 // }
+// Request 14 s.13: the intensity follows the athlete (aurastate.js) under the Style's level; the classic base is
+// driven straight from it (its own state machine is off and it shares this aura's state, so its families see the same
+// activation / ability / expire).
 // Components (r and every length in D; [lo, hi] = lerped by intensity K):
 //   emit         { def, rate, at: feet|body|chest|head|shoulders|arms|hands|ball|ring, r, z, clock, speedRate, accent }
 //   pressureDisc { r, col, density }                        a dithered pressure region under the feet (layer shadow)
@@ -39,6 +45,8 @@ import { DEFS, jointAt, dith } from './prims.js';
 import { motionScale } from './quality.js';
 import { line, ring as ringPx, crescent, disc, poly, tri, diamond, mix } from './raster.js';
 import { LEVELS } from './aura.js';
+import { createAuraState, readAthlete, stepAuraState, stateCfg } from './aurastate.js';
+import { isZoneRole, ZONE_CAP } from './compose.js';
 import { V, TAU, clamp, approach, pt } from './util.js';
 
 const LV = (l) => (typeof l === 'number' ? l : LEVELS[l] ?? 0);
@@ -67,6 +75,8 @@ export function createAuras3(core, m) {
       clocks: { fast: 0, med: 0, slow: 0, hue: 0 }, accents: opts.accents || null, threats: opts.threats || null,
       acc: new Float32Array((prof.comps || []).length), nextReflect: 0,
       th: [], sp: 0, sMax: 0, dir: 0, planted: [true, true], air: false, cd: 0,
+      S: createAuraState(), role: isZoneRole(prof) ? 'zone' : prof.role || 'primary', grants: { ability: 1, ultimate: 1, awakening: 1 },
+      get state() { return this.S.state; },
       base: null, trail: null, ev: { x: 0, y: 0, z: 0, dir: 0, speed: 0 },
       get level() { return this.target; },
       setLevel(l) { this.target = LV(l); return this; },
@@ -78,8 +88,10 @@ export function createAuras3(core, m) {
       detach(now = false) { if (now) this.alive = false; else { this.target = 0; this.dying = true; } return this; },
     };
     a.nextReflect = a.rng.range(1, 3);
-    if (prof.base && opts.base !== false && m.classic) {
-      a.base = m.classic(p, { ...scaleBase(prof.base, d / D0), id: `${prof.id}.base`, clock: prof.clock, blend: prof.blend ?? 3 }, 0);
+    const fam = prof.family || (prof.base && prof.base.family) || null;
+    if ((prof.base || fam) && opts.base !== false && m.classic) {
+      a.base = m.classic(p, { ...scaleBase(prof.base || {}, d / D0), family: fam, id: `${prof.id}.base`, clock: prof.clock, blend: prof.blend ?? 3, states: false, role: 'base' }, 0);
+      if (a.base) a.base.S = a.S;
     }
     if (prof.trail && opts.trail !== false) a.trail = m.trails.trail(p, { ...prof.trail, owner: a, d, rt: prof.clock === 'real', observerVisible: opts.observerVisible });
     list.push(a);
@@ -118,13 +130,15 @@ export function createAuras3(core, m) {
       ck.hue = C.hue ? ((a.t / (C.hue.period || 8)) % 1) : 0;
       a.k = approach(a.k, a.target, pr.blend ?? 3, dt);
       a.boost *= Math.exp(-5 * dt);
-      a.K = clamp(a.k * (1 - (C.slowDepth ?? 0.2) * (0.5 - 0.5 * ck.slow)) + a.boost, 0, 1);
+      const kl = a.k * (1 - (C.slowDepth ?? 0.2) * (0.5 - 0.5 * ck.slow));
+      const Ks = stateK(a, kl, dt);
+      a.K = clamp(Ks + a.boost, 0, 1);
       a.visible = visibleOf(a);
       // ---- the classic base follows (and hides with the athlete: nothing of it may reveal a hidden player)
       if (a.base) {
         if (!a.visible) { a.base.k = 0; a.base.target = 0; if (a.base.ol) a.base.ol.k = 0; }
         else {
-          a.base.target = a.dying ? 0 : a.target * (1 - (C.slowDepth ?? 0.2) * (0.5 - 0.5 * ck.slow));
+          a.base.target = a.base.k = a.dying && pr.states === false ? 0 : Ks;
           if (a.base.ol) a.base.ol.k = clamp(a.base.K * (1 + 0.18 * ck.fast), 0, 1);
         }
       }
@@ -163,6 +177,22 @@ export function createAuras3(core, m) {
       // threads age out
       for (let k = a.th.length - 1; k >= 0; k--) { const t = a.th[k]; t.age += dt; if (t.age >= t.life || !t.q || !t.q.pos) a.th.splice(k, 1); }
     }
+  }
+  // the state machine (aurastate.js) and the composition (compose.js); kl = the eased level with the slow breathing
+  function stateK(a, kl, dt) {
+    const pr = a.prof, p = a.p, cm = m.compose || null;
+    if (p) readAthlete(a.S, p);
+    if (pr.states === false) return kl;
+    const g = a.grants;
+    if (cm && p && a.role === 'primary') { g.ability = cm.grant(p, 'ability'); g.ultimate = cm.grant(p, 'ultimate'); g.awakening = cm.grant(p, 'awakening'); }
+    let K = stepAuraState(a.S, stateCfg(pr, a.role), dt, a.target, kl, a.dying, g);
+    if (a.role === 'zone') {
+      K = Math.min(ZONE_CAP, K * (cm && p ? cm.grant(p, 'zone') : 1));
+      if (cm && p && !a.dying) cm.request(p, 'zone', K);
+    } else if (cm && p && !a.dying && a.role === 'primary') {
+      cm.request(p, 'primary', kl * a.S.mul + a.S.lift); cm.request(p, 'ability', a.S.reqAbility); cm.request(p, 'ultimate', a.S.reqUltimate); cm.request(p, 'awakening', a.S.reqAwakened);
+    }
+    return K;
   }
   const EO = { n: 1, anchor: null, owner: null, rng: null, d: 1, dir: 0, cols: undefined, r: undefined, z: 0, layer: undefined };
   function emit(a, c, D) {

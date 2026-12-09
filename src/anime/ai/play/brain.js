@@ -920,6 +920,11 @@ export class PlayBrain {
           const faked = O.events(this, (ev) => ev.type === 'fake' && ev.who === h, 1.6).length > 0;
           pJump = faked ? L.fakeAfter : L.fakeBite;
         }
+        // (request 14 §29: the same rules - a finish / shot the block can't touch now, by play.contest, is seen as
+        // protected and mostly left alone, by difficulty; a hardened one only from the front)
+        const dec = play.contest?.preview?.('block', { defender: p, target: h, held: !!h?.ball, ability: false });
+        if (dec?.out === 'refused') pJump *= 1 - (L.protRespect ?? 1);
+        else if (dec?.out === 'harden' && approachSide(hb, p.pos, Math.atan2((hc?.y ?? hb.y) - hb.y, (hc?.x ?? hb.x) - hb.x), P('block.dunk')) !== 'front') pJump *= 1 - (L.protRespect ?? 1);
         if (this.once(`jump${shot.id}`, pJump)) { this.why = shot.type === 'finish' ? 'finish: jump to block' : 'shot motion: jump'; this.mem.jumpFor = { id: shot.id, t }; this.press(ACT.JUMP, shot.type === 'finish' ? {} : { toward: { x: hb.x, y: hb.y } }); }   // (a jumper: lunge at the shooter; a finish: straight up in his path)
       }
     }
@@ -1058,6 +1063,10 @@ export class PlayBrain {
     // breaks the stealer's ankles), GOLD's handles (dribble frames): respected like a dribble window (by difficulty)
     const sv = this.stylesView();
     if (sv?.threats?.some((th) => th.who === h && th.noSteal && th.live) && this.once(`noSteal${Math.floor(t * 2)}`, L.protRespect)) return;
+    // (request 14 §29: a holder play.contest says no ordinary steal can touch - a cinematic, a ball shield, a committed
+    // score - is respected like a dribble window, by difficulty)
+    const cdec = play.contest?.preview?.('steal', { defender: p, target: h, ability: false });
+    if (cdec && cdec.out !== 'open' && cdec.cls === 'committed' && this.once(`cine${Math.floor(t * 2)}`, L.protRespect ?? 1)) return;
     const prot = t < est.protUntil;
     // a teammate just reached (no second lunge on his heels), or we just lost the ball (settle first): QA F4
     const C = this.ai.coach, k = play.engine.teamOf(p);

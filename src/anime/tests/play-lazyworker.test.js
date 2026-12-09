@@ -147,7 +147,7 @@ export const tests = {
   },
   async trapRefusals() {
     const withBall = await court({ ball: true, at: { d: 20, s: 0 } }, async (o) => { const r = o.L.activate(o.p, 'a1'); return r.ok ? 'ok' : r.reason; });
-    const nothing = await court({ ball: false, at: { d: 20, s: 0 } }, async (o) => { const r = o.L.activate(o.p, 'a1'); return r.ok ? 'ok' : r.reason; });
+    const nothing = await court({ ball: false, at: { d: 20, s: 0 } }, async (o) => { const r = o.L.activate(o.p, 'a1', { noWindow: true }); /* request 14: else a window */ return r.ok ? 'ok' : r.reason; });
     return { ok: withBall === TRAP.toastBall && nothing === TRAP.toastAir, withBall, nothing };
   },
   // ---------------------------------------------------------------- V on ball: CATCH ME

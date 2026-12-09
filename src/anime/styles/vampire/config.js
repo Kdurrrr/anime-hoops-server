@@ -45,6 +45,9 @@ export const TSD = {
   recover: 0.18,          // adaptation: s
   guard: 0.35,            // adaptation: s of dribble frames over the skip (a real dribble: a steal into it ankles)
   window: 6,              // unknown: s Go Back stays on C after the skip
+  open: 8,                // adaptation (request 14 §16): ft - with nobody in front the skip still happens, this far
+                          //   along the aim (a defender on that line is skipped past; nobody: the whiff rule)
+  lane: 2.2,              // adaptation: ft - how close to the open skip's line a defender counts as skipped past
 };
 
 // ---------------------------------------------------------------- C follow-up: GO BACK

@@ -17,6 +17,8 @@ import { zoneWear } from '../../fx/zonewear.js';
 import { definePose, pose, H } from '../../anim/pose.js';
 import { ID, IDS, LIMBS, isArm, PALETTE as C, PSY, TRY, MOON, HYPER } from './config.js';
 import { psychoOf, recOf } from './index.js';
+import { registerUlt } from '../../live/ult.js';
+import { ULT_KIT } from './live.js';
 
 const TAU = Math.PI * 2, CHEST = 2.6;
 const W2S = (x, y, z = 0) => ({ x: Math.round(x * PPF), y: Math.round((y - z * HZ) * PPF) });
@@ -100,6 +102,11 @@ function psychoProfile() {
   P.base = { outline: { cols: [C.red, C.magenta, C.white], thick: [0.25, 0.55], pulse: 3.4, protrude: [1, 2], alpha: [0.5, 0.95], add: true }, light: { col: C.red, r: [1, 1.5], k: [0.06, 0.2] } };
   P.comps = [{ type: 'emit', def: 'cyber.mote', rate: [4, 9], at: 'ring', r: 0.9, z: [0.2, 3], clock: 'fast' }];
   P.trail = { ...P.trail, cols: [C.red, C.magenta, C.white], core: C.white };
+  // (q14) the burst: the same signal family going haywire - the traces on most of the time, red; red echoes
+  P.family = [
+    { ...P.family[0], n: [1, 3], duty: 0.75, regen: [0.03, 0.06], jag: 0.1, cols: [C.white, C.red, C.magenta] },
+    { ...P.family[1], light: { col: C.red, r: [0.8, 1.2], k: [0.05, 0.12] }, ghost: { col: C.red, every: 0.08, life: 0.16, alpha: 0.45, minSpeed: 5 } },
+  ];
   return P;
 }
 function profile(awake = false) {
@@ -112,10 +119,17 @@ function profile(awake = false) {
         : { cols: [C.cyan, C.steel, C.graphite], thick: [0.2, 0.45], pulse: 1.2, protrude: [1, 1.8], alpha: [0.35, 0.8], add: false },
       light: { col: C.cyan, r: [1, 1.4 * k], k: [0.04, 0.16] },
     },
-    comps: [
-      { type: 'emit', def: 'cyber.mote', rate: [1, 4 * k], at: 'ring', r: 0.8, z: [0.2, 2.5], clock: 'fast' },
+    // (q14) aura families ELECTRIC + ATMOSPHERIC: THE SIGNAL. Short, almost straight traces crawling along his real
+    // arms (hand to shoulder: the implants), on for a third of the time at most and re-rolled fast - a flicker, never a
+    // bolt or a flame; and when he runs, his own real silhouette left behind in cyan (the echo / frame skip). No motes,
+    // no ring.
+    family: [
+      { type: 'electric', anchors: 'limbs', n: awake ? [1, 2] : [0, 2], regen: [0.04, 0.09], segs: 4, jag: 0.05, branches: 0, branchLen: 0, duty: awake ? 0.45 : 0.3, crawl: 18, w: 1, pressure: 0, bend: 0.2, cols: [C.white, C.cyan, C.graphite], front: 0.6 },
+      { type: 'atmospheric', mist: null, smoke: null, light: { col: C.cyan, r: [0.7, 1.1 * k], k: [0.03, awake ? 0.1 : 0.06] }, ghost: { col: awake ? C.magenta : C.cyan, every: awake ? 0.1 : 0.18, life: 0.16, alpha: awake ? 0.45 : 0.32, minSpeed: awake ? 7 : 10 }, front: 0.3 },
     ],
-    trail: { style: 'thread', joint: 'body', cols: awake ? [C.cyan, C.yellow, C.white] : [C.cyan, C.steel, C.graphite], core: awake ? C.white : C.cyan, width: 0.14, life: 0.22, minSpeed: 7, maxSpeed: 18, k: [0.2, 1] },
+    states: { idle: 0.3, walk: 0.42, sprint: 0.95, dribble: 0.55, ability: 0.85, awakened: 0.4 },
+    comps: [],
+    trail: { style: 'torn', joint: 'body', cols: awake ? [C.cyan, C.magenta, C.white] : [C.cyan, C.steel, C.graphite], core: awake ? C.white : C.cyan, width: 0.14, life: 0.2, minSpeed: 7, maxSpeed: 18, k: [0.2, 1] },
     motion: { accel: { thr: 24, every: 0.12, acts: [{ v: 'cyber.ghostC', n: 1 }, { v: 'cyber.floor', n: 2 }] } },
     react: { footPlant: [{ v: 'cyber.floor', n: 1, z: 0.05 }] },
     impacts: IMPACTS,
@@ -137,6 +151,9 @@ export function installFx(anime) {
   const fx = anime.fx, layer = anime.layer, v2 = fx?.v2, v3 = fx?.v3;
   if (!fx || !layer || !v2) return null;
   defineAll();
+  // (q14) his live ultimate overlay (live.js ULT_KIT): registered here, the page only
+  let ultOff = null;
+  try { ultOff = registerUlt(ID, ULT_KIT); } catch (e) { layer.report?.(e, 'cyber ult'); }
   const PROFS = { base: profile(false), awake: profile(true), psycho: psychoProfile() }, PROFZ = zoneProfile();
   const Vis = layer.visibility;
   const seen = (p) => !p || !Vis?.view ? true : Vis.view(p) > 0.01;
@@ -491,6 +508,6 @@ export function installFx(anime) {
 
   return {
     zones: zw,
-    off: () => { offCue?.(); offBus?.(); for (const r of recs.values()) { r.au?.detach?.(); r.z?.detach?.(); } recs.clear(); zw?.off(); for (const tr of trails) tr?.stop?.(); trails.clear(); marks.length = 0; hyper = null; lit.clear(); },
+    off: () => { ultOff?.(); offCue?.(); offBus?.(); for (const r of recs.values()) { r.au?.detach?.(); r.z?.detach?.(); } recs.clear(); zw?.off(); for (const tr of trails) tr?.stop?.(); trails.clear(); marks.length = 0; hyper = null; lit.clear(); },
   };
 }

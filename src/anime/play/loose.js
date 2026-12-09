@@ -126,9 +126,11 @@ export function install(play) {
         : play.holder();
       if (holder) {
         if (!fromHolder || E.sameTeam(holder, p)) return { ok: false, reason: REASON.NO_BALL };
-        if (ability && play.protect.has(holder, PROT.RECOVER_ABILITY)) return { ok: false, reason: 'protected' };
         if (maxD != null && Math.hypot(holder.pos.x - p.pos.x, holder.pos.y - p.pos.y) > maxD) return { ok: false, reason: 'too far' };
-        return play.ball.transfer(holder, p, 'pull', { force: ability });
+        // (request 14: play.contest - PROT.RECOVER_ABILITY, and PROT.BALL / PROT.CINE / score.cine / a committed score)
+        const dec = play.contest?.attempt ? play.contest.attempt('pull', { defender: p, target: holder, ability }) : { out: ability && play.protect.has(holder, PROT.RECOVER_ABILITY) ? 'refused' : 'open' };
+        if (dec.out !== 'open') return { ok: false, reason: 'protected' };
+        return play.ball.transfer(holder, p, 'pull', { force: ability, contest: dec });
       }
       let best = null, bd = Infinity;
       for (const b of gameFree()) {

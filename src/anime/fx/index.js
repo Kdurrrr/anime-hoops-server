@@ -12,7 +12,7 @@
 // light), under/over (per depth-sorted group: afterimages, outline, tongues, body particles), air (air trails, rings,
 // particles, lightning, glows), screen (overlays, impact frames, letterbox, typography); post = shake.
 import { HZ as HZ0, PPF as PPF0 } from '../../config.js';
-import { Q, setFx, onFx, shakeScale, cycleQuality } from './quality.js';
+import { Q, setFx, onFx, shakeScale, cycleQuality, DEVFX } from './quality.js';
 import { Pool } from './pool.js';
 import { createParticles } from './particles.js';
 import { createLightning } from './lightning.js';
@@ -26,6 +26,8 @@ import { createType } from './type.js';
 import { createOverlays } from './overlay.js';
 import * as overlay from './overlay.js';
 import { createAuras } from './aura.js';
+import { createComposer } from './compose.js';
+import { createZoneAccents } from './zoneaccent.js';
 import { playSfx, setEar, hookGesture, initSfx } from './sfx.js';
 import { createV2 } from './v2.js';
 import { createV3 } from './v3.js';
@@ -66,7 +68,10 @@ export function createFx({ getCam, getW = () => 480, getH = () => 270, ctx = nul
   const particles = createParticles(core), lightning = createLightning(core), trails = createTrails(core);
   const afterimages = createAfterimages(core, sil), outlines = createOutlines(core, sil), shapes = createShapes(core);
   const glow = createGlow(core), impacts = createImpacts(core, sil), type = createType(core), overlays = createOverlays(core);
-  const auras = createAuras(core, { particles, lightning, trails, afterimages, outlines, shapes, glow, play: (a, at, who, au) => play(a, at, who, au) });
+  // request 14 s.14: the per-athlete composition of auras (primary Style aura > Zone accents > ability > Awakening >
+  // ultimate, within a budget per quality: compose.js)
+  const compose = createComposer(core);
+  const auras = createAuras(core, { particles, lightning, trails, afterimages, outlines, shapes, glow, compose, play: (a, at, who, au) => play(a, at, who, au) });
   // fx2 (directive 08): D unit, 12 layers, primitives, path trails, 3-timescale auras, mist, the volume II profiles
   const v2 = createV2(core, {
     seed, getW, getH, getBalls,
@@ -74,6 +79,7 @@ export function createFx({ getCam, getW = () => 480, getH = () => 270, ctx = nul
     renderSil: (x, p, col, out) => sil.render(x, p, col, out),
     classicAura: (p, prof, level) => auras.attach(p, prof, level),
     classicPlay: (a, at, who, au, rt) => play(a, at, who, au, rt),
+    compose,
   });
   // fx3 (directive 10): the volume III auras, trails, route ribbon, cosmic backdrop, stolen overlay, cue registry
   const v3 = createV3(v2, core, { afterimage: (p, col, o) => afterimages.afterimage(p, col, o) });
@@ -82,6 +88,12 @@ export function createFx({ getCam, getW = () => 480, getH = () => 270, ctx = nul
   const src4 = { play: () => null, layer: () => null };
   const v4 = createV4(core, { sil, getPlay: () => src4.play(), getLayer: () => src4.layer() });
   v4.setSources = (play, layer) => { src4.play = play; src4.layer = layer; };
+  // request 14 s.14: Zone accent kinds (zoneaccent.js) - activation, persistent accent, qualifying-event feedback and
+  // expiration for every worn Zone, whatever the wearer's Style
+  const zones = createZoneAccents(core, {
+    compose, afterimage: (p, col, o) => afterimages.afterimage(p, col, o), observerVisible: (p) => v2.observerVisible(p),
+    athletes: () => v2.listAthletes(), layer: () => src4.layer(),
+  });
 
   // ---------------------------------------------------------------- actions (reactions, choreography)
   const BO = { n: 0, dir: 0, spread: undefined, speed: 1, up: 1, scale: 1, life: 1, vx: 0, vy: 0, vz: 0, r: undefined, anchor: null, owner: null, rt: false, layer: undefined, ramp: undefined, z: 0 };
@@ -169,8 +181,10 @@ export function createFx({ getCam, getW = () => 480, getH = () => 270, ctx = nul
     sh.x = sh.amp > 0 ? Math.round((Math.random() - 0.5) * 2 * sh.amp) : 0; sh.y = sh.amp > 0 ? Math.round((Math.random() - 0.5) * 2 * sh.amp) : 0;
     sh.ox = sh.x + Math.round(sh.kx); sh.oy = sh.y + Math.round(sh.ky);
     updatePending(dtR, dtS);
+    compose.resolve();                   // last frame's requests -> this frame's shares (compose.js)
     auras.update(dtR, dtS);
     v2.update(dtR, dtS);                 // after the classic auras: fx2 auras steer their classic base
+    zones.update(dtR, dtS);
     v4.update(dtR);
     outlines.update(dtR, dtS);
     afterimages.update(dtR, dtS);
@@ -184,31 +198,35 @@ export function createFx({ getCam, getW = () => 480, getH = () => 270, ctx = nul
   }
   const toCam = (c) => { const cam = getCam(); c.setTransform(1, 0, 0, 1, -cam.x, -cam.y); };
   const toScreen = (c) => c.setTransform(1, 0, 0, 1, 0, 0);
+  // (request 14 s.22) the dev panel's switches (quality.js DEVFX): all on unless the dev panel turned one off; only
+  // the draw is skipped, every effect still steps, so a switch back on shows them where they are
+  const on = (k) => DEVFX[k] !== false;
   function draw(layer, c = ctx, a1, a2) {
     const t0 = performance.now();
+    const AU = on('aura'), PT = on('particles'), TR = on('trails');
     switch (layer) {
       case 'ground': {
         toCam(c); if (lctx) toCam(lctx);
         afterimages.suppressEngine();
         v2.draw('env', c); v2.draw('decal', c); toCam(c);
         shapes.draw(c, 'ground');
-        trails.draw(c, 'ground');
+        if (TR) trails.draw(c, 'ground');
         v2.draw('shadow', c); toCam(c);
-        auras.drawGround(c, lctx);
-        particles.draw(c, 'ground');
+        if (AU) { auras.drawGround(c, lctx); zones.draw('ground', c); }
+        if (PT) particles.draw(c, 'ground');
         lightning.draw(c, 'ground');
-        v2.draw('groundAura', c); toCam(c);
+        if (AU) { v2.draw('groundAura', c); toCam(c); }
         v4.draw('ground', c); toCam(c);
         T('ground', t0);
         break;
       }
       case 'under': {                                    // a1 = rigs of this depth group
         toCam(c);
-        afterimages.draw(c, a1);
+        if (TR) afterimages.draw(c, a1);
         outlines.draw(c, a1);
-        auras.drawTongues(c, a1, false);
-        particles.draw(c, 'body', a1, false);
-        v2.draw('lower', c, a1, false); v2.draw('bodyAura', c, a1, false);
+        if (AU) auras.drawTongues(c, a1, false);
+        if (PT) particles.draw(c, 'body', a1, false);
+        v2.draw('lower', c, a1, false); if (AU) v2.draw('bodyAura', c, a1, false);
         toCam(c); v4.draw('under', c, a1);
         toScreen(c);
         { const ms = performance.now() - t0; underAcc += ms; acc += ms; }
@@ -216,9 +234,10 @@ export function createFx({ getCam, getW = () => 480, getH = () => 270, ctx = nul
       }
       case 'over': {
         toCam(c);
-        auras.drawTongues(c, a1, true);
-        particles.draw(c, 'body', a1, true);
-        v2.draw('bodyAura', c, a1, true); v2.draw('fore', c, a1, true);
+        if (AU) { auras.drawTongues(c, a1, true); zones.draw('over', c, a1); }
+        if (PT) particles.draw(c, 'body', a1, true);
+        if (AU) v2.draw('bodyAura', c, a1, true);
+        v2.draw('fore', c, a1, true);
         toCam(c); v4.draw('over', c, a1);
         toScreen(c);
         { const ms = performance.now() - t0; overAcc += ms; acc += ms; }
@@ -226,13 +245,14 @@ export function createFx({ getCam, getW = () => 480, getH = () => 270, ctx = nul
       }
       case 'air': {
         toCam(c);
-        trails.draw(c, 'air');
+        if (TR) trails.draw(c, 'air');
         shapes.draw(c, 'air');
-        particles.draw(c, 'air');
+        if (PT) particles.draw(c, 'air');
         lightning.draw(c, 'air');
+        if (AU) { zones.draw('air', c); toCam(c); }
         v2.draw('air', c); toCam(c);
         v4.draw('air', c); toCam(c);
-        if (lctx) { toCam(lctx); glow.draw(lctx); }
+        if (lctx && on('lighting')) { toCam(lctx); glow.draw(lctx); }
         T('air', t0);
         break;
       }
@@ -289,15 +309,17 @@ export function createFx({ getCam, getW = () => 480, getH = () => 270, ctx = nul
     v3,
     // fx4 (anime-34): fx.v4.registerProp / stats (docs/anime/styles4-core.md s.13)
     v4,
+    // request 14 (s.13-14): the composition of auras and the Zone accent kinds (docs/anime/fx.md s.18)
+    compose, zones,
     update, draw, post,
     counts() { return { particles: particles.count, dropped: particles.dropped, bolts: lightning.count, trails: trails.count, ghosts: afterimages.count, outlines: outlines.count, shapes: shapes.count, glows: glow.count, impacts: impacts.count, type: type.count, overlays: overlays.count, auras: auras.count, tongues: auras.tongues, pending: pending.n }; },
-    clear() { v4.clear(); v2.clear(); auras.clear(); particles.clear(); lightning.clear(); trails.clear(); afterimages.clear(); outlines.clear(); shapes.clear(); glow.clear(); impacts.clear(); type.clear(); overlays.clear(); pending.clear(); hs.t = 0; sh.amp = sh.kx = sh.ky = 0; },
+    clear() { zones.clear(); compose.clear(); v4.clear(); v2.clear(); auras.clear(); particles.clear(); lightning.clear(); trails.clear(); afterimages.clear(); outlines.clear(); shapes.clear(); glow.clear(); impacts.clear(); type.clear(); overlays.clear(); pending.clear(); hs.t = 0; sh.amp = sh.kx = sh.ky = 0; },
     install: null, uninstall: null,
   };
   core.fx = fx;
 
   // ---------------------------------------------------------------- hooks
-  let installed = null;
+  let installed = null, offZones = null;
   fx.install = (anime) => {
     if (installed) return fx;
     const H = anime.hooks, reg = [];
@@ -311,12 +333,14 @@ export function createFx({ getCam, getW = () => 480, getH = () => 270, ctx = nul
     add(H.freeze, () => (hs.t > 0 ? 0 : 1));
     add(H.post, (c, W, H2) => { const t0 = performance.now(); post(c, W, H2); T('post', t0); });
     hookGesture();
+    offZones = anime.layer && anime.layer.bus ? zones.bind(anime.layer.bus) : null;
     installed = reg;
     anime.fx = fx;
     return fx;
   };
   fx.uninstall = () => {
     if (!installed) return;
+    if (offZones) { offZones(); offZones = null; }
     for (const [list, f] of installed) { const i = list.indexOf(f); if (i >= 0) list.splice(i, 1); }
     installed = null; fx.clear();
   };
@@ -331,6 +355,8 @@ export function install(anime = window.anime) {
     PPF: anime.engine?.PPF ?? PPF0, drawPlayers: anime.engine?.drawPlayers, getBalls: () => anime.balls,
   });
   fx.v2.setAthletes(() => anime.world?.athletes);
+  // (q14) where a live cinematic has slid the body (the render proxy's own point): the aura follows it
+  fx.core.rigOf = (p) => anime.anim?.rigFor?.(p) ?? p;
   fx.v4.setSources(() => anime.play ?? null, () => anime.layer ?? null);
   fx.install(anime);
   // fx3: the per-prefix cue registry listens to the Styles bus, so a borrowed or stolen move draws its origin's effects

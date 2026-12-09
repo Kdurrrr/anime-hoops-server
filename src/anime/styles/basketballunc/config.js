@@ -138,6 +138,10 @@ export const PLAY = {
   still: [...steal(PROT_KIND.IFRAME, 'jab'), ...steal(PROT_KIND.IFRAME, 'cross'), ...steal(PROT_KIND.IFRAME, 'ride'),
     [GUARD_CATS.SCORE_CINE, PROT_KIND.IFRAME, 'ride'], [GUARD_CATS.KNOCK, PROT_KIND.IFRAME, 'ride']],
   solo: [...steal(PROT_KIND.DRIBBLE, 'drive')],
+  // (q14-protect4) Cane Effect on the ball: the strike's windup is locked with the ball in his hands and needs an enemy
+  // within 8 ft - "it floors whoever crowds him", so an ordinary steal into the windup just fails (i-frames); an
+  // ability steal (a special counter) still meets it
+  caneBall: [[PROT.STEAL, PROT_KIND.IFRAME, 'tap1'], [PROT.STEAL, PROT_KIND.IFRAME, 'tap2']],
 };
 
 export const STATUS = { noShoot: 'basketballunc.noShoot', zone: 'basketballunc.oldschool', still: 'basketballunc.still' };

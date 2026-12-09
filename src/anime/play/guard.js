@@ -51,16 +51,19 @@ export function guardMatrix() {
     rules: Object.fromEntries([...RULES].filter(([k]) => k.startsWith(A.id + '|')).map(([k, v]) => [k.slice(A.id.length + 1), v])) }));
 }
 
-// the defaults: the old categories as attacks, and vol IV's
-registerAttack(PROT.STEAL, { family: 'steal', against: [PROT.STEAL, GUARD_CATS.EVADE, GUARD_CATS.DRIBBLE] });
-registerAttack(PROT.STEAL_ABILITY, { family: 'steal', against: [PROT.STEAL_ABILITY, GUARD_CATS.EVADE, GUARD_CATS.DRIBBLE] });
-registerAttack(PROT.RECOVER_ABILITY, { family: 'recover', against: [PROT.RECOVER_ABILITY, PROT.BALL] });
-registerAttack(PROT.BLOCK, { family: 'block', against: [PROT.BLOCK] });
-registerAttack(PROT.BLOCK_ABILITY, { family: 'block', against: [PROT.BLOCK_ABILITY] });
-registerAttack(GUARD_CATS.BLOCK_ENHANCED, { family: 'block', against: [GUARD_CATS.BLOCK_ENHANCED, PROT.BLOCK_ABILITY] });
-registerAttack(PROT.INTERCEPT, { family: 'intercept', against: [PROT.INTERCEPT] });
-registerAttack(PROT.INTERCEPT_ABILITY, { family: 'intercept', against: [PROT.INTERCEPT_ABILITY] });
-registerAttack(GUARD_CATS.KNOCK, { family: 'knock', against: [GUARD_CATS.KNOCK, PROT.BALL, GUARD_CATS.EVADE] });
+// the defaults: the old categories as attacks, and vol IV's. Request 14 (play/contest.js): a cinematic window
+// (PROT.CINE) and a cinematic score in progress (score.cine) stop every ball attack - the steal, block, knock, recover
+// and intercept families - not only displace / time / control: PROT.CINE is a real category, decided here
+const HARD = [PROT.BALL, PROT.CINE, GUARD_CATS.SCORE_CINE];
+registerAttack(PROT.STEAL, { family: 'steal', against: [PROT.STEAL, GUARD_CATS.EVADE, GUARD_CATS.DRIBBLE, ...HARD] });
+registerAttack(PROT.STEAL_ABILITY, { family: 'steal', against: [PROT.STEAL_ABILITY, GUARD_CATS.EVADE, GUARD_CATS.DRIBBLE, ...HARD] });
+registerAttack(PROT.RECOVER_ABILITY, { family: 'recover', against: [PROT.RECOVER_ABILITY, ...HARD] });
+registerAttack(PROT.BLOCK, { family: 'block', against: [PROT.BLOCK, ...HARD] });
+registerAttack(PROT.BLOCK_ABILITY, { family: 'block', against: [PROT.BLOCK_ABILITY, ...HARD] });
+registerAttack(GUARD_CATS.BLOCK_ENHANCED, { family: 'block', against: [GUARD_CATS.BLOCK_ENHANCED, PROT.BLOCK_ABILITY, ...HARD] });
+registerAttack(PROT.INTERCEPT, { family: 'intercept', against: [PROT.INTERCEPT, PROT.CINE] });
+registerAttack(PROT.INTERCEPT_ABILITY, { family: 'intercept', against: [PROT.INTERCEPT_ABILITY, PROT.CINE] });
+registerAttack(GUARD_CATS.KNOCK, { family: 'knock', against: [GUARD_CATS.KNOCK, GUARD_CATS.EVADE, ...HARD] });
 registerAttack(GUARD_CATS.SUPPRESS, { family: 'suppress', against: [GUARD_CATS.SUPPRESS] });
 registerAttack(GUARD_CATS.DISPLACE, { family: 'displace', against: [GUARD_CATS.DISPLACE, PROT.CINE] });
 registerAttack(GUARD_CATS.TIME, { family: 'time', against: [GUARD_CATS.TIME, PROT.CINE] });

@@ -6,6 +6,18 @@
 // Reference (docs/research/cine-vfx-breakdown.md s.6, observed): blue lightning crawling up legs then body, black ink
 // shards at the feet, a blue flame sheet that rises, blue-white on a dark navy court. Adapted: the crossover rhythm, the
 // afterimages and the hesitation are ours (the directive). No face, no eyes.
+// (q14) The six phases (3.2 s = awakening.hold):
+//   ESTABLISHMENT 0 - 0.45   wide on him and his man ('pair:defender', z 0.8): lightning crawls up his real legs as he
+//                            drops into the handle, the charge slides in along the floor
+//   ANTICIPATION  0.45 - 1.3 the four crosses: the hips lead each one, the ball changes hands every time (ballSide), the
+//                            push foot is planted and sprays sparks from the real shoe
+//   ESCALATION    1.3 - 1.8  the hold: upright, still, a dashed ring closing in
+//   CLIMAX        1.8        THE STEP: one lunge along a lightning RAIL burnt into the floor (two parallel rails, cross
+//                            ties), a chain of his blue afterimages strung along the path, speed lines running PARALLEL
+//                            to the step (not radial), and a sheet of blue flame rising from the planted foot. No flat
+//                            silhouette frame and no radial lines.
+//   AFTERMATH     2.1 - 2.9  the title; arcs find the floor; the camera opens on him and his man again
+//   RETURN        2.9 - 3.2  home
 import { TAU, ev, sat, lerp } from '../kit.js';
 
 const P = { core: '#f2ffff', hot: '#8fdcff', mid: '#2f86ff', deep: '#1b3fc0', dark: '#071030', ink: '#03061a', bright: '#8fdcff' };
@@ -16,6 +28,8 @@ const SG = [-1, 1, -1, 1];                           // the side he goes TO on e
 const T_HOLD = 1.3, T_STEP = 1.8, T_BACK = 2.04, T_HOME = 2.5;
 const DEST = [2.3, 0.5];                             // the step (feet, stage): toward the side he faced, toward the camera
 const HOLD = 'hold';
+const J = {};
+const jnt = (C, n, o) => (C.joint ? C.joint(n, o) : (o.x = C.hx, o.y = C.hy, o.z = 0.2, o));
 
 // a track that jumps to `v` at each cross: it holds the last value until just before the cross, then snaps over 0.1 s
 const steps = (v0, vload, tLoad, f) => {
@@ -43,7 +57,7 @@ const cross = (i) => {
     // a low snap of lightning along the floor with it
     { t, d: 0.16, pass: 'front', tag: 'lightning', fn: (g, lt, C) => { const a = foot(C, -to, 1.3), b = foot(C, to, 1.5); g.bolt({ x0: a.x, y0: a.y + 0.2, z0: 0.25, x1: b.x, y1: b.y + 0.2, z1: 0.25, seed: C.seed + 50 + i, regen: 0.04, disp: 0.12, depth: 4, branches: 1, w: 1, cols: BOLT, alpha: 1 - sat((lt - 0.07) / 0.09) }); } },
     // sparks kicked up off the shoe it pushed from: a short spray the way he came from
-    { t, d: 0.4, pass: 'split', tag: 'sparks', fn: (g, lt, C) => { const f = foot(C, -to, 1.2); g.parts({ x: f.x, y: f.y, z: [0.1, 0.5], lt, n: 15, seed: C.seed + 60 + i, shape: 'streak', dir: to > 0 ? Math.PI : 0, spread: 0.8, speed: [6, 17], up: [1, 8], grav: 38, drag: 3, life: [0.12, 0.32], len: 0.04, size: [1, 2], cols: [P.core, P.hot, P.mid, P.deep], core: P.core, glow: P.hot, split: true }); } },
+    { t, d: 0.4, pass: 'split', tag: 'sparks', fn: (g, lt, C) => { const f = jnt(C, to > 0 ? 'footW' : 'footS', J); g.parts({ x: f.x, y: f.y, z: [0.1, 0.5], lt, n: 15, seed: C.seed + 60 + i, shape: 'streak', dir: to > 0 ? Math.PI : 0, spread: 0.8, speed: [6, 17], up: [1, 8], grav: 38, drag: 3, life: [0.12, 0.32], len: 0.04, size: [1, 2], cols: [P.core, P.hot, P.mid, P.deep], core: P.core, glow: P.hot, split: true }); } },
     // a small ragged ring where it lands
     { t, d: 0.26, pass: 'split', tag: 'waves', fn: (g, lt, C) => { const f = foot(C, to, 1.2); g.wave({ x: f.x, y: f.y, lt, dur: 0.22, r0: 0.3, r1: 2.6, w0: 2, cols: [P.core, P.hot, P.mid], kind: 'jagged', jag: 0.22, seed: C.seed + 70 + i, regen: 0.04, split: true, glow: P.mid, glowA: 0.3 }); } },
     // a short whip of light off the hand that is low (it is the dribbling one)
@@ -64,6 +78,10 @@ export default {
     lf: [[0, 0], [0.5, 0.22, 'out3'], [T_HOLD - 0.01, 0.24], [T_HOLD + 0.09, -0.24, 'snap'], [T_STEP - 0.06, -0.26], [T_STEP + 0.1, 0.7, 'snap'], [T_BACK + 0.05, 0.6], [T_HOME, 0.05, 'out3'], [3.2, 0]],
     lr: steps(0, 0.46, 0.46, num(0.55)).concat([[T_HOLD - 0.01, 0.4], [T_HOLD + 0.12, 0, 'snap'], [T_STEP + 0.1, 0.1], [T_HOME, 0, 'out3']]),
     twist: steps(0, -0.3, 0.46, num(-0.38)).concat([[T_HOLD - 0.01, -0.3], [T_HOLD + 0.12, 0, 'snap'], [T_STEP + 0.1, 0.35, 'snap'], [T_HOME, 0, 'out3']]),
+    // the hips lead every cross (the shoulders follow), square in the hold, drive the lunge
+    hip: steps(0, 0.3, 0.46, num(0.46)).concat([[T_HOLD - 0.01, 0.4], [T_HOLD + 0.12, 0, 'snap'], [T_STEP - 0.06, -0.12], [T_STEP + 0.08, 0.5, 'snap'], [T_HOME, 0, 'out3']]), hipFollow: 0.8,
+    // the ball changes hands on every cross
+    ballSide: steps(1, 1, 0.46, (sd) => sd).concat([[T_HOLD + 0.1, 1, 'io'], [3.2, 1]]),
     turn: [[0, 0], [0.5, 0.15], [XT[3] + 0.1, 0.1], [T_HOLD + 0.2, 0.5, 'out3'], [T_STEP - 0.04, 0.5], [T_STEP + 0.1, -0.2, 'snap'], [T_HOME, 0, 'io']],
     wide: [[0, 0], [0.5, 0.62, 'out3'], [XT[3] + 0.1, 0.55], [T_HOLD + 0.1, 0.14, 'snap'], [T_STEP - 0.06, 0.14], [T_STEP + 0.1, 0.78, 'snap'], [T_HOME, 0.3, 'out3'], [3.0, 0.25], [3.2, 0]],
     nod: [[0, 0.1], [0.5, 0.65, 'io'], [XT[3] + 0.1, 0.6], [T_HOLD + 0.1, -0.55, 'snap'], [T_STEP - 0.04, -0.5], [T_STEP + 0.1, 0.75, 'snap'], [T_HOME, 0.05, 'out3'], [3.2, 0.1]],
@@ -96,10 +114,11 @@ export default {
   // ---------------------------------------------------------------- the camera: handheld, then a snap in on the stop
   lens: {
     follow: 0.5,
-    z: [[0, 1], [0.3, 1.5, 'out3'], [XT[0], 1.52], [XT[3] + 0.1, 1.58, 'io'], [T_HOLD, 1.56], [T_HOLD + 0.1, 1.9, 'snap'], [T_STEP - 0.06, 1.95, 'io'], [T_STEP + 0.04, 1.62, 'snap'], [2.3, 1.5, 'out3'], [3.0, 1.38, 'io'], [3.12, 1, 'io']],
-    ox: [[0, 0], [0.3, 0.07, 'out3'], [XT[0], 0.07], [XT[0] + 0.1, -0.06, 'snap'], [XT[1] + 0.1, 0.08, 'snap'], [XT[2] + 0.1, -0.07, 'snap'], [XT[3] + 0.1, 0.06, 'snap'], [T_HOLD + 0.1, 0, 'io'], [T_STEP + 0.1, 0.1, 'snap'], [2.5, 0.03, 'io'], [3.12, 0]],
-    oy: [[0, 0], [0.3, 0.05], [T_HOLD, 0.05], [T_HOLD + 0.1, 0.12, 'snap'], [T_STEP + 0.04, 0.17, 'snap'], [2.6, 0.06], [3.12, 0]],
-    roll: [[0, 0], [0.4, 1.0, 'io'], [XT[0], 1.0], [XT[0] + 0.1, -1.8, 'snap'], [XT[1] + 0.1, 2.0, 'snap'], [XT[2] + 0.1, -2.1, 'snap'], [XT[3] + 0.1, 1.6, 'snap'], [T_HOLD + 0.15, 0, 'out3'], [T_STEP + 0.04, -2.2, 'snap'], [2.4, 0.5, 'out3'], [3.0, 0, 'io']],
+    z: [[0, 1], [0.2, 0.8, 'crit'], [0.42, 0.82], [0.56, 1.5, 'push'], [XT[0], 1.52], [XT[3] + 0.1, 1.58, 'io'], [T_HOLD, 1.56], [T_HOLD + 0.1, 1.9, 'snap'], [T_STEP - 0.06, 1.95, 'io'], [T_STEP + 0.04, 1.62, 'snap'], [2.3, 1.4, 'out3'], [2.55, 1.15, 'crit'], [2.95, 1.12], [3.12, 1, 'io']],
+    target: [[0, 'hero'], [0.2, 'pair:defender', 'crit'], [0.42, 'pair:defender'], [0.56, 'hero', 'snap'], [2.3, 'hero'], [2.55, 'pair:defender', 'crit'], [2.95, 'pair:defender'], [3.12, 'hero', 'io']],
+    ox: [[0, 0], [0.42, 0], [0.56, 0.07, 'out3'], [XT[0], 0.07], [XT[0] + 0.1, -0.06, 'snap'], [XT[1] + 0.1, 0.08, 'snap'], [XT[2] + 0.1, -0.07, 'snap'], [XT[3] + 0.1, 0.06, 'snap'], [T_HOLD + 0.1, 0, 'io'], [T_STEP + 0.1, 0.1, 'snap'], [2.5, 0.03, 'io'], [3.12, 0]],
+    oy: [[0, 0], [0.42, 0], [0.56, 0.05], [T_HOLD, 0.05], [T_HOLD + 0.1, 0.12, 'snap'], [T_STEP + 0.04, 0.17, 'snap'], [2.6, 0.06], [3.12, 0]],
+    roll: [[0, 0], [0.42, 0], [0.56, 1.0, 'io'], [XT[0], 1.0], [XT[0] + 0.1, -1.8, 'snap'], [XT[1] + 0.1, 2.0, 'snap'], [XT[2] + 0.1, -2.1, 'snap'], [XT[3] + 0.1, 1.6, 'snap'], [T_HOLD + 0.15, 0, 'out3'], [T_STEP + 0.04, -2.2, 'snap'], [2.4, 0.5, 'out3'], [3.0, 0, 'io']],
     fz: [[0, 3.3], [T_HOLD, 3.0], [T_HOLD + 0.2, 3.9, 'io'], [T_STEP + 0.1, 3.0, 'snap'], [3.0, 3.3]],
   },
   // several small sharp ones (one per cross), a medium one on the lunge
@@ -113,22 +132,24 @@ export default {
   // ---------------------------------------------------------------- light: a dark navy court, blue-white energy
   stage: {
     col: '#02061a',
-    dark: [[0, 0], [0.16, 0.86, 'out3'], [T_HOLD, 0.9], [T_HOLD + 0.1, 0.94], [T_STEP - 0.04, 0.95], [T_STEP + 0.04, 0.6, HOLD], [2.3, 0.82, 'out3'], [3.0, 0.7], [3.12, 0, 'io']],
+    dark: [[0, 0], [0.16, 0.45, 'out3'], [0.42, 0.5], [0.56, 0.86, 'io'], [T_HOLD, 0.9], [T_HOLD + 0.1, 0.94], [T_STEP - 0.04, 0.95], [T_STEP + 0.04, 0.6, HOLD], [2.3, 0.82, 'out3'], [3.0, 0.7], [3.12, 0, 'io']],
     pool: [[0, 52], [0.3, 30], [T_HOLD, 36], [T_HOLD + 0.1, 17, 'snap'], [T_STEP - 0.04, 15], [T_STEP + 0.04, 56, HOLD], [3.0, 38], [3.12, 80]],
     bars: [[0, 0], [0.16, 0.11, 'out5'], [3.0, 0.11], [3.12, 0, 'io']],
     rimCol: P.core, rim: [[0, 0], [0.4, 0.6], [T_HOLD, 0.8], [T_HOLD + 0.1, 1], [T_STEP + 0.04, 1, HOLD], [3.0, 0.5], [3.12, 0]],
     floorCol: P.mid, floor: [[0, 0], [0.4, 0.2], [XT[3], 0.28], [T_HOLD + 0.1, 0.14], [T_STEP + 0.04, 0.9, HOLD], [2.6, 0.4], [3.0, 0.25], [3.12, 0]],
     floorR: [[0, 2.5], [XT[3], 3.5], [T_STEP, 3], [T_STEP + 0.04, 7.5, HOLD], [3.12, 4]],
-    vignCol: '#000208', vign: [[0, 0], [0.2, 0.72], [3.0, 0.72], [3.12, 0]],
+    vignCol: '#000208', vign: [[0, 0], [0.2, 0.35], [0.56, 0.72, 'io'], [3.0, 0.72], [3.12, 0]],
   },
   // ragged: fast, tall, uneven. Quiet while he waits, a roar from the lunge on
   aura: {
     k: [[0.3, 0], [0.7, 0.45, 'in'], [XT[3], 0.7], [T_HOLD, 0.6], [T_HOLD + 0.1, 0.18, 'snap'], [T_STEP - 0.04, 0.22], [T_STEP + 0.04, 1.5, HOLD], [2.4, 1.2, 'out'], [3.0, 0.95], [3.12, 0, 'io']],
     h: 30, amp: 5, speed: 3.4, side: 3, w: 2, alpha: 0.95, cols: [P.hot, P.hot, P.mid, P.mid, P.deep, P.dark],
   },
-  flash: [{ t: T_STEP + 0.04, d: 0.04, col: '#e8f8ff', a: 0.85 }],
-  impact: [{ t: T_STEP + 0.09, d: 0.1, n: 30, frames: [{ bg: P.hot, sil: P.ink, lines: P.ink }, { bg: '#02061a', sil: '#ffffff', lines: P.mid }] }],
-  lines: [{ t: T_STEP + 0.18, d: 0.3, col: P.hot, n: 26, inner: 0.46, a: 0.6 }],
+  // (no flat silhouette frame and no radial lines: the step is the rail, the afterimage chain and the flame sheet)
+  flash: [{ t: T_STEP + 0.04, d: 0.03, col: '#e8f8ff', a: 0.4 }],
+  lines: [],
+  kick: [{ t: T_STEP + 0.04, amp: 7, dir: 'side', f: 14, damp: 0.72, roll: -1.0 }],
+  plant: { sfx: 'live.ace.plant', v: 0.5, fx: [{ d: 0.3, pass: 'ground', tag: 'ground', fn: (g, lt, C, it) => g.ring({ x: it.x, y: it.y, r: 0.3 + 1.4 * sat(lt / 0.12), w: 1, col: P.hot, alpha: 1 - sat((lt - 0.08) / 0.2), kind: 'jagged', jag: 0.25, seed: C.seed + 80 + it.plant.i }) }] },
 
   cues: [
     { t: 0.0, sfx: 'live.ace.charge', v: 0.85 },
@@ -138,6 +159,7 @@ export default {
     ]),
     { t: T_HOLD + 0.04, sfx: 'live.ace.hush', v: 0.8 },
     { t: T_STEP - 0.02, ghost: { col: P.mid, tint: 0.6, life: 0.55, alpha: 0.85, hold: 0.08 }, at: T_STEP - 0.04 },
+    ...[0.25, 0.5, 0.75].map((f, i) => ({ t: T_STEP + 0.04 + i * 0.015, ghost: { col: i === 2 ? P.hot : P.mid, tint: 0.6, life: 0.42 - i * 0.04, alpha: 0.85, hold: 0.1, dx: DEST[0] * f, dy: DEST[1] * f }, at: T_STEP - 0.04 })),
     { t: T_STEP + 0.02, sfx: 'live.ace.step', v: 1 },
     { t: T_HOME - 0.05, sfx: 'live.ace.cross', v: 0.55, pitch: 0.8 },
     { t: 2.4, sfx: 'live.ace.after', v: 0.75 },
@@ -158,16 +180,31 @@ export default {
     { t: 0.5, d: T_HOLD - 0.5, pass: 'split', tag: 'lightning', fn: (g, lt, C) => g.arcs({ x: C.hx, y: C.hy, n: 3, seed: C.seed + 4, r: 1.5, z0: 0.3, z1: 5.4, regen: 0.06, chance: 0.6, cols: BOLT, split: true }) },
 
     // -- the hold (1.3 - 1.8): nothing moves but him. A thin dashed ring closes in on the floor; light dust falls
-    { t: T_HOLD + 0.1, d: T_STEP - T_HOLD - 0.1, pass: 'split', tag: 'waves', fn: (g, lt, C) => g.ring({ x: C.hx, y: C.hy, r: lerp(4.2, 1.9, (lt / 0.4) ** 1.5), w: 1, col: P.hot, alpha: 0.8 * sat(lt / 0.12), kind: 'dash', n: 24, frac: 0.55, rot: lt * 1.1, split: true }) },
+    { t: T_HOLD + 0.1, d: T_STEP - T_HOLD - 0.1, pass: 'split', tag: 'waves', fn: (g, lt, C) => g.ring({ x: C.hx, y: C.hy, r: lerp(4.2, 1.9, Math.pow(sat(lt / 0.4), 1.5)), w: 1, col: P.hot, alpha: 0.8 * sat(lt / 0.12), kind: 'dash', n: 24, frac: 0.55, rot: lt * 1.1, split: true }) },
     { t: T_HOLD + 0.08, d: 0.5, pass: 'split', tag: 'sparks', fn: (g, lt, C) => g.parts({ x: C.hx, y: C.hy, lt, n: 16, seed: C.seed + 5, shape: 'vline', radial: false, r: [0.6, 4], z: [2, 7], up: [-1.4, -0.4], turb: 0.1, life: [0.35, 0.6], len: 3, size: 1, cols: [P.core, P.hot, P.mid, P.deep], glow: P.deep, glowK: 0.6, split: true }) },
     { t: 1.52, d: 0.3, pass: 'split', tag: 'energy', fn: (g, lt, C) => g.gather({ x: C.hx, y: C.hy, z: 0.5, lt, n: 18, seed: C.seed + 6, dur: [0.14, 0.24], stagger: 0.1, r: [2, 4.5], z0: [0.05, 0.6], pow: 2.6, len: 0.06, cols: [P.mid, P.hot, P.core], core: P.core, glow: P.hot, split: true }) },
     { t: T_HOLD + 0.04, d: 0.28, pass: 'front', tag: 'light', fn: (g, lt, C) => g.glint({ x: C.hx - C.s * 0.9, y: C.hy, z: 4.5, lt, dur: 0.28, r: 5, col: P.core, glow: P.hot }) },
 
     // -- THE STEP (1.8): out low and back
-    { t: T_STEP + 0.04, d: 0.28, pass: 'back', tag: 'ground', fn: (g, lt, C) => { const a = { x: C.x, y: C.y }, b = stepAt(C), k = 1 - sat((lt - 0.1) / 0.18); g.floorLine({ x0: a.x, y0: a.y + 0.1, x1: b.x, y1: b.y + 0.1, u: sat(lt / 0.05), col: P.core, w: 3, alpha: k, glow: P.hot, ticks: 0 }); } },
+    // the rail: two parallel lines burnt into the floor along the step, cross ties between them, held and cooling
+    { t: T_STEP + 0.04, d: 1.1, pass: 'ground', tag: 'ground', fn: (g, lt, C) => {
+      const a = { x: C.x - C.m * 1.2, y: C.y }, b = stepAt(C), dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy) || 1, nx = -dy / L * 0.45, ny = dx / L * 0.45 * 0.62, u = sat(lt / 0.06), k = 1 - sat((lt - 0.55) / 0.5), hot = lt < 0.14;
+      const ex = b.x + (dx / L) * 1.5, ey = b.y + (dy / L) * 1.5;
+      for (const s of [-1, 1]) g.floorLine({ x0: a.x + nx * s, y0: a.y + ny * s, x1: ex + nx * s, y1: ey + ny * s, u, col: hot ? P.core : P.hot, w: hot ? 2 : 1, alpha: k, glow: P.mid });
+      for (let i = 0; i <= 8; i++) { const f = i / 8; if (f > u) break; const x = lerp(a.x, ex, f), y = lerp(a.y, ey, f); g.lineW(x - nx * 1.4, y - ny * 1.4, 0, x + nx * 1.4, y + ny * 1.4, 0, i % 2 ? P.mid : P.deep, 1, k); }
+    } },
+    // speed lines PARALLEL to the step: long thin lines at body heights, running the way he went, a beat behind him
+    { t: T_STEP + 0.03, d: 0.3, pass: 'front', tag: 'energy', fn: (g, lt, C) => {
+      const a = { x: C.x - C.m * 2.5, y: C.y }, b = stepAt(C), dx = b.x - a.x, dy = b.y - a.y, k = 1 - sat((lt - 0.12) / 0.18);
+      for (let i = 0; i < 9; i++) { const z = 0.6 + i * 0.75, o = ((i * 37) % 9 - 4) * 0.12, h0 = sat(lt / 0.08) * (0.55 + (i % 3) * 0.15), h1 = sat((lt - 0.04) / 0.2) * 0.5; if (h0 <= h1) continue; g.lineW(a.x + dx * h1, a.y + dy * h1 + o, z, a.x + dx * h0 + dx * 0.4, a.y + dy * h0 + o, z, i % 3 ? P.hot : P.core, 1, k); }
+    } },
+    // the flame sheet: a wall of blue flame rising across the step at the planted foot
+    { t: T_STEP + 0.06, d: 0.8, pass: 'split', tag: 'aura', fn: (g, lt, C) => {
+      const b = stepAt(C), k = 1 - sat((lt - 0.3) / 0.5), h = 5.5 * (1 - Math.pow(1 - sat(lt / 0.14), 3)) * k + 0.3;
+      for (let i = 0; i < 5; i++) { const o = (i - 2) * 0.55; g.flames({ x: b.x + C.m * 0.6, y: b.y + o * 0.62, r: 0.28, n: 3, h: h * (1 - Math.abs(i - 2) * 0.16), seed: C.seed + 90 + i, lt, cols: [P.core, P.hot, P.mid, P.deep], w: 2, amp: 1.2, speed: 2.4, k: 0.95 * k, split: true }); }
+    } },
     { t: T_STEP + 0.04, d: 0.3, pass: 'front', tag: 'lightning', fn: (g, lt, C) => { const a = { x: C.x, y: C.y }, b = stepAt(C); g.bolt({ x0: a.x, y0: a.y, z0: 1.2, x1: b.x, y1: b.y, z1: 1.2, seed: C.seed + 20, regen: 0.035, disp: 0.1, depth: 5, branches: 3, w: lt < 0.1 ? 2 : 1, cols: BOLT, alpha: 1 - sat((lt - 0.09) / 0.12) }); } },
-    { t: T_STEP + 0.08, d: 0.32, pass: 'split', tag: 'waves', fn: (g, lt, C) => { const b = stepAt(C); g.wave({ x: b.x, y: b.y, lt, dur: 0.3, r0: 0.4, r1: 9.5, w0: 3, cols: [P.core, P.hot, P.hot, P.mid], kind: 'jagged', jag: 0.2, seed: C.seed + 21, regen: 0.04, split: true, glow: P.hot, glowA: 0.4 }); } },
-    { t: T_STEP + 0.14, d: 0.5, pass: 'split', tag: 'waves', fn: (g, lt, C) => { const b = stepAt(C); g.wave({ x: b.x, y: b.y, lt, dur: 0.46, r0: 0.5, r1: 13, w0: 2, cols: [P.hot, P.mid, P.deep], kind: 'dash', n: 22, frac: 0.55, rot: lt * 4, split: true }); } },
+    { t: T_STEP + 0.08, d: 0.32, pass: 'split', tag: 'waves', fn: (g, lt, C) => { const b = stepAt(C); g.wave({ x: b.x, y: b.y, lt, dur: 0.3, r0: 0.4, r1: 4.2, w0: 2, cols: [P.core, P.hot, P.hot, P.mid], kind: 'jagged', jag: 0.2, seed: C.seed + 21, regen: 0.04, split: true, glow: P.hot, glowA: 0.4 }); } },
     { t: T_STEP + 0.04, d: 0.24, pass: 'split', tag: 'waves', fn: (g, lt, C) => g.wave({ x: C.x, y: C.y, lt, dur: 0.22, r0: 0.4, r1: 4, w0: 2, cols: [P.hot, P.mid, P.deep], kind: 'jagged', jag: 0.2, seed: C.seed + 22, regen: 0.04, split: true }) },
     { t: T_STEP + 0.08, d: 0.5, pass: 'back', tag: 'light', fn: (g, lt, C) => { const b = stepAt(C), k = 1 - sat(lt / 0.5); g.glow(b.x, b.y, 0.5, 46 * (0.5 + 0.5 * k), P.mid, 0.5 * k, 0.8, 4); g.glow(b.x, b.y, 0.3, 10 * k + 2, P.core, 0.6 * k, 0.6); } },
     // the floor takes it: cracks, a dithered scorch
@@ -193,6 +230,12 @@ export default {
   ],
 
   sounds: {
+    // a shoe planted on the cross: a squeak and a tick of static
+    'live.ace.plant': (s) => {
+      s.sweep(2600, 4200, 0.05, { gain: 0.06, q: 8 });
+      s.noise(0.01, { type: 'highpass', f0: 6000, gain: 0.12, attack: 0.0004 });
+      return 0.07;
+    },
     // anticipation: a rising whine and a low push, the court humming
     'live.ace.charge': (s) => {
       s.sweep(240, 2200, 0.55, { gain: 0.1, q: 3, attack: 0.4 });

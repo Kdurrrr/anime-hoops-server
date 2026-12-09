@@ -31,14 +31,31 @@ export function installFx(anime) {
   // Zone look alone (fx/zonewear.js). Another Style's Zone on a THIEF is drawn by that Style's fx
   const DZ = IDS.devour;
   const zw = v3 ? zoneWear(anime, { style: ID, name: 'thief', looks: v3Looks([DZ]), attach: v2Attach(fx, { observerVisible: (q) => vis(q) }) }) : null;
+  // (q14) aura family GEOMETRIC converge + ATMOSPHERIC dark smoke on the fx3 'thief' base: small violet-black
+  // triangles that orbit him and keep being drawn IN to his body (converge high, a pull inward, not out), with a thin
+  // low smoke the colour of the taken light; crimson only at the vertices. Not Fetch's fetch, not Vampire's crown.
+  const famOf = (awake) => {
+    const b = v3?.profile?.('thief', { awakened: awake });
+    if (!b) return 'thief';
+    return {
+      ...b, id: `${b.id}.q14`,
+      family: [
+        { type: 'geometric', n: awake ? [6, 9] : [4, 6], sides: 3, size: awake ? [0.6, 0.8] : [0.48, 0.64], r: [1.6, awake ? 2.2 : 1.9], h: [0.3, 0.8], rings: 1, spin: -0.3, step: 0, selfSpin: 1.2, layout: 'orbit', converge: 0.85, lattice: false, fill: 0.5, cols: ['#ff2a55', '#c08cff', '#3d1480'], front: 0.7 },
+        { type: 'atmospheric', mist: null, light: null, ghost: null, smoke: { n: awake ? [2, 3] : [1, 2], rise: 0.7, col: '#4a2478', w: 2, life: [0.9, 1.4] }, front: 0 },
+      ],
+      states: { idle: 0.3, walk: 0.45, sprint: 0.8, dribble: 0.6, ability: 1, awakened: 0.35 },
+    };
+  };
+  const PROF = { 0: null, 1: null };
   function sync() {
     if (!v3) return;
+    if (!PROF[0]) { PROF[0] = famOf(false); PROF[1] = famOf(true); }
     for (const p of anime.world.athletes) {
       let r = recs.get(p);
       if (!isThief(p)) { if (r) { r.A?.detach?.(); recs.delete(p); } continue; }
       const awake = !!p.anime?.awaken?.active, zone = p.anime?.zone?.active && p.anime.zone.id === DZ ? DZ : null;
-      if (!r || r.A?.alive === false) { r = { A: v3.aura(p, 'thief', 'hint', { awakened: awake }), awake, zone: null, busy: 0 }; recs.set(p, r); }
-      if (r.awake !== awake) { r.A.setAwakened(awake); r.awake = awake; }
+      if (r && r.A?.alive !== false && r.awake !== awake) { r.A?.detach?.(); r = null; recs.delete(p); }
+      if (!r || r.A?.alive === false) { r = { A: v3.aura(p, PROF[awake ? 1 : 0], 'hint', { awakened: awake }), awake, zone: null, busy: 0 }; recs.set(p, r); }
       if (r.zone !== zone) { r.A.setZone(zone); r.zone = zone; }
       const held = !!layer.theft?.stolenIn?.(p, 'a1'), running = (layer.abilities.running(p) || []).some((x) => x.ab.id.startsWith('thief.'));
       r.A.setLevel(awake ? 'awakened' : running || held || zone ? 'active' : 'hint');
@@ -54,7 +71,7 @@ export function installFx(anime) {
     switch (e.type) {
       case 'thief:pillage':
         if (s === 'focus' && e.target) { cx.impact('pillageTarget', toward(pt(e.target), p), e.target); v3.mark(e.target, 'pillage', 0.7); sfx('thief.focus', p, { v: 0.5 }); }
-        else if (s === 'rip' && e.target) { cx.impact('pillageTear', toward(pt(e.target, CHEST), p), e.target); v3.impactFrame?.(pt(e.target, CHEST), e.target, { id: ID, dur: 0.05 }); sfx('thief.rip', p, { v: 0.8 }); }
+        else if (s === 'rip' && e.target) { cx.impact('pillageTear', toward(pt(e.target, CHEST), p), e.target); sfx('thief.rip', p, { v: 0.8 }); }
         else if (s === 'absorb') { cx.impact('absorb', pt(p, CHEST), p); sfx('thief.absorb', p, { v: 0.7 }); }
         break;
       case 'thief:stolen':

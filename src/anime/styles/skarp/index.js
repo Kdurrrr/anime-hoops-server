@@ -34,6 +34,7 @@ import { slapTarget, clapTarget, rumbleKind, inPapayaArea, defenderAhead, neares
 import { RESTRICTED, pullFromDeal } from './access.js';
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
+import { moveBusy } from '../../core/moves.js';
 
 // (request s.18 "Access policy": never dealt, never listed; the room's rules decide - access.js)
 pullFromDeal(STYLE_IDS);
@@ -219,7 +220,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEED_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (!ctx.engine.attackHoop(p)) return 'no hoop';
     return slotBusy(ctx);
   },
@@ -350,7 +351,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEED_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     return slotBusy(ctx);
   },
   start(ctx) {
@@ -462,7 +463,8 @@ registerAbility({
     if (done.length) ctx.emit('skarp:thunderClap', { stage: 'interrupt', ...base, victim: q, done });
     // our own slot is given back first, so the take is a plain change of hands
     release(ctx, 'arrive');
-    const r = q.ball ? pl.ball.transfer(q, p, 'steal', { force: true, anyPhase: true }) : null;
+    // (request 14: the developer-authorised attack, named so play.contest lets it through what it pierces)
+    const r = q.ball ? pl.ball.transfer(q, p, 'steal', { force: true, anyPhase: true, attack: 'skarp.thunderClap' }) : null;
     const got = !!r?.ok && !!p.ball;
     if (got) {
       const u = unit(q.pos.x - p.pos.x, q.pos.y - p.pos.y);

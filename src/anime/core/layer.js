@@ -11,6 +11,8 @@
 //   layer.activate(p, slot, intent)               slot: a1 a2 a3 zone awaken -> { ok } | { ok: false, reason }
 //   layer.check(p, slot, intent)                  the same validation without starting anything (for the AI)
 //   layer.paused = () => bool                     while true (a cinematic), both refuse with reason 'cinematic'
+//   layer.pausedLeft = () => s                    (request 14 F-F) the real seconds left of the pause: a press in its
+//                                                 last CINE_TAIL s is held in the press buffer and fires after it
 //   layer.state(p)                                what the HUD and the AI read (slots, meters, statuses)
 //   layer.reset({ seed })                         a new game: nothing outlives it
 //   layer.dev.force / refill / resetCooldowns     dev panel and tests (balance.js DEV.on must be true)
@@ -36,7 +38,7 @@
 import { createBus } from './bus.js';
 import { createRngBank } from './rng.js';
 import { createStatuses } from './status.js';
-import { createAbilities, getAbility, entryIds, SLOTS, useGroupOf, SUPPRESS } from './ability.js';
+import { createAbilities, getAbility, entryIds, SLOTS, useGroupOf, SUPPRESS, refusalText, CINE_TAIL } from './ability.js';
 import { createVisibility } from './visibility.js';
 import { getStyle, getZone, applyPassive, STYLE_MOD, zoneAllowed } from './style.js';
 import { createHistory } from './history.js';
@@ -103,7 +105,11 @@ export function createStylesLayer({ world, balls = world.balls, hooks = null, ge
   layer.onFlags = () => { if (!layer.disposed) layer.engine.syncFlags(); };
   // main.js sets this while a cinematic plays (layer.paused = () => anim.cinePlaying()): every press is refused
   layer.paused = () => false;
+  layer.pausedLeft = () => Infinity;          // (unknown: no press is held through the pause)
   const pausedNow = () => { try { return !!layer.paused?.(); } catch (e) { layer.report(e, 'paused'); return false; } };
+  const pausedLeftNow = () => { try { const v = +layer.pausedLeft?.(); return Number.isFinite(v) ? Math.max(0, v) : Infinity; } catch (e) { layer.report(e, 'pausedLeft'); return Infinity; } };
+  // does this press want the press buffer (the human's: intent.buffer, or the athlete's own setting)?
+  const wantsBuffer = (p, intent) => intent?.buffer === true || (typeof intent?.buffer === 'number' && intent.buffer > 0) || (intent?.buffer !== false && p?.anime?.abBufLife > 0);
   const E = layer.engine, bus = layer.bus;
 
   // ---------------------------------------------------------------- the stage (every substep)
@@ -306,11 +312,23 @@ export function createStylesLayer({ world, balls = world.balls, hooks = null, ge
   layer.styleOf = (p) => (p?.anime?.layer === layer ? p.anime.style : null);
 
   // ---------------------------------------------------------------- using them (the human key and the AI alike)
+  // a press while a cinematic pauses the game (request 14 F-F / s.17 "every press answers"): one in the last CINE_TAIL
+  // s waits in the press buffer and fires when the pause ends (never past a cooldown: it goes through every gate then);
+  // an earlier one is refused with its text on the slot ('in a cinematic') - never an action seconds later. left: the
+  // seconds of the pause still to come (the page: layer.pausedLeft; a room: its hold's ticks - net/room.js, which
+  // calls this on its hold ticks, where the sim does not step)
+  layer.pausedPress = (p, slot, intent = {}, left = pausedLeftNow()) => {
+    const text = refusalText('cinematic');
+    if (SLOTS.includes(slot) && wantsBuffer(p, intent) && left <= CINE_TAIL + 1e-9 && layer.abilities.hold(p, slot, intent, 'cinematic')) return { ok: false, reason: 'cinematic', text, cond: 'gate', buffered: true };
+    layer.abilities.refuseGate(p, slot, 'cinematic');
+    return { ok: false, reason: 'cinematic', text, cond: 'gate' };
+  };
   layer.activate = (p, slot, intent = {}) => {
     if (layer.disposed) return { ok: false, reason: 'off' };
-    if (pausedNow()) return { ok: false, reason: 'cinematic' };
+    if (pausedNow()) return layer.pausedPress(p, slot, intent);
     const g = gates.length ? gated(p, slot, intent) : null;
-    if (g) { bus.emit('ability:fail', { who: p, ab: null, slot, reason: g, rejected: true }); return { ok: false, reason: g }; }
+    // (request 14 F-E: a gate's refusal carries its readable text and shows on the slot)
+    if (g) { const r = layer.abilities.refuseGate(p, slot, g); return { ok: false, reason: g, text: r.text, cond: 'gate' }; }
     if (slot === 'zone') return layer.meters.zone(p);
     if (slot === 'awaken') return layer.meters.awaken(p);
     const r = layer.abilities.tryActivate(p, slot, intent);
@@ -324,13 +342,13 @@ export function createStylesLayer({ world, balls = world.balls, hooks = null, ge
   };
   layer.check = (p, slot, intent = {}) => {
     if (layer.disposed) return { ok: false, reason: 'off' };
-    if (pausedNow()) return { ok: false, reason: 'cinematic' };
+    if (pausedNow()) return { ok: false, reason: 'cinematic', text: refusalText('cinematic'), cond: 'gate' };
     const g = gates.length ? gated(p, slot, intent) : null;
-    if (g) return { ok: false, reason: g };
+    if (g) return { ok: false, reason: g, text: refusalText(g), cond: 'gate' };
     if (slot === 'zone') { const r = layer.meters.checkZone(p); return r ? { ok: false, reason: r } : { ok: true }; }
     if (slot === 'awaken') { const r = layer.meters.checkAwaken(p); return r ? { ok: false, reason: r } : { ok: true }; }
     const c = layer.abilities.check(p, slot, intent);
-    return c.ok ? { ok: true, ab: c.ab, target: c.target } : { ok: false, reason: c.reason, ab: c.ab || null };
+    return c.ok ? { ok: true, ab: c.ab, target: c.target } : { ok: false, reason: c.reason, ab: c.ab || null, text: refusalText(c.reason, c.st), cond: c.cond };
   };
 
   // ---------------------------------------------------------------- what the HUD / AI read

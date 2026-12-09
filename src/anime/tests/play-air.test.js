@@ -6,6 +6,7 @@
 // other side), Flight (ankle immunity, the dunk range, backward shots beat ordinary blocks), the freedom cases, a
 // determinism hash and the no-leak checks. Every sim test watches the ball's integrity.
 import { makeSim } from './harness.js';
+import { probeAt, refusedOrPunish } from './q14-probe.js';
 import { ACT, EV, PROT, CAUSE } from '../play/contracts.js';
 import { SHOOT_EV, rimOf } from '../play/shoot.js';
 import { ScriptedController } from '../../control/scripted.js';
@@ -180,7 +181,7 @@ export const tests = {
   async freezeRefusedAndMissed() {
     const none = await court({ at: { d: 19, s: 4 }, others: [{ name: 'M', d: 22, s: 8, team: 1, ball: true }] }, async (o) => {
       const { p, L } = o;
-      const r = L.activate(p, 'a2');
+      const r = L.activate(p, 'a2', { noWindow: true });          // (request 14: without noWindow the press opens a window)
       return { r: r.ok || r.reason, cd: cdOf(L, p, 'a2') };
     });
     const high = await court({ at: { d: 19, s: 4 }, others: [{ name: 'M', d: 26, s: 8, team: 1, ball: true }] }, async (o) => {
@@ -218,6 +219,25 @@ export const tests = {
   // ---------------------------------------------------------------- awakened C: FLYING DUNK
   // a 2v2 match: awakened, with the ball 15 ft out (the free-throw line): the glide to the rim, the slam, 3 points to
   // his team exactly once (the special scoring transaction), the use spent; from 6 ft it refuses with the toast
+  // q14-protect3 (n29): the power step is the dunk's own gather - an ordinary or ability steal there is refused (it
+  // took the ball at 0.17 s); the dunk stays blockable by design (docs/anime/air.md "a real block stops it")
+  async flyingDunkGatherSteal() {
+    return team({ at: { d: 15, s: 0 } }, async (o) => {
+      const { sim, p, L, pos } = o;
+      const aw = o.awaken();
+      const spot = pos({ d: 15, s: 0 });
+      if (!p.ball) o.pl.ball.restart(p, { why: 'test' });
+      place(sim, p, spot.x, spot.y, Math.atan2(o.c.y - spot.y, o.c.x - spot.x));
+      sim.run(0.05, null, NO_STOP);
+      const D = o.opps[0], pr = probeAt(sim, p, D);
+      const r = L.activate(p, 'a1');
+      sim.run(Math.min(0.1, FLYING.gather * 0.5), null, NO_STOP);
+      const gather = { held: !!p.ball, steal: o.pl.contest.preview('steal', { defender: D, target: p }).out, ability: o.pl.contest.preview('steal', { defender: D, target: p, ability: true }).out };
+      sim.run(3, null, NO_STOP); pr.off();
+      const ok = aw.ok && r.ok && gather.held && gather.steal === 'refused' && gather.ability === 'refused' && pr.seen && pr.ordinaryBlock === 'open' && o.G.ok();
+      return { ok, aw: aw.ok || aw.reason, r: r.ok || r.reason, gather, probe: pr };
+    });
+  },
   async flyingDunkThree() {
     return team({ at: { d: 15, s: 0 } }, async (o) => {
       const { sim, p, L, pos, G } = o;

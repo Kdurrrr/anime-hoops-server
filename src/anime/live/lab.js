@@ -46,15 +46,19 @@ export function install(anime) {
   }
   lab.play = async (id = style, at = null) => {
     // (a script not in the table yet: load it by name, so one can be written and looked at before it is wired in)
+    // (q14) a Style that brings its own script (styles/<id>/live.js, loaded lazily with the Style) registers it first
+    if (!anime.live.scripts[id]) { try { const m = await import('../styles/' + id + '/live.js'); if (typeof m.registerLive === 'function') m.registerLive(anime); } catch { /* (no such module: try the table's folder) */ } }
     if (!anime.live.scripts[id]) { try { const m = await import('./scripts/' + id + '.js'); anime.live.addScript(m.default); } catch (e) { window.__reportError?.(e, 'live lab'); return false; } }
     if (id !== style || !lab.worn) { await wear(id); lab.worn = true; }
+    // (q14) the match start opens the Style picker, possibly after the first wear closed it: never over a preview
+    try { if (anime.hud.picking) anime.hud.closePick(); } catch { /* (fine) */ }
     const r = anime.live.play(id, anime.player, { kind: 'lab', at: at ?? 0 });
     if (r && at != null) { r.paused = true; }
     if (r && Q.get('speed')) r.speed = parseFloat(Q.get('speed')) || 1;
     sync();
     return !!r;
   };
-  lab.seek = (t) => { anime.live.seek(t); anime.live.pause(true); sync(); };
+  lab.seek = (t) => { try { if (anime.hud.picking) anime.hud.closePick(); } catch { /* (fine) */ } anime.live.seek(t); anime.live.pause(true); sync(); };
   lab.shot = async (id, t) => { await lab.play(id, t); await wait(6); return anime.live.state(); };
 
   // ---------------------------------------------------------------- the panel
@@ -76,7 +80,7 @@ export function install(anime) {
   const chk = (label, get, set) => { const l = el('label', 'display:inline-flex;gap:3px;align-items:center;margin-right:6px;cursor:pointer'), c = el('input'); c.type = 'checkbox'; c.checked = get(); c.onchange = () => { set(c.checked); c.blur(); }; l.appendChild(c); l.appendChild(el('span', '', label)); return l; };
   box.appendChild(el('div', 'margin-top:4px;color:#8f86a8', 'systems'));
   const sysRow = el('div'); box.appendChild(sysRow);
-  for (const k of ['camera', 'light', 'sound', 'craters', 'titles', 'particles', 'hero']) sysRow.appendChild(chk(k, () => anime.live.opt[k], (v) => { anime.live.opt[k] = v; }));
+  for (const k of ['camera', 'light', 'sound', 'craters', 'titles', 'particles', 'hero', 'secondary']) sysRow.appendChild(chk(k, () => anime.live.opt[k], (v) => { anime.live.opt[k] = v; }));
   box.appendChild(el('div', 'margin-top:4px;color:#8f86a8', 'effect layers'));
   const layRow = el('div'); box.appendChild(layRow);
   for (const k of LAYERS) layRow.appendChild(chk(k, () => anime.live.layers[k] !== false, (v) => { anime.live.layers[k] = v; }));

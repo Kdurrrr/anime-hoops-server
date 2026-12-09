@@ -51,13 +51,13 @@ const REACT = {
   bounce: [{ ring: { kind: 'ellipse', r0: 0.2, r1: 1.2, life: 0.22, w: 1, cols: ['#ffffff', C.gold, C.coinRim] } }, { burst: 'jackpot.gold', n: 3 }],
   hardStop: [{ ring: { kind: 'crescent', r0: 0.6, r1: 2.4, life: 0.28, w: 2, arc: 2.6, cols: ['#ffffff', C.mint, C.green], dir: 'with' } }, { burst: 'jackpot.frag', n: 8, dir: 'with', spread: 1.6 }, { pulse: 0.3 }],
   accel: [{ decal: 'streak', alongDir: true, r: 2.2, col: C.green, life: 0.5, w: 1 }],
-  steal: [{ impact: { dur: 0.06, flash: { r: 2.5, col: C.mint }, ring: { r1: 5, col: C.green } } }, { pulses: { kind: 'jagged', n: 3, gap: 0.06, r1: 4, cols: ['#ffffff', C.green, C.deep], w: 2 } }, { burst: 'jackpot.card', n: 6 }, { burst: 'jackpot.coin', n: 8 }, { burst: 'jackpot.seven', n: 3, at: 0.08 }, { pulse: 0.6 }, { flash: '#ffffff' }],
+  steal: [{ impact: { dur: 0.06, flash: { r: 2.5, col: C.mint }, ring: { r1: 5, col: C.green } } }, { pulses: { kind: 'jagged', n: 3, gap: 0.06, r1: 4, cols: ['#ffffff', C.green, C.deep], w: 2 } }, { burst: 'jackpot.chip', n: 6 }, { burst: 'jackpot.coin', n: 8 }, { burst: 'jackpot.seven', n: 3, at: 0.08 }, { pulse: 0.6 }, { flash: '#ffffff' }],
   ankle: [{ crawl: { n: 4, len: 2.5, cols: ['#ffffff', C.green, C.purple] } }, { burst: 'jackpot.chip', n: 8 }, { pulses: { kind: 'ellipse', n: 2, r1: 3.5, cols: ['#ffffff', C.gold] } }, { shake: 2 }],
   block: [{ ring: { kind: 'star', r0: 0.4, r1: 2.4, n: 4, life: 0.2, w: 1, cols: ['#ffffff', C.gold] }, dz: 6 }, { burst: 'jackpot.chip', n: 5, dz: 6 }],
   release: [{ ring: { kind: 'rays', r0: 0.5, r1: 2.4, n: 8, life: 0.2, w: 1, cols: ['#ffffff', C.gold] }, dz: 6 }, { burst: 'jackpot.gold', n: 6, dz: 6 }],
-  dunk: [{ burst: 'jackpot.coin', n: 10 }, { burst: 'jackpot.card', n: 4 }, { pulses: { kind: 'ellipse', n: 2, r1: 3, cols: ['#ffffff', C.gold] } }, { shake: 2 }],
+  dunk: [{ burst: 'jackpot.coin', n: 10 }, { burst: 'jackpot.chip', n: 4 }, { pulses: { kind: 'ellipse', n: 2, r1: 3, cols: ['#ffffff', C.gold] } }, { shake: 2 }],
   zoneOn: [{ pulses: { kind: 'ellipse', n: 3, gap: 0.07, r1: 3.6, cols: ['#ffffff', C.gold, C.red], w: 2 } }, { burst: 'jackpot.seven', n: 3 }, { burst: 'jackpot.coin', n: 10 }, { flash: C.gold }],
-  awakenOn: [{ impact: { dur: 0.07, flash: { r: 3, col: '#fff6c8' }, ring: { r1: 6, col: C.gold } } }, { pulses: { kind: 'jagged', n: 4, gap: 0.05, r1: 4.5, cols: ['#ffffff', C.gold, C.green], w: 2 } }, { burst: 'jackpot.chip', n: 14 }, { burst: 'jackpot.card', n: 8 }, { burst: 'jackpot.seven', n: 3, at: 0.06 }, { decal: 'glyph', glyph: 'seven', r: 2.2, col: C.gold, life: 3 }, { shake: 2 }, { flash: C.gold }],
+  awakenOn: [{ impact: { dur: 0.07, flash: { r: 3, col: '#fff6c8' }, ring: { r1: 6, col: C.gold } } }, { pulses: { kind: 'jagged', n: 4, gap: 0.05, r1: 4.5, cols: ['#ffffff', C.gold, C.green], w: 2 } }, { burst: 'jackpot.chip', n: 14 }, { burst: 'jackpot.chip', n: 8, at: 0.04 }, { burst: 'jackpot.seven', n: 3, at: 0.06 }, { decal: 'glyph', glyph: 'seven', r: 2.2, col: C.gold, life: 3 }, { shake: 2 }, { flash: C.gold }],
 };
 function profile({ awake = false, zone = null, win = false, lose = false } = {}) {
   const gold = win || awake;
@@ -79,8 +79,16 @@ function profile({ awake = false, zone = null, win = false, lose = false } = {})
     particles: [
       { preset: gold ? 'jackpot.goldMote' : 'jackpot.mote', rate: [3, lose ? 5 : 16], at: 'feet', r: 1 },
       { preset: 'jackpot.gold', rate: [0, lose ? 0 : 5], at: 'body', layer: 'air' },
-      { preset: 'jackpot.card', rate: [0, 0.9], at: 'ring', r: 1.5, z: [2, 5] },
+      { preset: 'jackpot.chip', rate: [0, 0.9], at: 'ring', r: 1.5, z: [2, 5] },      // (q14: chips, not cards - cards are the Dealer's and the Joker's)
     ],
+    // (q14) aura family GEOMETRIC: two stacked tiers of flat eight-sided chips orbiting him at the waist and chest,
+    // stepping round in ten clicks like a reel or a wheel's pockets, emerald with gold edges (gold when awake), drawn
+    // in toward him on a move; plus a low emerald light on the felt. Not Vampire's crown, not Luh's squares.
+    family: lose ? null : [
+      { type: 'geometric', n: awake ? [6, 9] : [4, 7], sides: 8, size: [0.2, 0.28], r: [1.15, awake ? 1.5 : 1.35], h: [0.42, 0.62], rings: 2, spin: awake ? 0.32 : 0.22, step: 10, selfSpin: 0, layout: 'orbit', converge: 0.5, lattice: false, fill: 0.7, cols: [gold ? '#fff6c0' : '#e8fff0', gold ? C.gold : C.green, gold ? '#7a5a10' : C.deep], front: 0.75 },
+      { type: 'atmospheric', mist: null, smoke: null, ghost: null, light: { col: gold ? C.gold : C.green, r: [0.8, 1.2], k: [0.04, 0.12] }, front: 0 },
+    ],
+    states: { idle: 0.3, walk: 0.45, sprint: 0.8, dribble: 0.6, ability: 0.95, awakened: 0.3 },
     trail: { joint: 'body', cols: gold ? ['#fff6c0', C.gold, C.green] : ['#e8fff0', C.green, C.deep], width: 5, life: 0.32, minSpeed: 8, breakPreset: gold ? 'jackpot.goldFrag' : 'jackpot.frag', breakAngle: 0.8 },
     afterimage: { col: gold ? C.gold : C.green, minK: 0.7, every: 0.07, minSpeed: 14, life: 0.22, alpha: 0.4, add: true },
     react: { ...REACT },
@@ -177,7 +185,7 @@ export function installFx(anime) {
         tracked.delete(b);
         const at = pt(holder, 4);
         if (T.by && !layer.engine.sameTeam(holder, T.by)) {
-          fx.play([{ burst: 'jackpot.card', n: 8, dir: 'random' }, { burst: 'jackpot.goldFrag', n: 14 }, { ring: { kind: 'jagged', r0: 0.4, r1: 2.6, life: 0.22, w: 2, cols: ['#ffffff', C.gold, C.purple] } }], at);
+          fx.play([{ burst: 'jackpot.chip', n: 8, dir: 'random' }, { burst: 'jackpot.goldFrag', n: 14 }, { ring: { kind: 'jagged', r0: 0.4, r1: 2.6, life: 0.22, w: 2, cols: ['#ffffff', C.gold, C.purple] } }], at);
           fx.stamp('BUSTED', at.x, at.y, 7, { pal: ['#ffd0d0', C.lose], rim: C.ink });
           sfx('jackpot.shatter', at.x, at.y, { v: 0.9 });
         } else {
@@ -230,13 +238,13 @@ export function installFx(anime) {
         peak(r, LEVELS.max, 0.4);
         fx.afterimage(p, C.green, { life: 0.3, alpha: 0.6, add: true });
         fx.afterimage(p, C.gold, { life: 0.22, alpha: 0.5, add: true });
-        fx.play([{ burst: 'jackpot.card', n: 4, dir: 'back', spread: 1.2 }, { burst: 'jackpot.frag', n: 6, dir: 'back', spread: 1 }], at);
+        fx.play([{ burst: 'jackpot.chip', n: 4, dir: 'back', spread: 1.2 }, { burst: 'jackpot.frag', n: 6, dir: 'back', spread: 1 }], at);
         fx.moveName('LUCKY BOUNCE', { pal: ['#e8fff0', C.green], rim: C.deep });
         sfx('jackpot.swish', at.x, at.y, { v: 0.9 });
       }
     } else if (id === IDS.pass || id === IDS.passSteal) {
       if (ph === 'windup') {                     // the card seal behind the ball
-        fx.play([{ decal: 'glyph', glyph: 'card', r: 1.4, col: C.gold, life: 0.8 }, { burst: 'jackpot.card', n: 3, dz: 4 }, { ring: { kind: 'rays', r0: 0.4, r1: 1.8, n: 6, life: 0.16, w: 1, cols: ['#ffffff', C.gold] }, dz: 4 }], at);
+        fx.play([{ decal: 'glyph', glyph: 'card', r: 1.4, col: C.gold, life: 0.8 }, { burst: 'jackpot.chip', n: 3, dz: 4 }, { ring: { kind: 'rays', r0: 0.4, r1: 1.8, n: 6, life: 0.16, w: 1, cols: ['#ffffff', C.gold] }, dz: 4 }], at);
         sfx('jackpot.seal', at.x, at.y, { v: 0.9 });
       } else if (ph === 'release') {
         fx.moveName('LUCKY PASS', { pal: ['#fff6c8', C.gold], rim: C.deep });

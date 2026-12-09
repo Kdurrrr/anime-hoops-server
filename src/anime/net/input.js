@@ -100,7 +100,8 @@ export function createInputEncoder() {
 
 // ---------------------------------------------------------------- the sim side: one human seat
 // Frames are pushed in (room.apply, before the sim steps); the sim reads them when it runs. Edges accumulate until
-// they are read, so a tap during a cinematic hold (ticks where the sim doesn't step) is still delivered after it.
+// they are read, so a tap during a cinematic hold (ticks where the sim doesn't step) is still delivered after it - the
+// ability keys' taps excepted: the room answers those in the hold tick itself (net/room.js holdPresses, request 14).
 export class NetHumanSource {
   // abilityKeys: C V B T G go to play.input in the source struct (play.input.abilityKeys on: the press buffer) instead
   // of takeAbilities()

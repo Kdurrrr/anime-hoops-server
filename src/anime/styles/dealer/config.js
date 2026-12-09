@@ -54,8 +54,8 @@ export const FALSE = {
 // a spinning jump shot at a very high angle from the 3-point line; blockable; a long windup (rbx)
 export const HIGH = {
   cooldown: 70,           // community (rbx "70 s"): spent when it is used
-  minD: 21.5,             // estimate: ft from the rim - "from the 3-point line" (rbx): the arc (~23.75) - 2.25
-  maxD: 31,               // adaptation: ft - a few steps behind the arc still counts
+  minD: 19,               // estimate: ft from the rim - "from the 3-point line" (rbx): the arc (~23.75) - 4.75 (request 14: widened - an estimate band, not the reference)
+  maxD: 34,               // adaptation: ft - a few steps behind the arc still counts (request 14: widened - an estimate band, not the reference)
   spin: 0.55,             // estimate: s - "a long windup" (rbx): the rotation before the rise; kept long (the counterplay)
   rise: 0.3,              // adaptation: s - he elevates
   follow: 0.6,            // adaptation: s after the release the rising flight can still be blocked

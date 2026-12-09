@@ -34,9 +34,17 @@ function profile(awake = false) {
     clocks: { fast: 9, med: 1.6, slow: 0.3, slowDepth: 0.15, expand: 0.03 },
     base: {
       outline: { cols: [C.deep, C.main], thick: [0.2, 0.4], pulse: 2.2, protrude: [1, awake ? 4 : 2], alpha: [0.4, 0.9], add: true },
-      tongues: [{ variant: 'electric', rate: [1, awake ? 8 : 5], max: [1, awake ? 4 : 2], len: [0.4, awake ? 1.1 : 0.8], w: [1, 1], life: [0.08, 0.16], cols: [C.white, C.cyan, C.violet], rise: 0.6, bend: 1.2, spread: 0.8, curl: 0.2, stretch: 0.5, h: [0.2, 1], front: 0.4 }],
+      tongues: [],                               // (q14: the electric family below carries his aura)
       light: { col: C.main, r: [0.8, 1.6], k: [0.05, 0.2] },
     },
+    // (q14 aura, fx.md s.18) ELECTRIC on the LIMBS, interrupted: short jagged bolts from each hand to its shoulder (the
+    // ball hands), re-cut fast and OFF half the time (a stutter, not a glow), crawling; and his own silhouette left
+    // behind in cyan at a high rate when he cuts at speed (segmented afterimages). Idle: a rare tick; sprint / awake: busy.
+    family: [
+      { type: 'electric', n: [1, awake ? 4 : 2], regen: [0.04, 0.09], segs: 8, jag: 0.42, branches: [0, awake ? 2 : 1], branchLen: 0.3, r: 0.7, anchors: 'limbs', reach: 1, duty: awake ? 0.55 : 0.4, crawl: 16, w: [1, 1], pressure: 0.35, bend: 0.3, cols: [C.white, C.cyan, C.violet], front: 0.6 },
+      { type: 'atmospheric', front: 0.2, mist: null, smoke: null, light: { col: C.cyan, r: [0.6, 1.0], k: [0.02, awake ? 0.1 : 0.05] }, ghost: { col: awake ? C.violet : C.main, every: awake ? 0.07 : 0.12, life: 0.16, alpha: awake ? 0.5 : 0.3, minSpeed: awake ? 8 : 11 } },
+    ],
+    states: { idle: 0.25, walk: 0.4, sprint: 0.95, dribble: 0.75, ability: 0.35, awakened: 0.15 },
     comps: [
       { type: 'emit', def: 'izure.mote', rate: [0.5, awake ? 8 : 4], at: 'feet', clock: 'fast' },
       { type: 'ring', period: 1.0, n: 1, r0: 0.6, r1: [0.9, 1.0], w: 0.02, col: C.cyan, alpha: [0.25, 0.55] },

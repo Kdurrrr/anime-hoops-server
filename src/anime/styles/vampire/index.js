@@ -34,12 +34,13 @@ import { unit, D2, at, aimOf, moveDir, seen, frontOpp } from './court.js';
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
 import LIVE from './live.js';
+import { moveBusy, dashPlan } from '../../core/moves.js';
 
 registerLiveScript(LIVE, [IDS.cine]);
 
 const tick = (L) => Math.round(L.now() * 60);
 const validOpp = (L, p, q) => !!q && q !== p && q.anime?.layer === L && L.engine.inPlay(q) && !L.engine.sameTeam(p, q);
-const busyMove = (p) => !!(p.move && !p.move.dribble);
+const busyMove = (p) => moveBusy(p);   // (request 14 F-G: core/moves.js)
 
 // ---------------------------------------------------------------- per-athlete state (made on first read)
 export function vampRec(p) {
@@ -88,7 +89,7 @@ function freezeOne(L, p, q, dur, source, name, parts) {
 registerAbility({
   id: IDS.timeSkipDribble, name: 'TIME SKIP DRIBBLE', kind: 'base', cooldown: TSD.cooldown, icon: ICONS.timeSkipDribble,
   ai: { cat: 'move', risk: 0.15, dist: TSD.range },
-  desc: 'With the ball: skip behind the defender in front of you - the frames in between never happen. C becomes Go Back for a few seconds.',
+  desc: 'With the ball: skip behind the defender in front of you - the frames in between never happen (nobody there: the skip still goes, along your aim). C becomes Go Back for a few seconds.',
   requires: { airborne: false },         // (the ball: check() - "Not usable without ball!")
   target: { kind: 'none' },
   phases: [['compress', TSD.compress], ['skip', TSD.skip], ['recover', TSD.recover]],
@@ -100,12 +101,13 @@ registerAbility({
   check(ctx) {
     if (!ctx.p.ball) return TOAST.noBall;
     if (busyMove(ctx.p)) return 'busy';
-    if (!skipTarget(ctx.layer, ctx.p, aimOf(ctx.layer, ctx.p, ctx.intent))) return TOAST.front;
+    // (request 14 §16 F-C: a directional move - nobody in front is no refusal: the skip goes along the aim)
     return slotBusy(ctx);
   },
   start(ctx) {
-    const L = ctx.layer, p = ctx.p, D = ctx.data;
-    D.q = skipTarget(L, p, aimOf(L, p, ctx.intent))?.q || null;
+    const L = ctx.layer, p = ctx.p, D = ctx.data, aim = aimOf(L, p, ctx.intent);
+    D.q = skipTarget(L, p, aim)?.q || null;
+    if (!D.q) D.plan = dashPlan(p, ctx.engine, { dir: aim, dist: TSD.open, margin: 1 });
     D.from = at(p);
     occupy(ctx, [['compress', TSD.compress], ['skip', TSD.skip]], { move: 'locked' });
     ctx.emit('vampire:skip', { stage: 'compress', at: at(p), victim: D.q, to: D.q ? at(D.q) : null });
@@ -113,8 +115,21 @@ registerAbility({
   resolve(ctx) {
     const L = ctx.layer, E = ctx.engine, p = ctx.p, D = ctx.data, pl = playOf(L), q = D.q;
     if (!p.ball) return { ok: false, reason: 'ball lost' };
-    if (!q || !validOpp(L, p, q) || D2(p.pos, q.pos) > TSD.range + 3) { ctx.emit('vampire:skip', { stage: 'miss', at: at(p), why: 'gone' }); return { ok: false, reason: 'target lost' }; }
-    const s = skipSpot(E, p, q), face = Math.atan2(s.u.y, s.u.x);
+    // (the open skip: along the aim; a defender standing on that line is skipped past all the same)
+    let s, past = null;
+    if (D.plan) {
+      const u = D.plan.dir, L2 = D2(D.plan.to, p.pos);
+      for (const o of E.opponentsOf(p)) {
+        if (!validOpp(L, p, o) || o.down) continue;
+        const along = (o.pos.x - p.pos.x) * u.x + (o.pos.y - p.pos.y) * u.y, off = Math.abs((o.pos.x - p.pos.x) * u.y - (o.pos.y - p.pos.y) * u.x);
+        if (along > 0 && along < L2 && off <= TSD.lane && (!past || along < past.along)) past = { q: o, along };
+      }
+      s = { x: D.plan.to.x, y: D.plan.to.y, u };
+    } else {
+      if (!q || !validOpp(L, p, q) || D2(p.pos, q.pos) > TSD.range + 3) { ctx.emit('vampire:skip', { stage: 'miss', at: at(p), why: 'gone' }); return { ok: false, reason: 'target lost' }; }
+      s = skipSpot(E, p, q);
+    }
+    const face = Math.atan2(s.u.y, s.u.x);
     // the anchor Go Back returns to: the exact origin, stamped with the match epoch (a reset / another match refuses)
     vampRec(p).anchor = { x: D.from.x, y: D.from.y, epoch: pl?.space?.epoch?.() ?? null, t: L.now() };
     if (pl?.move?.blink) pl.move.blink(p, { x: s.x, y: s.y, face, vel: { x: s.u.x * 4, y: s.u.y * 4 }, margin: 1 });
@@ -124,8 +139,10 @@ registerAbility({
       pl.protect.open(p, PROT.STEAL, { dur: TSD.guard, kind: PROT_KIND.DRIBBLE, source: IDS.timeSkipDribble });
       pl.protect.open(p, PROT.STEAL_ABILITY, { dur: TSD.guard, kind: PROT_KIND.DRIBBLE, source: IDS.timeSkipDribble });
     }
-    ctx.emit('vampire:skip', { stage: 'skip', at: at(p), from: D.from, victim: q, past: at(q), dir: s.u });
-    return { ok: true, result: { past: q.name }, followup: IDS.goBack, followupWindow: TSD.window };
+    const by = q || past?.q || null;
+    ctx.emit('vampire:skip', { stage: 'skip', at: at(p), from: D.from, victim: by, past: by ? at(by) : null, dir: s.u, open: !!D.plan });
+    if (!by) ctx.whiff('nobody met');          // (the skip happened; nobody skipped past: the whiff rule)
+    return { ok: true, result: { past: by?.name ?? null, open: !!D.plan }, followup: IDS.goBack, followupWindow: TSD.window };
   },
   end(ctx) { release(ctx, 'end'); },
 });
@@ -305,7 +322,9 @@ registerAbility({
   copy: { ok: false, why: "an awakened time stop tied to Vampire's Awakening" },
   check(ctx) { if (!playOf(ctx.layer)?.time) return 'play layer only'; if (busyMove(ctx.p)) return 'busy'; return slotBusy(ctx); },
   start(ctx) {
-    occupy(ctx, [['dribble', STOP.dribble]], { move: 'slow' });
+    // (q14-protect3, n48: the windup dribble of a committed awakened time stop - an unfrozen defender's steal can't
+    // take the ball out of it before time stops; i-frames, the steal just fails)
+    occupy(ctx, [['dribble', STOP.dribble]], { move: 'slow', protect: [[PROT.STEAL, PROT_KIND.IFRAME, 'dribble'], [PROT.STEAL_ABILITY, PROT_KIND.IFRAME, 'dribble']] });
     ctx.emit('vampire:stop', { stage: 'windup', at: at(ctx.p), ball: !!ctx.p.ball, dur: STOP.dur, toast: TOAST.stop });
   },
   resolve(ctx) {

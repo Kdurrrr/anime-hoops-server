@@ -17,6 +17,8 @@ import { zoneWear } from '../../fx/zonewear.js';
 import { definePose, pose, H } from '../../anim/pose.js';
 import { ID, IDS, PALETTE as C, FREEZE, ROLLER, STOP } from './config.js';
 import { playOf } from './play.js';
+import { registerUlt } from '../../live/ult.js';
+import { ULT_KIT } from './live.js';
 
 const TAU = Math.PI * 2, CHEST = 2.6;
 const W2S = (x, y, z = 0) => ({ x: Math.round(x * PPF), y: Math.round((y - z * HZ) * PPF) });
@@ -106,13 +108,18 @@ function profile(awake = false) {
         : { cols: [C.charcoal, C.burgundy, C.gold], thick: [0.25, 0.5], pulse: 0.9, protrude: [1, 1.8], alpha: [0.4, 0.85], add: false },
       light: { col: C.gold, r: [1, 1.4 * k], k: [0.05, 0.18] },
     },
-    comps: [
-      { type: 'emit', def: 'vampire.mote', rate: [1, 4 * k], at: 'ring', r: 0.8, z: [0.2, 2.4], clock: 'fast' },
-      ...(awake ? [{ type: 'emit', def: 'vampire.greenMote', rate: [1, 3], at: 'ring', r: 1, z: [0.1, 1.2], clock: 'fast' }] : []),
-      { type: 'ring', period: awake ? 1.0 : 1.6, n: 1, r0: 0.6, r1: [1.0, 1.3], w: 0.03, col: awake ? C.gold : C.burgundy, alpha: [0.25, 0.5] },
+    // (q14) aura families GEOMETRIC + ATMOSPHERIC: THE STOPPED CLOCK. A thin crown of small gold diamonds over his
+    // head that does not spin smoothly: it ticks (twelve snaps a turn, like a second hand); in motion the atmospheric
+    // ghost leaves his own silhouette behind in gold (the moment he left), a small gold light. No flames, no motes.
+    // The trail is angular segments with chevrons (a clock hand's ticks), not the shared thread.
+    family: [
+      { type: 'geometric', n: awake ? [5, 7] : [4, 5], sides: 4, size: [0.12, awake ? 0.2 : 0.16], r: [0.9, 1.1], h: [1, 1], rings: 1, spin: 0.08, step: 12, selfSpin: 0, layout: 'crown', converge: 0.5, lattice: awake, fill: 0.5, cols: [C.white, C.gold, C.burgundy], front: 0.8 },
+      { type: 'atmospheric', mist: null, smoke: null, light: { col: C.gold, r: [0.6, 1.0], k: [0.03, awake ? 0.12 : 0.07] }, ghost: { col: C.gold, every: awake ? 0.09 : 0.14, life: awake ? 0.4 : 0.28, alpha: awake ? 0.42 : 0.3, minSpeed: 9 }, front: 0 },
     ],
-    trail: { style: 'thread', joint: 'body', cols: awake ? [C.gold, HOT, C.green] : [C.gold, C.burgundy, C.charcoal], core: awake ? HOT : C.gold, width: 0.14, life: 0.22, minSpeed: 6, maxSpeed: 16, k: [0.2, 1] },
-    react: { footPlant: [{ v: 'vampire.mote', n: 1, z: 0.1 }] },
+    states: { idle: 0.3, walk: 0.42, sprint: 0.85, dribble: 0.6, ability: 0.95, awakened: 0.3 },
+    comps: [],
+    trail: { style: 'segments', joint: 'body', cols: awake ? [HOT, C.gold, C.burgundy] : [C.gold, C.burgundy, C.charcoal], core: awake ? C.white : HOT, width: 0.1, life: 0.24, minSpeed: 7, maxSpeed: 16, k: [0.15, 0.9] },
+    react: { footPlant: [] },
     impacts: IMPACTS,
   };
 }
@@ -132,6 +139,9 @@ export function installFx(anime) {
   const fx = anime.fx, layer = anime.layer, v2 = fx?.v2, v3 = fx?.v3;
   if (!fx || !layer || !v2) return null;
   defineAll();
+  // (q14) his live ultimate overlay (live.js ULT_KIT): registered here, the page only
+  let ultOff = null;
+  try { ultOff = registerUlt(ID, ULT_KIT); } catch (e) { layer.report?.(e, 'vampire ult'); }
   const PROFS = { base: profile(false), awake: profile(true) }, PROFZ = zoneProfile();
   const Vis = layer.visibility;
   const seen = (p) => !p || !Vis?.view ? true : Vis.view(p) > 0.01;
@@ -454,6 +464,6 @@ export function installFx(anime) {
 
   return {
     zones: zw,
-    off: () => { offCue?.(); offBus?.(); for (const r of recs.values()) { r.au?.detach?.(); r.z?.detach?.(); } recs.clear(); for (const s of stances.values()) s?.stop?.(); stances.clear(); zw?.off(); marks.length = 0; stop = null; },
+    off: () => { ultOff?.(); offCue?.(); offBus?.(); for (const r of recs.values()) { r.au?.detach?.(); r.z?.detach?.(); } recs.clear(); for (const s of stances.values()) s?.stop?.(); stances.clear(); zw?.off(); marks.length = 0; stop = null; },
   };
 }

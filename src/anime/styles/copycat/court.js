@@ -2,6 +2,7 @@
 import { getStyle } from '../../core/style.js';
 import { getAbility, entryIds } from '../../core/ability.js';
 import { CLASS } from './config.js';
+import { pickFront } from '../../core/targeting.js';
 
 export const unit = (x, y) => { const l = Math.hypot(x, y); return l > 1e-9 ? { x: x / l, y: y / l } : { x: 1, y: 0 }; };
 export const D2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -53,17 +54,21 @@ export function aimed(layer, p, dir, { range = 40, cone = Math.PI, teams = 'both
 }
 
 // the opponent in front of p (BURST, Copy Chain, Flowstep's needFront): nearest inside the cone, standing, seen
+// (request 14 F-A: a thin wrapper over core/targeting.js pickFront - a touch radius, prediction, line-of-sight
+// priority, cones of at least 0.8 rad, fallen bodies skipped; the same { q, d } shape)
 export function frontOpp(layer, p, dir, range, cone) {
-  const E = layer.engine;
-  let best = null;
-  for (const q of E.opponentsOf(p)) {
-    if (!layer.world.athletes.includes(q) || q.down) continue;
-    const v = { x: q.pos.x - p.pos.x, y: q.pos.y - p.pos.y }, d = Math.hypot(v.x, v.y);
-    if (d > range || (d > 0.5 && angleBetween(dir, v) > cone)) continue;
-    if (!seen(layer, p, q)) continue;
-    if (!best || d < best.d) best = { q, d };
-  }
-  return best;
+  return pickFront(p, layer.engine, { dir, range, cone, status: layer.status, filter: (q) => layer.world.athletes.includes(q) && seen(layer, p, q) });
+}
+
+// the opponent in front of p, by any reading of "front" (q14-protect3, n68 - Copy Chain refused with the rival in
+// front: the aim was the mouse, pointing somewhere else): the aim (stick / mouse), then the body's facing, then the
+// way to the rim he attacks -> { q, d, dir } | null (dir: the aim that found him)
+export function frontOppAny(layer, p, intent, range, cone) {
+  const h = layer.engine.attackHoop?.(p), c = h ? (h.rimCenter ? h.rimCenter() : h) : null;
+  const dirs = [aimOf(layer, p, intent), fwdOf(p.bodyFacing ?? p.facing ?? 0)];
+  if (c) dirs.push(unit(c.x - p.pos.x, c.y - p.pos.y));
+  for (const dir of dirs) { const f = frontOpp(layer, p, dir, range, cone); if (f) return { ...f, dir }; }
+  return null;
 }
 
 // Shooter or Slasher (BURST): from metadata, never random. The Style's own declaration (burstClass) first, then the

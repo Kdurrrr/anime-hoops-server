@@ -35,20 +35,26 @@ function makeParams() {
     wide: 0, wideArms: 0, speedMul: 1,             // stance widen (ft), arms-out body room (gameplay), speed cap
     sx: 0, sy: 0,                                  // (live cinematics) the whole body slid on the floor, world feet (visual only)
     jit: 0,                                        // a shudder: lean jitter amplitude (ft)
+    hip: 0,                                        // (live cinematics, q14) the hips' own yaw (rad, visual only): the
+                                                   // pelvis and knees turn over planted feet; shoulders are `twist`
+    hair: { on: 0, x: 0, y: 0, z: 0 },             // (q14) hair / headwear-tail follow-through added to p.hair (world ft)
     hand: [hand(), hand()], foot: [foot(), foot()],// index 0 = left (-1), 1 = right (+1)
     wrist: [0, 0],
     // (vol III, A09) the drawn ball, body frame: f/r in ft x kH, z ft above the athlete's feet; hand -1/1 = the hand
     // that holds it (its IK target follows the ball, the ball sits in that hand by `grip`), 0 = free (a bounce)
-    ball: { on: 0, f: 0, r: 0, z: 0, hand: 0, grip: 0 },
+    ball: { on: 0, f: 0, r: 0, z: 0, hand: 0, grip: 0, rot: 0, xa: 0, xk: NaN },
+    // (q14) ball.rot = seam turn added to the ball's own spin (rad); xa/xk = a hand-off: the ball rides between the two
+    // hands, xk 1 = in hand xa (world side), 0 = in the other hand (NaN = off; `hand` is the single-hand grip)
   };
 }
 function hand() { return { on: 0, f: 0, r: 0, z: 0, pole: 0 }; }     // pole: 0 auto, 1 out, 2 back, 3 down
 function foot() { return { on: 0, f: 0, r: 0, z: 0 }; }             // z: the foot lifted (ft, visual only)
 function resetParams(P) {
   P.crouch = NaN; P.lf = NaN; P.lr = NaN; P.twist = 0; P.nod = 0; P.turn = 0; P.drop = 0; P.lift = 0; P.spin = 0;
-  P.wide = 0; P.wideArms = 0; P.speedMul = 1; P.jit = 0; P.sx = 0; P.sy = 0;
+  P.wide = 0; P.wideArms = 0; P.speedMul = 1; P.jit = 0; P.sx = 0; P.sy = 0; P.hip = 0;
+  P.hair.on = 0; P.hair.x = 0; P.hair.y = 0; P.hair.z = 0;
   for (let i = 0; i < 2; i++) { const h = P.hand[i]; h.on = 0; h.f = 0; h.r = 0; h.z = 0; h.pole = 0; const f = P.foot[i]; f.on = 0; f.f = 0; f.r = 0; f.z = 0; P.wrist[i] = 0; }
-  const b = P.ball; b.on = 0; b.f = 0; b.r = 0; b.z = 0; b.hand = 0; b.grip = 0;
+  const b = P.ball; b.on = 0; b.f = 0; b.r = 0; b.z = 0; b.hand = 0; b.grip = 0; b.rot = 0; b.xa = 0; b.xk = NaN;
 }
 // the drawn ball (vol III): B(P, f, r, z, hand, grip) puts it at a body-frame point (on = 1)
 export function B(P, f, r, z, hand = 0, grip = 0) { const b = P.ball; b.on = 1; b.f = f; b.r = r; b.z = z; b.hand = hand; b.grip = grip; }
@@ -211,7 +217,8 @@ function evalRun(R, O) {
   O.twist = lerp(O.twist, P.twist, w); O.nod = lerp(O.nod, P.nod, w); O.turn = lerp(O.turn, P.turn, w);
   O.drop = lerp(O.drop, P.drop, w); O.lift = lerp(O.lift, P.lift, w); O.wide = lerp(O.wide, P.wide, w); O.spin = lerp(O.spin, P.spin, w);
   O.wideArms = lerp(O.wideArms, P.wideArms, w); O.speedMul = lerp(O.speedMul, P.speedMul, w); O.jit = lerp(O.jit, P.jit, w);
-  O.sx = lerp(O.sx, P.sx, w); O.sy = lerp(O.sy, P.sy, w);
+  O.sx = lerp(O.sx, P.sx, w); O.sy = lerp(O.sy, P.sy, w); O.hip = lerp(O.hip, P.hip, w);
+  if (P.hair.on > 0) { const a = O.hair, b = P.hair; a.x = lerp(a.x, b.x, w); a.y = lerp(a.y, b.y, w); a.z = lerp(a.z, b.z, w); a.on = Math.max(a.on, b.on * w); }
   for (let i = 0; i < 2; i++) {
     const a = O.hand[i], b = P.hand[i];
     if (b.on > 0) {
@@ -227,8 +234,8 @@ function evalRun(R, O) {
   }
   const ba = O.ball, bb = P.ball;
   if (bb.on > 0) {
-    if (ba.on <= 0) { ba.f = bb.f; ba.r = bb.r; ba.z = bb.z; ba.hand = bb.hand; ba.grip = bb.grip; ba.on = bb.on * w; }
-    else { ba.f = lerp(ba.f, bb.f, w); ba.r = lerp(ba.r, bb.r, w); ba.z = lerp(ba.z, bb.z, w); ba.grip = lerp(ba.grip, bb.grip, w); ba.on = lerp(ba.on, bb.on, w); if (w > 0.5) ba.hand = bb.hand; }
+    if (ba.on <= 0) { ba.f = bb.f; ba.r = bb.r; ba.z = bb.z; ba.hand = bb.hand; ba.grip = bb.grip; ba.on = bb.on * w; ba.rot = bb.rot * w; ba.xa = bb.xa; ba.xk = bb.xk; }
+    else { ba.f = lerp(ba.f, bb.f, w); ba.r = lerp(ba.r, bb.r, w); ba.z = lerp(ba.z, bb.z, w); ba.grip = lerp(ba.grip, bb.grip, w); ba.on = lerp(ba.on, bb.on, w); ba.rot = lerp(ba.rot, bb.rot, w); if (w > 0.5) { ba.hand = bb.hand; ba.xa = bb.xa; ba.xk = bb.xk; } }
   } else ba.on = lerp(ba.on, 0, w);
 }
 // the base: the athlete as the engine left it
@@ -366,6 +373,22 @@ function ballHandSide(p) {
   return Math.min(l, r) > 1.7 ? 0 : l < r ? -1 : 1;
 }
 
+// (q14) where a posed foot stands (world ft) for params P on athlete p: the same placement the proxy below gives it
+// (the real foot slid, widened, pulled to the pose's plant and turned by the spin), with no proxy and no state, so a
+// cinematic can date and place its foot contacts from its tracks. side -1 / 1. Returns out { x, y, z } or null.
+export function poseFoot(p, P, side, out = { x: 0, y: 0, z: 0 }) {
+  const a = p?.feet?.find((f) => f.side === side) || p?.feet?.[side > 0 ? 1 : 0]; if (!a) return null;
+  const kH = p.d?.kH || 1, spin = P.spin || 0, bf = (p.bodyFacing ?? p.facing ?? 0) + spin, fx = fwdX(bf), fy = fwdY(bf), rx = -fy, ry = fx;
+  const sx = P.sx || 0, sy = P.sy || 0, PX0 = p.pos.x + sx, PY0 = p.pos.y + sy;
+  let x = a.x + sx, y = a.y + sy, z = (a.z || 0) + (P.lift || 0);
+  if (spin) { const cs = Math.cos(spin), sn = Math.sin(spin), dx = x - PX0, dy = y - PY0; x = PX0 + dx * cs - dy * sn; y = PY0 + dx * sn + dy * cs; }
+  if (P.wide) { x += rx * a.side * P.wide * 0.5; y += ry * a.side * P.wide * 0.5; }
+  const ft = P.foot[si(a.side)];
+  if (ft.on > 0.001) { x = lerp(x, PX0 + (fx * ft.f + rx * ft.r) * kH, ft.on); y = lerp(y, PY0 + (fy * ft.f + ry * ft.r) * kH, ft.on); if (ft.z) z += ft.z * ft.on; }
+  out.x = x; out.y = y; out.z = z; return out;
+}
+export const newParams = makeParams;
+
 // ---------------------------------------------------------------- VISUAL: the render-time proxy
 // rigFor(p) -> the athlete itself, or a proxy wearing the visual pose (rebuilt once per rendered frame)
 const PX = new WeakMap();
@@ -400,8 +423,13 @@ function solveProxy(p, R, X) {
   evalRun(R, O);
   // body: facing, lean, crouch, nod, hips
   const spin = O.spin || 0, bf = (p.bodyFacing ?? p.facing) + spin, fx = fwdX(bf), fy = fwdY(bf), rx = -fy, ry = fx;
-  if (spin) { q.bodyFacing = bf; q.facing = (p.facing ?? 0) + spin; }
+  // (q14) the hips' own yaw turns the pelvis and the knees over the feet; the feet, the stance and the arms keep bf
+  const hip = O.hip || 0;
+  if (spin || hip) { q.bodyFacing = bf + hip; if (spin) q.facing = (p.facing ?? 0) + spin; else if (Object.prototype.hasOwnProperty.call(q, 'facing')) delete q.facing; }
   else { if (Object.prototype.hasOwnProperty.call(q, 'bodyFacing')) delete q.bodyFacing; if (Object.prototype.hasOwnProperty.call(q, 'facing')) delete q.facing; }
+  // (q14) hair follow-through: the engine's own lag spring plus the pose's (read by the puppet's hair and headwear tails)
+  if (O.hair.on > 0.001) { const h0 = p.hair, H2 = X.hair || (X.hair = { x: 0, y: 0, z: 0 }); H2.x = (h0?.x || 0) + O.hair.x; H2.y = (h0?.y || 0) + O.hair.y; H2.z = (h0?.z || 0) + O.hair.z; q.hair = H2; }
+  else if (Object.prototype.hasOwnProperty.call(q, 'hair')) delete q.hair;
   // (live cinematics) the body slid on the floor: the proxy stands on its own point (the athlete never moves)
   const sx = O.sx || 0, sy = O.sy || 0, slid = sx !== 0 || sy !== 0, PX0 = p.pos.x + sx, PY0 = p.pos.y + sy;
   if (slid) { X.pos.x = PX0; X.pos.y = PY0; q.pos = X.pos; } else if (Object.prototype.hasOwnProperty.call(q, 'pos')) delete q.pos;
@@ -462,14 +490,20 @@ function solveProxy(p, R, X) {
   X.wrist['-1'] = O.wrist[0]; X.wrist[1] = O.wrist[1];
   q.wrist = O.wrist[0] || O.wrist[1] ? X.wrist : p.wrist;
   // the held ball goes with the hand that holds it (vol III: or where the pose puts it, in the gripping hand)
+  if (X.ball && Object.prototype.hasOwnProperty.call(X.ball, 'spin')) delete X.ball.spin;   // (q14: a turn is per frame)
   if (ballOn) {
     const b = p.ball;
     if (X.ballOf !== b) { X.ball = Object.create(b); X.ballOf = b; }
     let x = BW.x, y = BW.y, z = BW.z;
     if (OB.hand && OB.grip > 0.001) { const nh = X.hand[OB.hand], k = OB.grip; x = lerp(x, nh.x, k); y = lerp(y, nh.y, k); z = lerp(z, nh.z - BALL_UP, k); }
+    else if (OB.xa && OB.grip > 0.001 && OB.xk === OB.xk) {         // (q14) a hand-off: between the two palms
+      const ha = X.hand[OB.xa], hb = X.hand[-OB.xa], u = clamp(OB.xk, 0, 1), k = OB.grip;
+      x = lerp(x, lerp(hb.x, ha.x, u), k); y = lerp(y, lerp(hb.y, ha.y, u), k); z = lerp(z, lerp(hb.z, ha.z, u) - BALL_UP, k);
+    }
     // (blended with the engine's own ball by `on`: a pose easing in or out slides the ball, it never jumps)
     const s0 = ballHandSide(p), fx0 = s0 ? b.x + X.hand[s0].x - rJ.hand[s0].x : b.x, fy0 = s0 ? b.y + X.hand[s0].y - rJ.hand[s0].y : b.y, fz0 = s0 ? b.z + X.hand[s0].z - rJ.hand[s0].z : b.z;
     X.ball.x = lerp(fx0, x, OB.on); X.ball.y = lerp(fy0, y, OB.on); X.ball.z = Math.max(0.4, lerp(fz0, z, OB.on));
+    if (OB.rot) X.ball.spin = (b.spin || 0) + OB.rot;
     q.ball = X.ball;
   } else if (p.ball) {
     const b = p.ball, s = ballHandSide(p);

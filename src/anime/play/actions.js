@@ -12,8 +12,11 @@
 //     commitAt: phase name (default the first)    the cooldown starts and commit(ctx) pays the cost when it begins
 //     cooldown: s | (ctx) => s,  commit(ctx),
 //     move: { [phase]: 'free'|'slow:0.5'|'locked'|'scripted' } | (ctx) => mode     (move.js applies it)
-//     protect: [{ cat, kind, phase, from: s = 0, to: s | 'end' = 'end' }]         windows opened on that phase
-//                                                  (kind: contracts.js PROT_KIND - dribble frames or i-frames)
+//     protect: [{ cat, kind, phase, from: s = 0, to: s | 'end' = 'end', counters, harden }]   windows opened on that
+//                                                  phase (kind: contracts.js PROT_KIND - dribble frames, i-frames, hardened)
+//                                                  Request 14: any run may add its own in args.protect (a Style's special
+//                                                  dunk passes its phase windows to the shared ACT.DUNK it starts, so they
+//                                                  live exactly as long as the dunk's own gather / rise / finish)
 //     takes: { moves: ['swipe'], arrows: true, hands: true, def: true, shot: true }  engine input this action replaces
 //     legacy: ['swipe']                            engine moves the legacy AI bridge turns into a press of this action
 //     enter: { [phase](ctx) }, step(ctx, h), end(ctx, why), interruptible: true, forced: false,
@@ -143,6 +146,21 @@ export function createActions(play) {
     runs(p) { return (p?.play?.runs || []).map(view); },
     current(p) { const r = p?.play?.runs?.[0]; return r ? view(r) : null; },
     cooldownLeft(p, id) { return Math.max(0, (p?.play?.cds?.[id] ?? -Infinity) - now()); },
+    // how long pressing `id` now would wait on a buffer cell (B: "buffer until it ends") - the most the running B
+    // actions have left (s); 0 if nothing buffers it or a run refuses it outright (X). The Styles layer's press buffer
+    // waits this long for a busy slot (request 14 s.17: a press early in a crossover fires at its end; core/ability.js)
+    waitLeft(p, id) {
+      let left = 0;
+      for (const r of p?.play?.runs || []) {
+        const c = matrixCell(r.id, r.phases[r.i]?.[0] ?? 'done', id);
+        if (c === CELL.REFUSE) return 0;
+        if (c !== CELL.BUFFER) continue;
+        let s = Math.max(0, (r.phases[r.i]?.[1] ?? 0) - (r.phaseT || 0));
+        for (let j = r.i + 1; j < r.phases.length; j++) s += r.phases[j][1];
+        left = Math.max(left, s);
+      }
+      return left;
+    },
     setCooldown(p, id, s) { play.rec(p).cds[id] = now() + s; },
     moveMode(p) {
       let best = { mode: 'free', k: 1 };
@@ -199,12 +217,13 @@ export function createActions(play) {
       def.commit?.(ctx);
       play.emit(EV.ACT_COMMIT, { who: p, act: run.id });
     }
-    const decl = run.args?.protect && def.ability ? run.args.protect : def.protect;
+    const own = Array.isArray(run.args?.protect) ? run.args.protect.filter((w) => w && typeof w === 'object' && w.cat && w.phase) : null;
+    const decl = def.ability ? (run.args?.protect || def.protect) : own?.length ? [...(def.protect || []), ...own] : def.protect;
     for (const w of decl || []) {
       if (w.phase !== ph) continue;
       const dur = run.phases[run.i][1], from = typeof w.from === 'function' ? w.from(ctxOf(p, run)) : w.from ?? 0;
       const to = w.to == null || w.to === 'end' ? dur : typeof w.to === 'function' ? w.to(ctxOf(p, run)) : w.to;
-      play.protect.open(p, w.cat, { from, to, kind: w.kind, source: `run#${run.seq}`, act: run.id });
+      play.protect.open(p, w.cat, { from, to, kind: w.kind, source: `run#${run.seq}`, act: run.id, counters: w.counters || null, harden: w.harden || null });
     }
     def.enter?.[ph]?.(ctxOf(p, run));
   }

@@ -224,7 +224,8 @@ export const tests = {
       const cdz = cd(o.p, IDS.timeSkipCrossover);
       o.run(0.4);
       const near = mods(o, o.p)[STATUS.zoneRun]?.['move.run'] ?? 1;
-      o.pl.ball.transfer(o.p, o.Far, 'catch', { force: true, anyPhase: true }); o.run(0.2);
+      // (staging past his dribble's ability-steal frames, a decided move - q14-protect3 n13)
+      o.pl.ball.transfer(o.p, o.Far, 'catch', { force: true, anyPhase: true, contest: { out: 'open' } }); o.run(0.2);
       const far = mods(o, o.p)[STATUS.zoneRun]?.['move.run'] ?? 1;
       // a loose ball at his feet: he picks it up
       o.pl.ball.loose(o.Far, { by: o.Far, vel: { vx: 0, vy: 0, vz: 0 }, why: 'test' });

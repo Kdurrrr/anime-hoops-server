@@ -33,19 +33,23 @@ function profile(awake = false) {
   return {
     id: awake ? 'clutch.awake' : 'clutch', blend: 3, restrain: 1.4, style: 'clutch', palette: C, awakened: awake,
     clocks: { fast: 7, med: 1.2, slow: 0.25, slowDepth: 0.15, expand: 0.03 },
+    // (q14) atmospheric, not the old playmaker arcs: a cold low mist round the feet, a pale light, and his own
+    // silhouette left behind as he moves (time lagging him); crimson stays in the outline (the heart)
+    family: { type: 'atmospheric', mist: { n: [3, awake ? 8 : 6], r: [0.7, 1.2], spread: 0.9, col: '#A8CCE8', density: [0.22, 0.45], drift: 0.25, life: [1.4, 2.4], h: 0.12 }, smoke: null,
+      light: { col: '#CFE2F4', r: [1.0, 1.5], k: [0.04, 0.12] }, ghost: { col: '#A8CCE8', every: awake ? 0.12 : 0.18, life: 0.32, alpha: awake ? 0.4 : 0.28, minSpeed: 5 }, front: 0.3 },
+    states: { idle: 0.25, walk: 0.4, dribble: 0.55, sprint: 0.85 },
     base: {
       outline: { cols: [C.deep, C.main], thick: [0.2, 0.45], pulse: 1.1, protrude: [1, awake ? 4 : 2], alpha: [0.4, 0.9], add: true },
       tongues: [
-        { variant: 'pressure', rate: [1, awake ? 7 : 4], max: [1, awake ? 4 : 2], len: [0.5, awake ? 1.3 : 0.9], w: [1, 2], life: [0.16, 0.3], cols: [C.white, C.main, C.deep], rise: 0.8, bend: 0.5, spread: 0.6, curl: 0.4, stretch: 0.3, h: [0.2, 0.8], front: 0.4 },
+        { variant: 'pressure', rate: [0.4, awake ? 2.5 : 1.5], max: [1, awake ? 2 : 1], len: [0.5, awake ? 1.3 : 0.9], w: [1, 2], life: [0.16, 0.3], cols: [C.white, C.main, C.deep], rise: 0.8, bend: 0.5, spread: 0.6, curl: 0.4, stretch: 0.3, h: [0.2, 0.8], front: 0.4 },
       ],
       light: { col: C.main, r: [0.8, 1.6], k: [0.05, 0.2] },
     },
     comps: [
       { type: 'emit', def: 'clutch.mote', rate: [0.5, awake ? 8 : 4], at: 'feet', clock: 'fast' },
-      { type: 'arcs', n: 2, r: [0.7, 0.9], span: [0.2, 0.4], spin: 0.15, w: 0.018, cols: [C.white, C.main], alpha: [0.25, 0.7] },
       ...(awake ? [{ type: 'ring', period: 1.25, n: 1, r0: 0.5, r1: [1.0, 1.2], w: 0.03, col: C.main, alpha: [0.25, 0.6] }] : []),
     ],
-    trail: { style: 'blade', joint: 'body', cols: [C.white, C.main, C.deep], core: C.core, edge: C.main, width: awake ? 0.22 : 0.16, life: 0.18, minSpeed: 6, maxSpeed: 14, blend: 'add', k: [0.2, 0.8] },
+    trail: { style: 'thread', joint: 'body', cols: ['#EAF6FF', '#A8CCE8', C.main], core: C.core, edge: '#A8CCE8', width: awake ? 0.1 : 0.07, life: 0.3, minSpeed: 6, maxSpeed: 14, blend: 'add', k: [0.2, 0.8] },
     motion: {
       accel: { thr: 28, every: 0.14, acts: [{ v: 'clutch.smear', n: 1, dir: 'with' }] },
       tear: { thr: 3, minSpeed: 6, every: 0.18, acts: [{ v: 'clutch.spark', n: 3, z: 0.2 }] },

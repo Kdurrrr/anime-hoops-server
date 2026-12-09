@@ -36,19 +36,23 @@ function profile(awake = false) {
   return {
     id: awake ? 'playmaker.awake' : 'playmaker', blend: 3, restrain: 1.4, style: 'playmaker', palette: C, awakened: awake,
     clocks: { fast: 6, med: 1.1, slow: 0.25, slowDepth: 0.15, expand: 0.03 },
+    // (q14) the aura FAMILY: geometric - the court as a board. Small diamonds orbit low at his shins, joined by lattice
+    // lines (a play diagram), turning in four snaps a revolution (angles, not a smooth spin); they close in on an
+    // ability. Quiet standing still, brighter on the move and the handle, full when awakened.
+    family: { type: 'geometric', n: [3, awake ? 6 : 5], sides: 4, size: [0.14, 0.24], r: [0.95, 1.3], h: [0.06, 0.12], rings: 1, spin: 0.16, step: 4, selfSpin: 0, layout: 'orbit', converge: 0.45, lattice: true, fill: 0.25, cols: [C.white, C.turq, C.deep], front: 0.7 },
+    states: { idle: 0.3, walk: 0.5, dribble: 0.62, sprint: 0.8 },
     base: {
       outline: { cols: [C.deep, C.main], thick: [0.2, 0.45], pulse: 1.2, protrude: [1, awake ? 4 : 2], alpha: [0.4, 0.9], add: true },
       tongues: [
-        { variant: 'pressure', rate: [1, awake ? 5 : 4], max: [1, awake ? 3 : 2], len: [0.5, 0.9], w: [1, 2], life: [0.16, 0.3], cols: [C.white, C.turq, C.main], rise: 0.8, bend: 0.6, spread: 0.6, curl: 0.6, stretch: 0.3, h: [0.2, 0.8], front: 0.4 },
+        { variant: 'pressure', rate: [0.5, awake ? 3 : 2], max: [1, awake ? 2 : 1], len: [0.5, 0.9], w: [1, 2], life: [0.16, 0.3], cols: [C.white, C.turq, C.main], rise: 0.8, bend: 0.6, spread: 0.6, curl: 0.6, stretch: 0.3, h: [0.2, 0.8], front: 0.4 },
         ...(awake ? [{ variant: 'flame', rate: [1, 5], max: [1, 3], len: [0.4, 1.0], w: [1, 2], life: [0.18, 0.32], cols: ['#FFF2D8', C.fire, '#C2501A'], rise: 1.2, bend: 0.4, spread: 0.5, curl: 0.3, stretch: 0.4, h: [0.1, 0.6], front: 0.3 }] : []),
       ],
       light: { col: awake ? C.fire : C.main, r: [0.8, 1.6], k: [0.05, 0.2] },
     },
     comps: [
       { type: 'emit', def: awake ? 'playmaker.ember' : 'playmaker.mote', rate: [0.5, awake ? 7 : 4], at: 'feet', clock: 'fast' },
-      { type: 'arcs', n: 2, r: [0.7, 0.9], span: [0.25, 0.45], spin: 0.3, w: 0.018, cols: [C.white, C.turq], alpha: [0.25, 0.7] },
     ],
-    trail: { style: 'blade', joint: 'body', cols: [C.white, C.turq, C.main], core: C.core, edge: C.turq, width: awake ? 0.2 : 0.15, life: 0.2, minSpeed: 6, maxSpeed: 14, blend: 'add', k: [0.2, 0.8] },
+    trail: { style: 'thread', joint: 'body', cols: [C.white, C.turq, C.main], core: C.core, edge: C.turq, width: awake ? 0.12 : 0.09, life: 0.26, minSpeed: 6, maxSpeed: 14, blend: 'add', k: [0.2, 0.8] },
     motion: {
       accel: { thr: 26, every: 0.14, acts: [{ v: 'playmaker.smear', n: 1, dir: 'with' }] },
       tear: { thr: 3, minSpeed: 6, every: 0.18, acts: [{ v: 'playmaker.spark', n: 3, z: 0.2 }] },

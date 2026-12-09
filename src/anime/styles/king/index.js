@@ -38,6 +38,7 @@ import { trackRims, rimmedSince, noLookMate, forceSpot, enemyHolder, flopContact
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
 import LIVE from './live.js';
+import { moveBusy } from '../../core/moves.js';
 
 const at = (p) => ({ x: p.pos.x, y: p.pos.y, z: p.z || 0 });
 const bat = (b) => ({ x: b.x, y: b.y, z: b.z });
@@ -242,7 +243,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p, E = ctx.engine;
     if (!playOf(ctx.layer)) return NEED_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     const s = spot(p, E);
     if (!s || !s.front || s.three || s.D > ALLEY.maxD) return ALLEY.toast;
     return slotBusy(ctx);
@@ -265,12 +266,12 @@ registerAbility({
     const A = alleyApex(p, D.hoop), b = p.ball, z0 = Math.max(ALLEY.handZ, b.z ?? ALLEY.handZ);
     const vz = Math.sqrt(2 * G * Math.max(1, A.z - z0)), tA = vz / G;
     const vel = { vx: (A.x - b.x) / tA, vy: (A.y - b.y) / tA, vz };
-    const sp = pl.aerial.selfPass(p, { vel, kind: 'king.selfAlley', source: ctx.ab.id,
+    // (request 14: the toss is EXPOSED - "most blocking abilities can block it at the moment King throws the ball":
+    // while it flies to the catch any block may tip it, judged by play.contest; the ball is protected after the catch)
+    const sp = pl.aerial.selfPass(p, { vel, kind: 'king.selfAlley', source: ctx.ab.id, expose: true,
       catch: { zMin: ALLEY.catchZMin, zMax: ALLEY.catchZMax, r: ALLEY.catchR, window: ALLEY.window, delay: Math.max(0.1, tA * ALLEY.catchAt), descending: false },
       onCatch: (e) => alleyCatch(ctx, e), onMiss: (why) => { ctx.data.missed = why || 'missed'; } });
     if (!sp?.ok) return { ok: false, reason: sp?.reason || 'no toss' };
-    // ordinary jump blocks are refused for the whole move - the side rule below lets the side band through
-    pl.block.unblockable(p, { by: 'ordinary', dur: ALLEY.unblockDur + 1, source: 'king.selfAlley' });
     D.t0 = now(ctx); D.apex = A;
     D.leapAt = D.t0 + Math.max(0, tA - Math.sqrt((2 * ALLEY.leap) / G) - 0.02);
     on(ctx, FINISH_EV.RIM, (e) => { if (e.who === p && !D.rimmed) { D.rimmed = true; ctx.emit('king:selfAlley', { stage: 'rim', at: at(p), hoop: D.hoop, ok: !!e.ok, eid: D.eid }); } });
@@ -301,6 +302,9 @@ function alleyCatch(ctx, e) {
   const p = ctx.p, D = ctx.data, pl = playOf(ctx.layer);
   if (ctx.run?.done || D.caught) return;
   D.caught = true; D.rise?.stop?.('caught');
+  // ordinary jump blocks are refused from the catch on (request 14: no longer during the toss) - the side rule below
+  // lets the side band through
+  pl.block.unblockable(p, { by: 'ordinary', dur: ALLEY.unblockDur + 1, source: 'king.selfAlley' });
   ctx.emit('king:selfAlley', { stage: 'catch', at: e.at ? bat(e.at) : at(p), z: p.z || 0, eid: D.eid });
   const r = pl.finish.alleyOop(p, { ability: true, kind: 'dunk', rise: 0.22, hang: ALLEY.hang, args: { force: true } });
   if (r?.ok || r?.buffered) { D.started = true; D.t1 = now(ctx); ctx.emit('king:selfAlley', { stage: 'dunk', at: at(p), hoop: D.hoop, eid: D.eid }); }
@@ -485,10 +489,14 @@ registerAbility({
 
 // ================================================================ T: Zone MAJESTIC
 export const MAJESTIC_STATUS = 'king.majestic.body';
-// a dunk his jump may reach under Majestic: protected against ORDINARY blocks only (not ability, ball or cinematic)
-function ordinaryProof(pl, q) {
+// a dunk his jump may reach under Majestic: protected against ORDINARY blocks, and not against Majestic itself - no
+// ability-block window that leaves Majestic out of its counters, no ball / cinematic protection (q14-protect3: the one
+// decision, play.contest, asked as Majestic's block; Real Basketball lists Majestic among its counters)
+function ordinaryProof(pl, q, by = null) {
+  if (!pl.protect.has(q, PROT.BLOCK)) return false;
+  if (pl.contest?.preview) return pl.contest.preview('block', { defender: by, target: q, ability: true, counter: 'king.majestic' }).out !== 'refused';
   const has = (c) => pl.protect.has(q, c);
-  return has(PROT.BLOCK) && !has(PROT.BLOCK_ABILITY) && !has(PROT.BALL) && !has(PROT.CINE);
+  return !has(PROT.BLOCK_ABILITY) && !has(PROT.BALL) && !has(PROT.CINE);
 }
 registerZone({
   id: 'king.majestic', name: 'MAJESTIC', style: ID, dur: MAJESTIC.dur,
@@ -514,7 +522,7 @@ registerZone({
     const jump = p.play?.runs?.find((r) => r.id === ACT.JUMP && !r.done);
     if (!jump || ctx.data.jumps.has(jump)) return;
     for (const q of E.opponentsOf(p)) {
-      if (!E.inPlay(q) || !q.ball || !pl.actions.is(q, ACT.DUNK) || !ordinaryProof(pl, q)) continue;
+      if (!E.inPlay(q) || !q.ball || !pl.actions.is(q, ACT.DUNK) || !ordinaryProof(pl, q, p)) continue;
       const run = q.play?.runs?.find((r) => r.id === ACT.DUNK && !r.done);
       if (run && rimmedSince(q, run.t0)) continue;
       if (!inVol(v, q.ball) || pl.block.dunkSide(q, p) === 'rear') continue;

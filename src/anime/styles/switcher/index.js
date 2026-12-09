@@ -17,6 +17,7 @@
 import { registerStyle } from '../../core/style.js';
 import { registerAbility } from '../../core/ability.js';
 import { PROT, PROT_KIND, ACT } from '../../play/contracts.js';
+import { protectFinish } from '../../play/finish.js';
 import { GUARD_CATS } from '../../play/guard.js';
 import { faceBody, rimOf } from '../../play/shoot.js';
 import { ID, PALETTE, CDASH, SWITCH, AWAKEN, FRIEND, BROTHERS, IMAGINE, PLAY, RNG } from './config.js';
@@ -25,6 +26,7 @@ import { unit, D2, at, r2, rimDist, toRim, angleBetween, fwdOf } from './court.j
 import { NEEDS_PLAY, notCleared, eidOf, ang, perp, lookDir, leg, stopLeg, stickDir, clampLeg, throwTo, watchFinish, followShot, scoreBound, sayScore, dunkNow, scriptedBasket } from './kit.js';
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
+import { moveBusy } from '../../core/moves.js';
 
 // ---------------------------------------------------------------- helpers
 const now = (ctx) => ctx.layer.now();
@@ -84,7 +86,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     return slotBusy(ctx);
   },
   start(ctx) {
@@ -136,7 +138,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p, pl = playOf(ctx.layer);
     if (!pl) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     const T = switchTarget(p, ctx.engine, pl);
     if (!T.q) return T.why;
     return slotBusy(ctx);
@@ -179,7 +181,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (rimDist(p, ctx.engine) > BROTHERS.half) return BROTHERS.far;
     return notCleared(ctx) || slotBusy(ctx);
   },
@@ -227,7 +229,9 @@ registerAbility({
       const p = ctx.p, D = ctx.data, E = ctx.engine, pl = playOf(ctx.layer);
       stopLeg(ctx); release(ctx, 'slam');
       if (!p.ball) { ctx.emit('switcher:bros', { stage: 'lost', at: at(p), eid: D.eid }); return; }
-      const r = dunkNow(ctx);
+      // (q14-protect3: the combo's steal frames go on INTO the dunk - they closed with the slot just before it; the
+      // dunk itself stays the ordinary dunk resolution, blockable: docs/anime/switcher.md)
+      const r = dunkNow(ctx, { protect: protectFinish(PLAY.combo.filter((w) => w[2] === 'drive')) });
       D.launched = r.ok;
       ctx.emit('switcher:bros', { stage: 'launch', at: at(p), ok: r.ok, why: r.why, eid: D.eid });
       if (r.ok) for (const q of E.opponentsOf(p)) {
@@ -258,7 +262,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (rimDist(p, ctx.engine) > IMAGINE.half) return IMAGINE.far;
     return notCleared(ctx) || slotBusy(ctx);
   },

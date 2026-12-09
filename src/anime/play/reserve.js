@@ -9,6 +9,8 @@
 //       spec: { by, who: [athletes] (by is always in), ball: false, kind, prio = 0, dur = Infinity,
 //               allow: [action ids the participants may still start] (ACT.CATCH always), allowAbilities: [ability ids],
 //               cancelOn: ['stun', 'leave', 'dead', 'score', 'ballLost'] (default all), stunOk: [athletes],
+//               keepOnBallLost: false (q14-protect3: the ball taken / knocked loose by an opponent of `by` ends a ball
+//               reservation even when its cancelOn leaves 'ballLost' out - set this to keep it alive),
 //               preempt: false (a strictly higher prio takes a conflicting reservation over: the old one is
 //               cancelled 'preempted'), guard: true (the ball moves only through R), onEnd(why, R), data }
 //     batch([spec, ...]) -> [result, ...]  several requests in the same substep, granted in a deterministic order:
@@ -31,11 +33,17 @@
 // Cancelled at once (R.onEnd(why), EV.RESERVE_END { why }) when: a participant is stunned / down ('stun', unless
 // in stunOk), leaves the game ('leave'), the ball goes dead ('dead'), a basket is scored ('score') or the reserved
 // ball is lost outside R ('ballLost'); and on play.reset ('reset'). A dur runs out as 'time'.
+// Request 14 (§28 "no ball permanently stuck in a reservation"; docs/anime/play-ball.md): a reserved ball that leaves
+// R from outside (knocked loose, taken, released by someone else) is let go AT ONCE (R.releaseBall), whatever cancelOn
+// says - cancelOn only decides whether the whole reservation ends; and no reservation lives longer than RESERVE.maxAge
+// ('cap'), with or without a dur.
 import { ACT, EV, REASON } from './contracts.js';
 
 const DEFAULT_CANCEL = ['stun', 'leave', 'dead', 'score', 'ballLost'];
 // anime-34: a reservation that drives anyone's input ends at most FORCE.maxDur after it started (spec.maxForce)
 export const FORCE = Object.freeze({ maxDur: 10 });
+// request 14: the hard cap on any reservation's age (s) - one missed onEnd can never keep a ball reserved for good
+export const RESERVE = Object.freeze({ maxAge: 15 });
 
 export function install(play) {
   const world = play.world, E = play.engine;
@@ -75,7 +83,7 @@ export function install(play) {
     const R = {
       id: ++seq, by, who, ball: !!spec.ball, kind: spec.kind || 'action', prio, t0: now(), t1: now() + (spec.dur ?? Infinity),
       allow: new Set([ACT.CATCH, ...(spec.allow || [])]), allowAbilities: new Set(spec.allowAbilities || []),
-      cancelOn: new Set(spec.cancelOn || DEFAULT_CANCEL), stunOk: new Set(spec.stunOk || []), guard: spec.guard !== false,
+      cancelOn: new Set(spec.cancelOn || DEFAULT_CANCEL), stunOk: new Set(spec.stunOk || []), guard: spec.guard !== false, keepOnBallLost: !!spec.keepOnBallLost,
       positions: new Map(who.map((q) => [q, { x: q.pos.x, y: q.pos.y }])), cine: new Map(), state: 'live', why: null, data: spec.data || {},
       onEnd: spec.onEnd || null, ballTx: { ...BALL }, holder: play.multiBall?.() ? (by.ball ? by : null) : play.holder(),
       // anime-34: who controlled each participant at the start (restored by itself: the controller is never swapped),
@@ -180,13 +188,23 @@ export function install(play) {
 
   // ---------------------------------------------------------------- every substep: the cancel rules
   const offScore = play.bus.on(EV.BALL_SCORE, () => { for (const R of [...live]) if (R.cancelOn.has('score')) finish(R, 'score', 'ended'); });
-  const offLost = [EV.TRANSFER, EV.LOOSE, EV.BALL_RELEASE].map((ty) => play.bus.on(ty, () => {
+  // (q14-protect3, audit-possession n57: the ball LOST - taken by, or knocked loose by, an opponent of R's initiator -
+  // ends R whatever its cancelOn lists, unless the spec says keepOnBallLost: a reservation never outlives its ball and
+  // keeps gating its members' actions; a teammate's catch only lets the ball go, as before)
+  const lostToOpp = (R, ty, e) => ty !== EV.BALL_RELEASE && !!e?.who && !R.who.includes(e.who) && !E.sameTeam(e.who, R.by);
+  const endsOnLoss = (R, ty, e) => R.cancelOn.has('ballLost') || (!R.keepOnBallLost && lostToOpp(R, ty, e));
+  const offLost = [EV.TRANSFER, EV.LOOSE, EV.BALL_RELEASE].map((ty) => play.bus.on(ty, (e) => {
     if (play.multiBall?.()) {                              // many balls: only its own holder losing his
-      for (const R of [...live]) if (R.ball && inR !== R && R.cancelOn.has('ballLost') && R.holder && !R.holder.ball) cancel(R, 'ballLost');
+      for (const R of [...live]) if (R.ball && inR !== R && endsOnLoss(R, ty, e) && R.holder && !R.holder.ball) cancel(R, 'ballLost');
       return;
     }
     const R = ballR();
-    if (!R || inR === R || !R.cancelOn.has('ballLost')) return;
+    if (!R || inR === R) return;
+    // (the ball left R from outside: R stops guarding it now, so the loose ball is anybody's)
+    if (!endsOnLoss(R, ty, e)) {
+      if (ty !== EV.BALL_RELEASE && e?.who && !R.who.includes(e.who)) { R.releaseBall(); play.emit('reserve:ballOut', { who: R.by, R, kind: R.kind, by: e.who, how: e.how || e.why || null }); }
+      return;
+    }
     cancel(R, 'ballLost');
   }));
   function step() {
@@ -194,6 +212,7 @@ export function install(play) {
     const t = now(), isLive = (() => { try { return E.isLive(); } catch { return true; } })();
     for (const R of [...live]) {
       if (t >= R.t1 - 1e-9) { finish(R, 'time', 'ended'); continue; }
+      if (t - R.t0 >= RESERVE.maxAge - 1e-9) { finish(R, 'cap', 'ended'); continue; }
       if (R.cancelOn.has('dead') && !isLive) { cancel(R, 'dead'); continue; }
       if (R.cancelOn.has('leave') && R.who.some((q) => !world.athletes.includes(q) || (E.match && !E.inPlay(q)))) { cancel(R, 'leave'); continue; }
       if (R.cancelOn.has('stun') && R.who.some((q) => !R.stunOk.has(q) && (q.down || play.layer?.status?.noControl?.(q)))) { cancel(R, 'stun'); continue; }

@@ -24,6 +24,7 @@ export const PALETTE = {
 
 // ---------------------------------------------------------------- C (no ball): REBOUND -> SLASH LAYUP
 export const REBOUND = {
+  openWindow: 1.5,           // adaptation (request 14 §16 F-D): s - pressed before the miss: the pull waits for it (a shot is in the air a second or more); it expires by the whiff rule
   cooldown: 60,           // community "60s cooldown"
   r: 35,                  // estimate: ft from the ball (observed: taken from the wing on a miss off the far side)
   wind: 0.15,             // adaptation: s
@@ -54,6 +55,7 @@ export const WSLASH = {
 
 // ---------------------------------------------------------------- V (no ball): DISMANTLE
 export const DISMANTLE = {
+  openWindow: 0.8,           // adaptation (request 14 §16 F-D): s - "as soon as the opponent shoots": the cut waits for the shot or pass; it expires by the whiff rule
   cooldown: 65,           // community "65s"
   r: 24,                  // estimate: ft (observed: from the corner to the shooter at the elbow)
   recent: 0.4,            // adaptation: s after a release the shot can still be cut ("as soon as the opponent shoots")

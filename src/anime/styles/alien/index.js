@@ -38,6 +38,7 @@ import { dribbleVictims, domSpot, domVictim, layupSpot, hotStepSpot, alleySpot, 
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
 import LIVE, { ULT_KIT } from './live.js';
+import { moveBusy } from '../../core/moves.js';
 
 const at = (p) => ({ x: p.pos.x, y: p.pos.y, z: p.z || 0 });
 const bat = (b) => ({ x: b.x, y: b.y, z: b.z });
@@ -149,7 +150,7 @@ registerAbility({
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEED_PLAY;
     if (!p.ball) return DRIBBLE.toastBall;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (!ctx.engine.attackHoop(p)) return 'no hoop';
     return slotBusy(ctx);
   },
@@ -192,7 +193,7 @@ registerAbility({
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEED_PLAY;
     if (!p.ball) return DRIBBLE.toastBall;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     return slotBusy(ctx);
   },
   start(ctx) {
@@ -260,7 +261,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEED_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     const s = domSpot(p, ctx.engine);
     if (s.why) return s.why;
     return slotBusy(ctx);
@@ -558,7 +559,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEED_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     const s = posterSpot(p, ctx.engine);
     if (s.why) return s.why;
     return slotBusy(ctx);

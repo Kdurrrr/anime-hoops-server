@@ -75,6 +75,7 @@ export const INV = {
 
 // ---------------------------------------------------------------- V (off ball): SKY BLOCK
 export const SKY = {
+  openWindow: 1,             // adaptation (request 14 §16 F-D): s - a timed block window: it waits for a shooter close enough; it expires by the whiff rule
   cooldown: 65,           // community (rbx 65 s)
   reach: 16,              // estimate: ft from the shooter - "must be near the shooter" (rbx)
   late: 0.35,             // adaptation: s after the release the ball can still be met near the shooter

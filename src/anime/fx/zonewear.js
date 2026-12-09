@@ -18,11 +18,17 @@
 // the returned profile object changes (JACKPOT's 777 outcomes). attach(p, prof) -> an aura handle (default fx.aura at
 // 'active'). Presentation only: it reads p.anime.zone and the layer's styleOf, never writes the sim, never draws from
 // a sim RNG stream.
+//
+// Request 14 s.14 (composition, compose.js): on a borrowed wearer the look is made into a SECONDARY ACCENT
+// (accentProfile: no silhouette outline - that is the wearer's own Style's -, fewer and shorter tongues, dimmer light and
+// ground, role 'zone' so the composer gives it a share of the budget, at most ZONE_CAP). The wearer's Style aura stays
+// the primary look; nothing here replaces it. opts.accent = false keeps the look whole (a lab / a test only).
 import { profile3, ZONE_LOOK } from './profiles3.js';
+import { accentProfile } from './compose.js';
 
 export const zoneOnOf = (p) => { const z = p && p.anime && p.anime.zone; return z && z.active ? z.id || null : null; };
 
-export function zoneWear(anime, { style, looks = {}, attach = null, level = 'active', name = style } = {}) {
+export function zoneWear(anime, { style, looks = {}, attach = null, level = 'active', name = style, accent = true } = {}) {
   const fx = anime.fx, layer = anime.layer;
   const recs = new Map();                                        // athlete -> { au, prof, zid }
   const att = attach || ((p, prof) => fx.aura(p, prof, level));
@@ -43,7 +49,7 @@ export function zoneWear(anime, { style, looks = {}, attach = null, level = 'act
     if (r && r.prof === prof && r.au && r.au.alive !== false) return r.au;
     if (r) drop(p);
     let au = null;
-    try { au = att(p, prof, zid) || null; } catch (e) { layer.report?.(e, `${name} zone aura`); }
+    try { au = att(p, accent ? accentProfile(prof) : prof, zid) || null; } catch (e) { layer.report?.(e, `${name} zone aura`); }
     if (!au) return null;
     try { au.setLevel?.(level); } catch { /* */ }
     recs.set(p, { au, prof, zid });

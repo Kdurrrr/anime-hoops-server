@@ -10,6 +10,8 @@ import { defineV } from '../../fx/prims.js';
 import { defineMat } from '../../fx/materials.js';
 import { zoneWear } from '../../fx/zonewear.js';
 import { ID, IDS, PALETTE as C, DEAD } from './config.js';
+import { registerUlt } from '../../live/ult.js';
+import { ultKit } from './live.js';
 
 const TAU = Math.PI * 2, HEAD = 3.4, CHEST = 2.6;
 const W2S = (x, y, z = 0) => ({ x: Math.round(x * PPF), y: Math.round((y - z * HZ) * PPF) });
@@ -43,6 +45,15 @@ function profile(awake = false) {
       ],
       light: { col: C.green, r: [1, 1.6], k: [0.05, 0.2] },
     },
+    // (q14) the aura family: ATMOSPHERIC - being there and not there. His own real silhouette left behind as pale
+    // copies even at a walk (every ~0.2 s; awakened more often and longer), a cold low mist that clings to the floor and
+    // trails his motion, a faint cold light. No smoke columns (Ninja), no shadow doubles (Eclipse): the places he was.
+    family: { type: 'atmospheric', front: 0.25,
+      mist: { n: awake ? [3, 7] : [2, 4], r: [0.7, 1.2], spread: 1.1, col: C.mint, density: awake ? [0.2, 0.42] : [0.12, 0.28], drift: 0.3, life: [1.0, 1.6], h: 0.35 },
+      smoke: null,
+      light: { col: C.green, r: [0.7, awake ? 1.3 : 1.0], k: [0.03, awake ? 0.12 : 0.07] },
+      ghost: { col: awake ? C.mint : C.green, every: awake ? 0.14 : 0.22, life: awake ? 0.7 : 0.5, alpha: awake ? 0.34 : 0.24, minSpeed: 2 } },
+    states: { idle: 0.3, walk: 0.5, sprint: 0.85, dribble: 0.55, ability: 0.4, awakened: 0.25 },
     comps: [
       { type: 'emit', def: 'ghost.mist', rate: [1, 6 * k], at: 'feet', clock: 'med' },
       { type: 'emit', def: 'ghost.mote', rate: [1, 8 * k], at: 'ring', r: 1.0, z: [0.4, 2.6], clock: 'fast' },
@@ -68,7 +79,8 @@ function profile(awake = false) {
       release: [{ v: 'ghost.flash', n: 1, z: HEAD + 1 }, { v: 'ghost.spark', n: 8, z: HEAD + 1 }],
       score: [{ v: 'ghost.shock', scale: 0.6 }, { v: 'ghost.spark', n: 12, z: 1 }],
       appear: [{ v: 'ghost.shock', scale: 0.5 }, { v: 'ghost.flash', n: 1, z: CHEST }, { v: 'ghost.wisp', n: 8, z: 2 }],
-      take: [{ impact: { dur: 0.05, bg: C.charcoal, who: 'self', silCol: C.mint, lines: { n: 16, col: C.green, inner: 0.35 } } }, { v: 'ghost.shard', n: 10, z: 2 }, { shake: 1.8 }],
+      // (q14) the take is the hang-up, not a flat silhouette frame: a cold ring closing, his dark copy, wisps off it
+      take: [{ v: 'ghost.dashRing', scale: 0.8 }, { v: 'ghost.ghostDark', n: 1 }, { v: 'ghost.wisp', n: 10, z: 2 }, { v: 'ghost.mist', n: 5 }, { shake: 1.2 }],
       awaken: [{ v: 'ghost.shock' }, { v: 'ghost.flash', n: 1, z: CHEST }, { v: 'ghost.wisp', n: 14, z: 2 }, { shake: 2 }],
     },
   };
@@ -90,6 +102,9 @@ export function installFx(anime) {
   const fx = anime.fx, layer = anime.layer, v2 = fx?.v2, v3 = fx?.v3;
   if (!fx || !layer || !v2) return null;
   defineAll();
+  // (q14) his live ultimate overlay (live.js ultKit, Incoming Call): registered here, the page only
+  let ultOff = null;
+  try { ultOff = registerUlt(ID, ultKit, { impactFrames: false }); } catch (e) { layer.report?.(e, 'ghost ult'); }
   const PROF = profile(false), PROFA = profile(true), PROFZ = spookyProfile();
   const Vis = layer.visibility;
   const seen = (p) => !p || !Vis?.view ? true : Vis.view(p) > 0.01;
@@ -279,6 +294,6 @@ export function installFx(anime) {
 
   return {
     zones: zw,
-    off: () => { offCue?.(); offBus?.(); for (const r of recs.values()) { r.au?.detach?.(); r.z?.detach?.(); } recs.clear(); zw?.off(); for (const tr of trails) tr?.stop?.(); trails.clear(); marks.length = 0; },
+    off: () => { ultOff?.(); offCue?.(); offBus?.(); for (const r of recs.values()) { r.au?.detach?.(); r.z?.detach?.(); } recs.clear(); zw?.off(); for (const tr of trails) tr?.stop?.(); trails.clear(); marks.length = 0; },
   };
 }

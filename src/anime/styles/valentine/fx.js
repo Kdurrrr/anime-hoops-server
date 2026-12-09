@@ -17,6 +17,8 @@ import { defineMat } from '../../fx/materials.js';
 import { zoneWear } from '../../fx/zonewear.js';
 import { definePose, pose, H } from '../../anim/pose.js';
 import { ID, IDS, PALETTE as C, INV, DUP, DIRTY } from './config.js';
+import { registerUlt } from '../../live/ult.js';
+import { ultKit } from './live.js';
 
 const TAU = Math.PI * 2, CHEST = 2.6;
 const W2S = (x, y, z = 0) => ({ x: Math.round(x * PPF), y: Math.round((y - z * HZ) * PPF) });
@@ -88,12 +90,19 @@ function profile(awake = false) {
         : { cols: [C.indigo, C.pink, C.gold], thick: [0.25, 0.5], pulse: 0.9, protrude: [1, 1.8], alpha: [0.4, 0.8], add: false },
       light: { col: C.pink, r: [1, 1.4 * k], k: [0.05, 0.16] },
     },
-    comps: [
-      { type: 'emit', def: 'valentine.mote', rate: [1, 4 * k], at: 'ring', r: 0.8, z: [0.2, 2.4], clock: 'fast' },
-      ...(awake ? [{ type: 'emit', def: 'valentine.goldMote', rate: [1, 3], at: 'ring', r: 1, z: [0.1, 1.4], clock: 'fast' }] : []),
-      { type: 'ring', period: awake ? 1.0 : 1.6, n: 1, r0: 0.6, r1: [1.0, 1.3], w: 0.03, col: awake ? C.gold : C.lav, alpha: [0.25, 0.5] },
+    // (q14) the aura family: SPATIAL - short straight seams (no bow) that tear open beside him with a pink void and
+    // a gold lip, plus an atmospheric pink GHOST: when he moves, copies of him are left a step behind (his own
+    // sprite, re-posed by the shared aura; never a drawn figure). Idle: a seam now and then; awakened: more, wider.
+    family: [
+      { type: 'spatial', seams: awake ? [1, 3] : [0, 1], seamLen: [1.4, awake ? 2.4 : 1.8], curve: 0, life: [0.5, 0.9], r: 1.1, h: [0.4, 1.2], open: awake ? 4 : 2, refract: awake ? 2 : 1, refractR: 0.4, layers: 1, sides: 0, spin: 0, fill: 0.1, compress: 0.05, cols: [HOT, C.indigo, C.pink], front: 0.5 },
+      { type: 'atmospheric', mist: null, smoke: null, light: { col: C.pink, r: [0.8, 1.2], k: [0.03, awake ? 0.12 : 0.06] }, ghost: { col: awake ? C.pink : C.lav, every: awake ? 0.09 : 0.14, life: awake ? 0.3 : 0.2, alpha: awake ? 0.45 : 0.3, minSpeed: awake ? 6 : 9 }, front: 0.3 },
     ],
-    trail: { style: 'thread', joint: 'body', cols: awake ? [C.gold, HOT, C.pink] : [C.pink, C.lav, C.indigo], core: awake ? HOT : C.pink, width: 0.14, life: 0.22, minSpeed: 6, maxSpeed: 16, k: [0.2, 1] },
+    states: { idle: 0.3, walk: 0.45, sprint: 0.85, dribble: 0.6, awakened: 0.3, ability: 0.35 },
+    comps: [
+      { type: 'emit', def: 'valentine.mote', rate: [0.5, 2 * k], at: 'ring', r: 0.8, z: [0.2, 2.4], clock: 'fast' },
+      ...(awake ? [{ type: 'emit', def: 'valentine.goldMote', rate: [0.5, 2], at: 'ring', r: 1, z: [0.1, 1.4], clock: 'fast' }] : []),
+    ],
+    trail: { style: 'smear', joint: 'body', cols: awake ? [C.gold, HOT, C.pink] : [C.pink, C.lav, C.indigo], core: awake ? HOT : C.pink, width: 0.14, life: 0.2, minSpeed: 6, maxSpeed: 16, k: [0.2, 1] },
     react: { footPlant: [{ v: 'valentine.mote', n: 1, z: 0.1 }] },
     impacts: IMPACTS,
   };
@@ -114,6 +123,9 @@ export function installFx(anime) {
   const fx = anime.fx, layer = anime.layer, v2 = fx?.v2, v3 = fx?.v3;
   if (!fx || !layer || !v2) return null;
   defineAll();
+  // (q14) his live ultimate overlay (live.js ultKit): registered here, the page only
+  let ultOff = null;
+  try { ultOff = registerUlt(ID, ultKit, { impactFrames: false }); } catch (e) { layer.report?.(e, 'valentine ult'); }
   const PROFS = { base: profile(false), awake: profile(true) }, PROFZ = zoneProfile();
   const Vis = layer.visibility;
   const seen = (p) => !p || !Vis?.view ? true : Vis.view(p) > 0.01;
@@ -374,6 +386,6 @@ export function installFx(anime) {
 
   return {
     zones: zw,
-    off: () => { offCue?.(); offBus?.(); for (const r of recs.values()) { r.au?.detach?.(); r.z?.detach?.(); } recs.clear(); zw?.off(); marks.length = 0; },
+    off: () => { ultOff?.(); offCue?.(); offBus?.(); for (const r of recs.values()) { r.au?.detach?.(); r.z?.detach?.(); } recs.clear(); zw?.off(); marks.length = 0; },
   };
 }

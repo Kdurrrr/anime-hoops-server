@@ -3,11 +3,15 @@
 // a silver ring) and the ball is the only thing that ever leaves them. The eagle is light only: two fans of red, white
 // and blue streaks spread from his shoulders while Eagle Drive carries him - wing-shaped light, never a bird. The
 // helicopter of Freedom! is a moving floor shadow with turning blade streaks - never a vehicle. The top hat (his passive,
-// Top Hat of Freedom) is a pixel prop on his head. Every move is drawn from the 'unclesam:*' events (exact sim positions)
+// Top Hat of Freedom) is a prop with volume and a floor shadow on his head (hat.js, shared with the Awakening). The aura
+// (q14) is a crown of small white stars over the hat that turns in snaps, white light, red-white-blue ribbon steps. Every move is drawn from the 'unclesam:*' events (exact sim positions)
 // through the cue registry. Presentation only: nothing here is read by the sim.
 import { PPF, HZ } from '../../../config.js';
 import { ID, PALETTE as C, DECL, STAR, FREEDOM } from './config.js';
 import { defineV } from '../../fx/prims.js';
+import { registerUlt } from '../../live/ult.js';
+import { ultKit } from './live.js';
+import { drawHat as hatProp } from './hat.js';
 
 const TAU = Math.PI * 2, HEAD = 3.4, CHEST = 2.6;
 const W2S = (x, y, z = 0) => ({ x: Math.round(x * PPF), y: Math.round((y - z * HZ) * PPF) });
@@ -33,29 +37,30 @@ function defineAll() {
   defineV('unclesam.ghost', { kind: 'afterimage', colors: ['#ffffff'], life: [0.2, 0.3], alphaMax: 0.4 });
 }
 
-// the aura: a navy disc with a thin white edge, red and blue motes; awakened adds a slow white ring and gold stars
+// the aura (q14, fx.md s.18): GEOMETRIC - a crown of small white five-sided points turning over the hat in snaps (a
+// parade's precision, not a flame), a faint white light, red-white-blue ribbon steps behind the boots at speed. The
+// shared navy pressure disc, the flame tongues and the blade trail are gone. Awakened: more points, a second ring, a
+// few white stars rising.
 function auraProfile(awake) {
   const P = {
-    id: awake ? 'unclesam.awake' : 'unclesam', blend: 3, restrain: 1.9, style: 'unclesam', palette: C, awakened: awake,
+    id: awake ? 'unclesam.awake' : 'unclesam', blend: 3, restrain: awake ? 1.3 : 1.9, style: 'unclesam', palette: C, awakened: awake,
     clocks: { fast: 6, med: 1.0, slow: 0.1, slowDepth: 0.12, expand: 0.05 },
     base: {
-      outline: { cols: [C.navy, '#ffffff'], thick: [0.2, awake ? 0.65 : 0.4], pulse: 0.5, protrude: [1, awake ? 3 : 2], alpha: [0.5, 1], add: true },
-      tongues: [{ variant: 'flame', rate: [0, awake ? 4 : 2], max: [1, 2], len: [0.4, awake ? 1.1 : 0.8], w: [1, 2], life: [0.2, 0.32], cols: ['#ffffff', C.red, C.blue], rise: 1, bend: 0.2, spread: 0.4, curl: 0.1, stretch: 0.4, h: [0.3, 0.9], front: 0.45 }],
-      light: { col: '#ffffff', r: [1, 1.6], k: [0.06, 0.2] },
+      outline: awake ? { cols: ['#ffffff', C.red, C.navy], thick: [0.2, 0.45], pulse: 0.6, protrude: [1, 2], alpha: [0.4, 0.8], add: true }
+        : { cols: [C.navy, '#ffffff'], thick: [0.2, 0.35], pulse: 0.5, protrude: [1, 1.5], alpha: [0.3, 0.6], add: false },
+      light: { col: '#ffffff', r: [0.9, 1.3], k: [0.04, 0.12] },
     },
-    comps: [
-      { type: 'pressureDisc', r: [0.6, 0.85], col: C.navy, col2: C.deep, density: [0.3, 0.5] },
-      { type: 'emit', def: 'unclesam.mote', rate: [1, 5], at: 'body', clock: 'med' },
+    family: [
+      { type: 'geometric', n: awake ? [5, 7] : [3, 5], sides: 5, size: awake ? [0.12, 0.17] : [0.1, 0.14], r: [0.55, 0.75], h: [0.2, 0.35], rings: awake ? 2 : 1, spin: 0.35, step: 5, selfSpin: 0, layout: 'crown', converge: 0, lattice: false, fill: 1, cols: ['#ffffff', '#ffffff', C.pale], front: 0.65 },
+      { type: 'atmospheric', front: 0.2, mist: null, smoke: null, light: { col: '#ffffff', r: [0.8, 1.1], k: [0.02, 0.08] }, ghost: null },
     ],
-    trail: { style: 'blade', joint: 'feet', cols: ['#ffffff', C.red, C.blue], core: '#ffffff', width: 0.13, life: 0.22, minSpeed: 6, maxSpeed: 15, k: [0.3, 1] },
+    states: { idle: 0.4, walk: 0.55, dribble: 0.6, sprint: 0.8, ability: 0.3, awakened: 0.25 },
+    comps: awake ? [{ type: 'emit', def: 'unclesam.mote', rate: [0.5, 2], at: 'body', clock: 'med' }] : [],
+    trail: { style: 'ribbon', joint: 'feet', cols: ['#ffffff', C.red, C.blue], core: '#ffffff', width: 0.08, life: 0.2, minSpeed: 7, maxSpeed: 15, k: [0.2, 0.8] },
     motion: { tear: { thr: 2.6, minSpeed: 8, every: 0.2, acts: [{ v: 'unclesam.ghost', n: 1 }] } },
     react: { takeoff: [{ v: 'unclesam.floor', scale: 0.8 }], land: [{ v: 'unclesam.contact', n: 1 }, { v: 'unclesam.dust', n: 2 }] },
     impacts: {},
   };
-  if (awake) P.comps.push(
-    { type: 'emit', def: 'unclesam.star', rate: [1, 2], at: 'body', clock: 'med' },
-    { type: 'ring', period: 1.6, n: 1, r0: 0.6, r1: [1.1, 1.4], w: 0.03, col: '#ffffff', alpha: [0.3, 0.5] },
-  );
   return P;
 }
 
@@ -66,14 +71,9 @@ function line(c, a, b, col, alpha, w = 1) {
   for (let i = 0; i <= n; i++) c.fillRect(Math.round(a.x + (b.x - a.x) * i / n), Math.round(a.y + (b.y - a.y) * i / n), w, w);
 }
 const px = (c, x, y, col, a = 1, w = 1, h = 1) => { c.globalAlpha = a; c.fillStyle = col; c.fillRect(x, y, w, h); };
-// the top hat (a 9 px brim, a 5 x 6 px striped crown, a blue band with a gold pixel) on a head whose top is at (hx, top)
-export function drawHat(c, hx, top, a) {
-  px(c, hx - 4, top, C.navy, a, 9, 1);
-  px(c, hx - 2, top - 1, C.blue, a, 5, 1); px(c, hx, top - 1, C.gold, a, 1, 1);
-  for (let i = 0; i < 5; i++) px(c, hx - 2, top - 2 - i, i % 2 ? C.white : C.red, a, 5, 1);
-  px(c, hx - 2, top - 7, C.navy, a, 5, 1);
-  c.globalAlpha = 1;
-}
+// the top hat on a head whose top is at (hx, top) (world pixels): the shared prop (hat.js); its floor shadow is drawn
+// separately in the ground hook
+export function drawHat(c, hx, top, a, floorY = null) { hatProp(c, hx, top + 2, { a, floorY, part: floorY == null ? 'hat' : 'all' }); }
 // a fictional launcher prop: a striped tube from A (breech) to B (muzzle), a silver ring at the muzzle
 function drawTube(c, A, B, a) {
   line(c, A, B, C.navy, a, 3);
@@ -106,7 +106,7 @@ export function installFx(anime) {
   const headOf = (p) => (p.J?.head ? p.J.head : { x: p.pos.x, y: p.pos.y, z: (p.z || 0) + 5.6 });
   const chestOf = (p) => (p.J?.chest ? p.J.chest : { x: p.pos.x, y: p.pos.y, z: (p.z || 0) + 3.6 });
   // (his own live Awakening draws the hat itself)
-  const inLive = (p) => { const R = anime.live?.run; return !!R && R.who === p && R.T < R.dur; };
+  const inLive = (p) => { const R = anime.live?.run; return !!R && !R.ov && R.who === p && R.T < R.dur; };
 
   // ------------------------------------------------------------ the aura on every UNCLE SAM wearer
   const recs = new Map();
@@ -117,7 +117,9 @@ export function installFx(anime) {
       if (!isMe(p)) { if (r) { r.au?.detach?.(); recs.delete(p); } continue; }
       const st = p.anime, awake = !!st?.awaken?.active;
       if (!r) { r = { au: null, awake: null }; recs.set(p, r); }
-      if (!r.au || r.au.alive === false || r.awake !== awake) { r.au?.detach?.(); r.au = v3.aura(p, awake ? PROF.awake : PROF.base, 'hint', { observerVisible: (q) => seen(q) }); r.awake = awake; }
+      // (q14) his own live Awakening lights him itself (the sim may be held, so the aura could not hide itself): off
+      if (inLive(p)) { if (r.au) { r.au.detach?.(true); r.au = null; } continue; }
+      if (!r.au || r.au.alive === false || r.awake !== awake) { r.au?.detach?.(); r.au = v3.aura(p, awake ? PROF.awake : PROF.base, 'hint', { observerVisible: (q) => seen(q) && !inLive(q) }); r.awake = awake; }
       const zone = st?.zone?.active && st.zoneId === 'unclesam.president';
       r.au?.setLevel?.(awake ? 'max' : zone || (st?.runs || []).some((x) => !x.done && x.ab?.id?.startsWith('unclesam.')) ? 'active' : 'hint');
     }
@@ -231,6 +233,12 @@ export function installFx(anime) {
   anime.hooks.draw.ground.push((c) => {
     try {
       const t = now();
+      // the hat's shadow on the floor under every wearer (his own Awakening draws its own)
+      for (const p of anime.world.athletes) {
+        if (!isMe(p) || !seen(p) || inLive(p) || !p.pos) continue;
+        const H = headOf(p), s = W2S(H.x, H.y, H.z + 0.55), f = W2S(p.pos.x, p.pos.y, 0);
+        hatProp(c, s.x, s.y + 2, { a: 1, floorY: f.y + 1, part: 'shadow' });
+      }
       for (let i = shows.length - 1; i >= 0; i--) {
         const s = shows[i];
         if ((s.t1 && t > s.t1) || t - s.t0 > 12 || t < s.t0 - 0.5) { shows.splice(i, 1); continue; }
@@ -323,6 +331,9 @@ export function installFx(anime) {
     } catch (e) { layer.report?.(e, 'unclesam air'); }
   });
 
+  let ultOff = null;
+  try { ultOff = registerUlt(ID, ultKit, { impactFrames: false }); } catch (e) { layer.report?.(e, 'unclesam ult'); }
+
   const bus = layer.bus;
   const on = (type, fn) => bus.on(type, (e) => { try { fn(e); } catch (err) { layer.report?.(err, `unclesam fx ${type}`); } });
   const offs = [
@@ -331,5 +342,5 @@ export function installFx(anime) {
     on('style:unequip', (e) => { if (e.who) props.delete(e.who); }),
   ];
   sync();
-  return { recs, props, shows, off: () => { offCues(); for (const o of offs) o(); for (const p of [...ghosts.keys()]) ghostOff(p); stopTrails(); props.clear(); shows.length = 0; } };
+  return { recs, props, shows, off: () => { ultOff?.(); offCues(); for (const o of offs) o(); for (const p of [...ghosts.keys()]) ghostOff(p); stopTrails(); props.clear(); shows.length = 0; } };
 }

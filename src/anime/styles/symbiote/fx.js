@@ -12,6 +12,8 @@ import { defineMat } from '../../fx/materials.js';
 import { zoneWear } from '../../fx/zonewear.js';
 import { definePose, pose, H } from '../../anim/pose.js';
 import { ID, IDS, PALETTE as C, EVADE, PARASITE } from './config.js';
+import { registerUlt } from '../../live/ult.js';
+import { ULT_KIT } from './live.js';
 
 const TAU = Math.PI * 2, HEAD = 3.4, CHEST = 2.6;
 const W2S = (x, y, z = 0) => ({ x: Math.round(x * PPF), y: Math.round((y - z * HZ) * PPF) });
@@ -63,6 +65,16 @@ function profile(awake = false) {
       outline: { cols: [C.black, C.purple, C.mid], thick: [0.25, 0.6 * k], pulse: 0.9, protrude: [1, 3 * k], alpha: [0.45, 0.9], add: false },
       light: { col: C.mid, r: [1, 1.6], k: [0.05, 0.16] },
     },
+    // (q14 aura, fx.md s.18) ORGANIC: the living mass - thick black tendrils rooted on his back and shoulders, pointed,
+    // tense, that reach out, hang, curl and are drawn back in on their own cycle (awake: more, longer, split tips),
+    // lagging behind his run; a low dark mist pooling at his feet. Tatlis's ink is at the feet with hooked tips: these
+    // grow from the upper body.
+    family: [
+      { type: 'organic', n: [1, awake ? 4 : 2], roots: awake ? 'back' : 'shoulders', len: [0.9, awake ? 2.4 : 1.4], thick: [5, 1], segs: 10, sway: 0.45, swayFreq: 0.8, cycle: [1.2, 2.0], extend: 0.22, retract: 0.3, tension: 0.6, curl: 0.8, up: 0.35, tip: awake ? 'split' : 'point', lag: 1.6, cols: ['#9a90c8', '#0b0912', '#4a3e6b'], front: 0.3 },
+      { type: 'atmospheric', mist: { n: awake ? 5 : 3, r: 0.9, spread: 0.6, col: '#0b0912', density: 0.7, drift: 0.2, life: 1.2, h: 0.4 }, light: { col: C.mid, r: 1.0, k: [0.03, awake ? 0.12 : 0.06] } },
+    ],
+    states: { idle: 0.3, walk: 0.5, sprint: 0.9, dribble: 0.6, ability: 0.4, awakened: 0.2 },
+    bendGain: 1.3,
     comps: [
       { type: 'emit', def: 'symbiote.mote', rate: [1, 5 * k], at: 'ring', r: 0.9, z: [0.2, 2.4], clock: 'med' },
       { type: 'emit', def: 'symbiote.wisp', rate: [0.5, 2.5 * k], at: 'body', clock: 'med' },
@@ -108,6 +120,7 @@ export function installFx(anime) {
   const fx = anime.fx, layer = anime.layer, v2 = fx?.v2, v3 = fx?.v3;
   if (!fx || !layer || !v2) return null;
   defineAll();
+  registerUlt(ID, ULT_KIT, { impactFrames: false });                        // (q14) RAHHHHH's live overlay (live.js)
   const PROF = profile(false), PROFA = profile(true), PROFZ = zoneProfile();
   const Vis = layer.visibility;
   const seen = (p) => !p || !Vis?.view ? true : Vis.view(p) > 0.01;

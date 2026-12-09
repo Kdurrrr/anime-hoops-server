@@ -26,6 +26,7 @@ import { playOf, slotId } from './play.js';
 import { unit, D2, at, r2, fwdOf, wrap, turnToward, slowed } from './court.js';
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
+import { moveBusy } from '../../core/moves.js';
 
 const eidOf = (ctx, move) => `quick.${move}@${ctx.p.anime?.key ?? ctx.p.name}@${Math.round(ctx.layer.now() * 120)}`;
 const isHuman = (ctx) => { const pl = playOf(ctx.layer); return pl ? !!pl.input?.isHuman?.(ctx.p) : !!ctx.p.isPlayer; };
@@ -73,7 +74,7 @@ registerAbility({
   copy: { ok: true, why: 'works alone: a steered dash of the borrower', followups: 'none' },
   check(ctx) {
     const p = ctx.p;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (!p.grounded && (p.z || 0) > 0.2) return 'in air';
     return null;
   },

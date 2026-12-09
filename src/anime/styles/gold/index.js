@@ -772,7 +772,7 @@ registerAbility({
     if (!p.ball) return { ok: false, reason: 'ball lost' };
     let r;
     if (pl) {
-      pl.block.unblockable(p, { by: 'all', dur: IM_BETTER.unblockable, source: 'gold.imBetter' });
+      pl.block.unblockable(p, { by: 'all', dur: IM_BETTER.unblockable, source: 'gold.imBetter', untilAct: ACT.DUNK });   // (q14-protect3: to the dunk's end)
       r = pl.finish.alleyOop(p, { ability: true, kind: 'dunk' });
       if (!r?.ok && !r?.buffered) r = pl.actions.start(p, ACT.DUNK, { oop: true }, { force: true });
     } else r = E.launchExact(p, E.attackHoop(p), { timeout: 1.2 });

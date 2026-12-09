@@ -46,14 +46,19 @@ function profile(awake = false) {
     clocks: { fast: 4, med: 1.0, slow: 0.3, slowDepth: 0.14, expand: 0.03 },
     base: {
       outline: { cols: [C.burgundy, awake ? C.main : C.ink], thick: [0.2, 0.35], pulse: 0.6, protrude: [1, awake ? 2 : 1], alpha: [0.3, awake ? 0.8 : 0.45], add: false },
-      tongues: [{ variant: 'lick', rate: [0.4, awake ? 3 : 1.2], max: [1, awake ? 3 : 1], len: [0.25, awake ? 0.7 : 0.35], w: [1, 1], life: [0.3, 0.4], cols: awake ? [C.main, C.burgundy, C.white] : [C.burgundy, C.ink], rise: 0.9, bend: 0.4, spread: 0.6, curl: 0.4, stretch: 0.3, h: [0.4, 1.6], front: 0.3 }],
+      tongues: [],
       light: { col: awake ? C.main : C.burgundy, r: [0.6, awake ? 1.3 : 0.8], k: [0.04, awake ? 0.14 : 0.06] },
     },
+    // (q14) the SPATIAL family: thin time seams opening and closing in the air round him (a page torn in the picture),
+    // one at rest, three awakened; a slow stepped clock of 12 ticks at his feet (marks). Idle low, awakened high.
+    family: { type: 'spatial', seams: awake ? [2, 4] : [0, 1], seamLen: [1.0, awake ? 2.2 : 1.2], curve: 0.15, life: [0.6, 1.1], r: 1.2, h: [0.35, 1.1], open: awake ? 4 : 2, refract: awake ? 2 : 0, refractR: 0.5, layers: 1, sides: 0, spin: 0.05, fill: 0.08, compress: 0.1, cols: ['#ffe6f0', C.ink, '#ff3ca0'], front: 0.5 },
+    states: { idle: 0.3, walk: 0.4, sprint: 0.65, dribble: 0.5, awakened: 0.5 },
     comps: [
+      { type: 'marks', n: 12, r: 0.62, len: 0.06, spin: awake ? 0.08 : 0.03, col: awake ? '#b98ae8' : C.burgundy, shape: 'tick' },
       { type: 'emit', def: 'chrollo.mote', rate: [0.3, awake ? 3 : 1], at: 'feet', clock: 'slow' },
       { type: 'emit', def: 'chrollo.orbit', rate: [0.1, awake ? 1.2 : 0.3], at: 'body', clock: 'slow' },
     ],
-    trail: { style: 'ribbon', joint: 'body', cols: [C.ink, C.main, C.burgundy], core: C.white, edge: C.main, width: 0.1, life: 0.16, minSpeed: 10, maxSpeed: 24, blend: 'add', k: [0.1, 0.6] },
+    trail: { style: 'thread', joint: 'body', cols: ['#ffe6f0', '#b98ae8', C.violet], core: C.white, width: 0.06, life: 0.14, minSpeed: 10, maxSpeed: 24, k: [0.1, 0.6] },
     motion: { accel: { thr: 30, every: 0.16, acts: [{ v: 'chrollo.streak', n: 1, dir: 'with' }] } },
     react: { footPlant: [{ v: 'chrollo.mote', n: 1, z: 0.1 }] },
     impacts: {

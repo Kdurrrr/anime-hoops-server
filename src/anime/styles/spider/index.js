@@ -23,7 +23,7 @@ import { registerStyle, registerZone } from '../../core/style.js';
 import { registerAbility } from '../../core/ability.js';
 import { ACT, EV, PROT, PROT_KIND } from '../../play/contracts.js';
 import { rimOf, faceBody } from '../../play/shoot.js';
-import { FINISH_EV } from '../../play/finish.js';
+import { FINISH_EV, ORDINARY_FINISH, protectFinish } from '../../play/finish.js';
 import { RAGDOLL_STATUS } from '../../play/ragdoll.js';
 import { registerLiveScript } from '../../live/scripts/index.js';
 import { ID, IDS, PALETTE, TOAST, ROLL, SENSE, HI, TEAM, AWAKEN, SENSES, CATCH, ZONE, STATUS } from './config.js';
@@ -32,13 +32,14 @@ import { unit, D2, at, aimOf, stickOf, seen } from './court.js';
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
 import LIVE from './live.js';
+import { moveBusy } from '../../core/moves.js';
 
 registerLiveScript(LIVE, [IDS.cine]);
 
 const SUB = 1 / 120;                     // the sim substep (sim.js SUBSTEP): the swept test of a pass catch
 const tick = (L) => Math.round(L.now() * 60);
 const validOpp = (L, p, q) => !!q && q !== p && q.anime?.layer === L && L.engine.inPlay(q) && !L.engine.sameTeam(p, q);
-const busyMove = (p) => !!(p.move && !p.move.dribble);
+const busyMove = (p) => moveBusy(p);   // (request 14 F-G: core/moves.js)
 const stopDash = (D, k = 'dash', why = 'stop') => { const h = D[k]; if (h && !h.done) h.stop?.(why); D[k] = null; };
 const on = (ctx, ev, fn) => { const off = ctx.bus.on(ev, fn); ctx.onEnd(off); return off; };
 
@@ -394,7 +395,9 @@ function catchDunk(ctx, e) {
   D.caught = true;
   D.rise?.stop?.('caught');
   ctx.emit('spider:catch', { stage: 'catch', at: at(p), z: p.z || 0, ball: e?.at || null });
-  const r = pl.finish.alleyOop(p, { ability: true, kind: 'dunk', rise: CATCH.dunkRise, hang: CATCH.hang, args: { force: true, pose: 'dunkTwoHand' } });
+  // (q14-protect3, request 14 §15: the self-pass toss stays exposed - a miss leaves the ball loose - but from the catch
+  // the once-per-Awakening slam is committed: ordinary blocks and steals refused; ability counters still meet it)
+  const r = pl.finish.alleyOop(p, { ability: true, kind: 'dunk', rise: CATCH.dunkRise, hang: CATCH.hang, args: { force: true, pose: 'dunkTwoHand' }, protect: protectFinish(ORDINARY_FINISH) });
   D.dunk = { ok: !!(r?.ok || r?.buffered), reason: r?.reason ?? null };
   ctx.emit('spider:catch', { stage: D.dunk.ok ? 'dunk' : 'kept', at: at(p), hoop: D.hoop, why: D.dunk.reason });
   if (ctx.phase === 'oop') ctx.next();

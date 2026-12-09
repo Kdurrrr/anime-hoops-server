@@ -35,12 +35,13 @@ import { unit, D2, at, aimOf, stickOf, moveDir, seen, angleBetween } from './cou
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
 import LIVE from './live.js';
+import { moveBusy } from '../../core/moves.js';
 
 registerLiveScript(LIVE, [IDS.cine]);
 
 const tick = (L) => Math.round(L.now() * 60);
 const validOpp = (L, p, q) => !!q && q !== p && q.anime?.layer === L && L.engine.inPlay(q) && !L.engine.sameTeam(p, q);
-const busyMove = (p) => !!(p.move && !p.move.dribble);
+const busyMove = (p) => moveBusy(p);   // (request 14 F-G: core/moves.js)
 const stopDash = (D, why) => { if (D.dash && !D.dash.done) D.dash.stop?.(why); D.dash = null; };
 
 // the enemy holder p can reach with a targeted move (seen, in range), or null
@@ -399,7 +400,7 @@ registerZone({
       pl.mods.apply(p, { family: SPOOKY.family, by: p, source: IDS.spooky, caps: { 'pass.speed': { mul: SPOOKY.passMul } }, dur: ctx.left, name: null, show: false });
       D.off = L.bus.on(EV.ACT_START, (e) => {
         if (e.who !== p || e.act !== ACT.DUNK) return;
-        pl.block.unblockable(p, { by: 'ordinary', dur: SPOOKY.dunkGuard, source: IDS.spooky });
+        pl.block.unblockable(p, { by: 'ordinary', dur: SPOOKY.dunkGuard, source: IDS.spooky, untilAct: ACT.DUNK });   // (q14-protect3: the dunk's own run)
         L.bus.emit('ghost:spooky', { who: p, stage: 'dunk', at: at(p) });
       });
     }

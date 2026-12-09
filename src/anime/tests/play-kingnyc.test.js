@@ -147,10 +147,12 @@ export const tests = {
       return { ok, r: r.ok || r.reason, st, stun, other, past, boost: r3(boost), ball: !!p.ball, guard: G.brief(), a1: r3(cdOf(L, p, 'a1')) };
     });
   },
-  async counterStepNeedsDefender() {
+  // (request 14 F-C: with nobody in front the step runs into open space; meeting nobody refunds the cooldown)
+  async counterStepOpenSpace() {
     return court({ ball: true, at: { d: 26, s: 0 }, others: [{ name: 'B', d: 30, s: 9, team: 1 }] }, async (o) => {
       const r = o.L.activate(o.p, 'a2');
-      return { ok: !r.ok && r.reason === COUNTER.toast && cdOf(o.L, o.p, 'a2') === 0, r: r.reason };
+      o.sim.run(1.0, null, NO_STOP);
+      return { ok: r.ok && cdOf(o.L, o.p, 'a2') === 0 && !!o.p.ball, r: r.ok || r.reason };
     });
   },
   // ---------------------------------------------------------------- V off ball: CLASH

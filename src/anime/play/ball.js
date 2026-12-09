@@ -31,7 +31,13 @@
 //                                    running already give it, so nobody has to call this
 //     incoming(p) -> bool             a pass is flying to p, or a loose ball is about to reach him (input buffers)
 //     flight() -> the pass in the air | null      (pass.js; A4/A8 read F.protect, F.pump, F.blockable)
-//     reserve(p, s) / unreserve()     only p may collect the free ball for s seconds (an alley-oop target)
+//     reserve(p, s, { source }) / unreserve(key)   only p may collect the free ball for s seconds (an alley-oop
+//                                    target). Request 14: keyed - every reserve is an entry { who, until, source =
+//                                    p }; the newest live entry is the one that counts (state().reserved);
+//                                    unreserve() drops that newest entry, unreserve(athlete | source) only the entries
+//                                    of that athlete / source (a self-pass that misses never clears another's). A
+//                                    change of hands to the reserved athlete, a forced transfer, a restart or a knock
+//                                    by an opponent of the reserved athlete clears them.
 //     claimScore(key) -> bool          true the first time for a shot record / ball: a scorer adds points once
 //     integrity() -> { ok, problems, counts }; check() (play/index.js runs it every frame, after the catches)
 //     log (state transitions), transfers (the last 64), counts
@@ -88,9 +94,14 @@ export function install(play) {
   const fresh = () => ({ kind: null, by: null, from: null, receiver: null, hoop: null, scoreRef: null, protect: new Set(), t0: now() });
 
   const G = {
-    id: 1, ball: null, state: BALL.DEAD, owner: null, reserved: null, lastTouch: null, prevOwner: null, ctx: fresh(),
+    id: 1, ball: null, state: BALL.DEAD, owner: null, lastTouch: null, prevOwner: null, ctx: fresh(),
     flight: null, mark: null, hint: null, auth: null, wasLive: null, seenBall: false,
   };
+  // the keyed ball reserve (request 14 P1-4): entries { who, until, source }; the newest live one counts
+  const RES = [];
+  const resTop = () => { const t = now(); for (let i = RES.length - 1; i >= 0; i--) if (t >= RES[i].until - 1e-9) RES.splice(i, 1); return RES.length ? RES[RES.length - 1] : null; };
+  const resDrop = (f) => { for (let i = RES.length - 1; i >= 0; i--) if (f(RES[i])) RES.splice(i, 1); };
+  Object.defineProperty(G, 'reserved', { get: resTop, set: (v) => { if (v == null) RES.length = 0; }, enumerable: true });
   const counts = { twoHolders: 0, extraBalls: 0, noBall: 0, unauthorized: 0, illegal: 0, doubleScore: 0, sharedBall: 0, ownerMismatch: 0, refusals: 0, transfers: 0, restarts: 0, scores: 0 };
   const problems = [], log = [], transfers = [];
   const scoredBalls = new WeakSet(), scoredRecs = new WeakSet(), claimed = new WeakSet();
@@ -162,7 +173,7 @@ export function install(play) {
         else if (multi()) { /* (many balls: the record moved on to another hand already on a ball) */ }
         else { counts.unauthorized++; problem('unauthorized', { who: holder, from: G.owner }); G.ctx = { ...fresh(), kind: 'engine', by: holder }; }
         G.prevOwner = G.owner; G.owner = holder; G.lastTouch = holder; G.ball = holder.ball; G.hint = null;
-        if (G.reserved && G.reserved.who === holder) G.reserved = null;
+        resDrop((e) => e.who === holder);
       } else {
         // released by the engine (a legacy shot, a strip, a fumble): a release, not a change of hands
         const prev = G.owner, free = gameFree();
@@ -210,6 +221,8 @@ export function install(play) {
       } else {
         const free = gameFree(), fb = from || (G.flight && !G.flight.done ? G.flight.ball : null) || free[free.length - 1] || null;
         if (!fb || fb.heldBy) return refuse(how, REASON.NO_BALL, to);
+        // (request 14 P1-3: a stale FreeBall - already caught, cleared, gone - is refused before any state is written)
+        if (fb.gone || !gameFreeAll().includes(fb)) return refuse(how, 'ball gone', to);
         if (G.flight && !G.flight.done && G.flight.ball === fb && opts.flight !== G.flight && !opts.force) return refuse(how, 'in flight', to);
         if (!shotCollectable(fb) && how !== 'block' && !opts.force) return refuse(how, 'shot in flight', to);
         if (G.reserved && G.reserved.who !== to && now() < G.reserved.until - 1e-9 && !opts.force) return refuse(how, 'reserved', to);
@@ -222,7 +235,7 @@ export function install(play) {
       const teamChange = !!G.owner ? !E.sameTeam(G.owner, to) : !!(src && !E.sameTeam(src, to));
       if (G.flight) { G.flight.done = true; G.flight.result = { how, by: to }; G.flight = null; }
       G.mark = null; G.hint = null;
-      if (G.reserved && (G.reserved.who === to || opts.force)) G.reserved = null;
+      if (opts.force) RES.length = 0; else resDrop((e) => e.who === to);
       G.auth = { to };
       G.ctx = { ...fresh(), kind: how, by: to, from: isAthlete(src) ? src : null };
       counts.transfers++;
@@ -301,6 +314,7 @@ export function install(play) {
         const r = E.knockLoose(holder, by, vel, { how: why, shooting: true, teammate: by === holder, anyPhase });
         if (!r.ok) return { ok: false, reason: r.reason };
         fb = r.ball;
+        if (G.ball && G.ball !== fb) G.ball.gone = true;
       } else {
         const free = gameFree();
         fb = ball && free.includes(ball) ? ball : !ball ? free[free.length - 1] || null : null;
@@ -310,10 +324,12 @@ export function install(play) {
         if (by) fb.lastTouch = by;
       }
       if (G.flight && G.flight.ball === fb) { G.flight.done = true; G.flight.result = { how: why, by }; G.flight = null; }
+      // (request 14: knocked off its reserved path by an opponent of the reserved athlete: the reserve lets go)
+      if (by) resDrop((e) => e.who && e.who !== by && !E.sameTeam(e.who, by));
       G.mark = { why, t: now(), ball: fb, by };
       if (by) G.lastTouch = by;
       sync(why);
-      play.emit(EV.LOOSE, { who: by, why, ball: fb, at: fb ? { x: fb.x, y: fb.y, z: fb.z } : null });
+      play.emit(EV.LOOSE, { who: by, why, ball: fb, at: fb ? { x: fb.x, y: fb.y, z: fb.z } : null, from: holder });
       return { ok: true, reason: null, ball: fb };
     },
     deflect(ball = null, { by = null, vel = null } = {}) { return B.loose(ball, { by, vel, why: 'deflect' }); },
@@ -348,8 +364,12 @@ export function install(play) {
       if (G.owner || !G.ball || ![BALL.LOOSE, BALL.DEFLECTED, BALL.BLOCKED, BALL.SCORED].includes(G.state)) return false;
       return Math.hypot(G.ball.x - p.pos.x, G.ball.y - p.pos.y) < play.P('ball.collect.r', p) * 2;
     },
-    reserve(p, s) { G.reserved = { who: p, until: now() + s }; return true; },
-    unreserve() { G.reserved = null; },
+    reserve(p, s, { source = null } = {}) { resDrop((e) => e.source === (source ?? p) && e.who === p); RES.push({ who: p, until: now() + s, source: source ?? p }); return true; },
+    unreserve(key) {
+      if (key === undefined) { const t = resTop(); if (t) RES.splice(RES.indexOf(t), 1); return; }
+      resDrop((e) => e.who === key || e.source === key);
+    },
+    reservations: () => (resTop(), RES.map((e) => ({ ...e }))),
     claimScore(key) {
       if (!key) return false;
       if (claimed.has(key)) { counts.doubleScoreAttempts = (counts.doubleScoreAttempts || 0) + 1; return false; }
@@ -379,7 +399,8 @@ export function install(play) {
       try { play.pass?.tick?.(); } catch (e) { play.report(e, 'pass tick'); }
     },
     reset() {
-      Object.assign(G, { ball: null, state: BALL.DEAD, owner: null, reserved: null, lastTouch: null, prevOwner: null, ctx: fresh(), flight: null, mark: null, hint: null, auth: null, wasLive: null, seenBall: false });
+      RES.length = 0;
+      Object.assign(G, { ball: null, state: BALL.DEAD, owner: null, lastTouch: null, prevOwner: null, ctx: fresh(), flight: null, mark: null, hint: null, auth: null, wasLive: null, seenBall: false });
       for (const k of Object.keys(counts)) counts[k] = 0;
       problems.length = 0; log.length = 0; transfers.length = 0;
     },

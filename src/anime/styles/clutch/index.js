@@ -28,6 +28,7 @@ import { playOf, slotId, slotBusy, occupy, release } from './play.js';
 import { unit, D2, at, r2, rimOfP, rimDist, toRim } from './court.js';
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
+import { moveBusy } from '../../core/moves.js';
 
 const NEEDS_PLAY = 'needs the play layer';
 const eidOf = (ctx, move) => `clutch.${move}@${ctx.p.anime?.key ?? ctx.p.name}@${Math.round(ctx.layer.now() * 120)}`;
@@ -82,7 +83,7 @@ registerAbility({
   copy: { ok: true, why: 'works alone: a hop and the borrower\'s own jump shot', followups: 'none' },
   check(ctx) {
     const p = ctx.p, E = ctx.engine;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (!E.attackHoop(p)) return 'no hoop';
     if (Math.max(0, rimDist(p, E) - JUMP.dist) > JUMP.range) return JUMP.tooFar;
     return slotBusy(ctx);
@@ -270,7 +271,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p, E = ctx.engine;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (!E.attackHoop(p)) return 'no hoop';
     const d = rimDist(p, E);
     if (d < THREE.minD) return THREE.tooClose;

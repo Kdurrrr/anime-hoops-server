@@ -29,8 +29,8 @@ export const PALETTE = {
 export const BOOK = {
   cooldown: 60,          // community: 60 s
   toast: 'Must be near the three-point line!',   // adaptation (the wiki: "Usable from 3-point line"; no toast seen)
-  minD: 19,              // estimate: ft from the rim - "from the 3-point line" (the arc 23.75 ft)
-  maxD: 31,              // estimate: ft - a step and a half behind it
+  minD: 16,              // estimate: ft from the rim - "from the 3-point line" (the arc 23.75 ft) (request 14: widened - an estimate band, not the reference)
+  maxD: 33,              // estimate: ft - a step and a half behind it (request 14: widened - an estimate band, not the reference)
   drib: 0.42,            // adaptation: s of the quick dribble forward (seen ~0:57: a few fast bounces, then the book)
   runTo: 11,             // adaptation: ft from the rim the dribble ends (the book is set down there)
   plant: 0.14,           // adaptation: s - the book lands, the foot plants on it

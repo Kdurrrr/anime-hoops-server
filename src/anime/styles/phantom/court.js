@@ -1,5 +1,6 @@
 // PHANTOM's geometry helpers (pure; no randomness, no side effects). Units: feet, radians.
 import { where as courtWhere, MID_X } from '../../../team/court.js';
+import { pickFront } from '../../core/targeting.js';
 
 export const unit = (x, y) => { const l = Math.hypot(x, y); return l > 1e-9 ? { x: x / l, y: y / l } : { x: 0, y: 0 }; };
 export const fwdOf = (a) => ({ x: Math.cos(a), y: Math.sin(a) });
@@ -27,14 +28,8 @@ export function inPaint(p, E) {
 export function beyondArc(h, x, y) { return !!h && (courtWhere(h, x, y).three || Math.abs(x - MID_X) < 6); }
 export function insideArc(h, x, y) { return !!h && !courtWhere(h, x, y).three; }
 // the defender in front of p for Phantom Drive: the nearest opponent within range inside the cone around dir
-export function defenderInFront(p, E, status, dir, { range, cone }) {
-  let best = null, bd = Infinity;
-  for (const q of E.opponentsOf(p)) {
-    if (!E.inPlay(q) || q.down) continue;
-    const dx = q.pos.x - p.pos.x, dy = q.pos.y - p.pos.y, d = Math.hypot(dx, dy);
-    if (d > range || d < 0.3) continue;
-    if (angleBetween(dir, { x: dx, y: dy }) > cone) continue;
-    if (d < bd) { bd = d; best = q; }
-  }
-  return best ? { q: best, d: bd } : null;
+// (request 14 F-A: a thin wrapper over core/targeting.js pickFront - a touch radius, prediction, line-of-sight
+// priority, cones of at least 0.8 rad, fallen bodies skipped; the same { q, d } shape)
+export function defenderInFront(p, E, status, dir, { range, cone } = {}) {
+  return pickFront(p, E, { dir, range, cone, status });
 }

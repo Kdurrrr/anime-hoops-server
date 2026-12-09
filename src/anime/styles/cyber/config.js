@@ -81,7 +81,7 @@ export const IMPLANT = {
 // ---------------------------------------------------------------- V (on ball): PROJECTILE
 export const PROJ = {
   cooldown: 40,           // community (rblxguide 40 s; shared with Dash Through: "exclusive")
-  minD: 20,               // adaptation: ft from the rim - closer, it is an ordinary shot's job
+  minD: 0,                // adaptation: ft from the rim (request 14: our own "too close" removed - the projectile works anywhere in range)
   maxD: 50,               // estimate: ft - "fires the ball into the hoop from about half court" (rblxguide): 47 ft + a step
   gather: 0.22,           // adaptation: s - the ball to the augmented arm
   charge: 0.35,           // adaptation: s - the arm forward, the energy at the hand, the torso braced

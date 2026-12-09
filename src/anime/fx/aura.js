@@ -32,12 +32,25 @@
 //            actions (fx.play): { burst, n, dir }, { ring: {...} }, { pulses: {...} }, { decal: kind, ... },
 //            { bolt }, { crawl: {...} }, { arcs: n }, { glow: {...} }, { impact: {...} }, { shake }, { text, as },
 //            { sfx }, { afterimage: col }, { pulse: 0.5 }, { flash: col }, any with at: seconds (delay), chance
+//   family   { type: flame|electric|organic|spatial|geometric|atmospheric, ...params } or an array (aurafam.js)
+//   states   the state machine's shares (aurastate.js) or false (K = the eased level, the old behaviour)
+//   bendGain how far the motion springs lean this aura (1)       role 'primary' (default) | 'zone' (compose.js)
+//
+// Request 14 s.13/14: every frame the aura reads the athlete (aurastate.js: idle / walk / sprint / dribble, ability,
+// ultimate, awakened, activation, expire) and eases its intensity under the Style's level; its tongues and families
+// bend with the motion springs; a Zone-role aura is a secondary accent (compose.js: its share of the budget, at most
+// ZONE_CAP). Randomness: one prng stream per aura (prng.js), never Math.random.
 import { Pool } from './pool.js';
+import { prng, seedOf } from './prng.js';
+import { createAuraState, readAthlete, stepAuraState, stateCfg, createBend, stepBend } from './aurastate.js';
+import { famSpecs, createFamily, updateFamily, drawFamily, drawFamilyGround } from './aurafam.js';
+import { isZoneRole, ZONE_CAP } from './compose.js';
+import { motionScale } from './quality.js';
 import { line, ring as ringPx, crescent, pattern, disc, star4 } from './raster.js';
 import { drawGlyph } from './shapes.js';
 import { glowDisc } from './glow.js';
 import { curve, at } from './curves.js';
-import { V, R, TAU, clamp, approach, hash, anchorAt, pt } from './util.js';
+import { V, TAU, clamp, approach, hash, anchorAt, pt } from './util.js';
 
 export const LEVELS = { off: 0, hint: 0.25, active: 0.55, awakened: 0.8, max: 1 };
 const VARIANT = { flame: 0, pressure: 1, electric: 2, geometric: 3 };
@@ -50,10 +63,14 @@ export function createAuras(core, m) {
   const tongues = new Pool(() => ({ owner: null, spec: null, ang: 0, h: 0, len: 1, w: 2, age: 0, life: 0.5, seed: 0, v: 0, ox: 0, oy: 0 }), 96);
   const P = pt();
   const LV = (l) => (typeof l === 'number' ? l : LEVELS[l] ?? 0);
+  let made = 0;
+  const C = () => m.compose || null;
 
   function attach(p, prof, level = 'active') {
+    const rng = prng(seedOf(p && p.name, prof && prof.id, made++));
     const a = {
-      p, prof, target: LV(level), k: 0, boost: 0, alive: true, t: Math.random() * 10, K: 0, seedR: (Math.random() * 1e6) | 0, dying: false,
+      p, prof, target: LV(level), k: 0, boost: 0, alive: true, t: rng() * 10, K: 0, seedR: (rng() * 1e6) | 0, dying: false, rng,
+      S: createAuraState(), bend: createBend(), fam: null, role: 'primary', grants: { ability: 1, ultimate: 1, awakening: 1 },
       sp: 0, spPrev: 0, accS: 0, sMax: 0, dir: 0, stretch: 0, expand: 0, planted: [true, true], ballZ: 0, ballDesc: false, grounded: true,
       cd: { footPlant: 0, accel: 0, hardStop: 0, bounce: 0 }, tg: [], tAcc: [], bAcc: 0, cAcc: 0, pAcc: [], pOpt: [],
       ol: null, tr: null, ai: null, ev: { x: 0, y: 0, z: 0, dir: 0, speed: 0 },
@@ -63,6 +80,7 @@ export function createAuras(core, m) {
       pulse(n = 0.4) { this.boost = Math.min(1, this.boost + n); return this; },
       flash(col = '#ffffff', dur = 0.15) { if (this.ol) this.ol.flash(col, dur); return this; },
       setProfile(pr) { teardown(this); this.prof = pr; setup(this); return this; },
+      get state() { return this.S.state; },
       detach(now = false) { if (now) { this.alive = false; } else { this.target = 0; this.dying = true; } return this; },
     };
     setup(a);
@@ -71,6 +89,9 @@ export function createAuras(core, m) {
   }
   function setup(a) {
     const pr = a.prof;
+    a.role = isZoneRole(pr) ? 'zone' : pr.role || 'primary';
+    const fs = famSpecs(pr);
+    a.fam = fs ? fs.map((s, i) => { const F = createFamily(s, (a.seedR + i * 7919) >>> 0); F.emitGhost = (col, o) => { if (m.afterimages && a.p && a.p.J) m.afterimages.afterimage(a.p, col, o); }; return F; }) : null;
     a.pAcc.length = 0; a.pOpt.length = 0;
     a.tg = Array.isArray(pr.tongues) ? pr.tongues : pr.tongues ? [pr.tongues] : [];
     a.tAcc = a.tg.map(() => 0);
@@ -106,12 +127,14 @@ export function createAuras(core, m) {
       a.t += d;
       a.k = approach(a.k, a.target, pr.blend ?? 4, d);
       a.boost *= Math.exp(-5 * d);
-      let K = clamp(a.k + a.boost, 0, 1);
+      let K = stateK(a, d);
       if (pr.pulse) K *= 1 - (pr.pulse.depth ?? 0.2) * (0.5 + 0.5 * Math.sin(a.t * TAU * (pr.pulse.rate ?? 1)));
-      if (pr.flicker && Math.random() < pr.flicker * 0.35) K *= 0.45;
+      if (pr.flicker && a.rng() < pr.flicker * 0.35) K *= 0.45;
       a.K = K;
       if (!p.pos) continue;
       motion(a, d);
+      stepBend(a.bend, p.vel ? p.vel.x : 0, p.vel ? p.vel.y : 0, d, pr.bendGain ?? 1, motionScale());
+      if (a.fam) for (let f = 0; f < a.fam.length; f++) updateFamily(a.fam[f], a, d, core);
       if (a.ol) a.ol.k = K;
       if (a.tr) a.tr.widthMul = K < 0.05 ? 0 : V(pr.trail.k ?? [0.3, 1], K);
       if (a.ai) a.ai.on = K >= (pr.afterimage.minK ?? 0.5);
@@ -147,16 +170,33 @@ export function createAuras(core, m) {
       if (!a || !a.alive || q.age >= q.life) { q.owner = null; q.spec = null; tongues.kill(i); }
     }
   }
+  // the state machine (aurastate.js) under the Style's level, the composition grants (compose.js), the boost on top
+  function stateK(a, d) {
+    const pr = a.prof, p = a.p, cm = C();
+    if (p) readAthlete(a.S, p);
+    if (pr.states === false) return clamp(a.k + a.boost, 0, 1);
+    const g = a.grants;
+    if (cm && p && a.role === 'primary') { g.ability = cm.grant(p, 'ability'); g.ultimate = cm.grant(p, 'ultimate'); g.awakening = cm.grant(p, 'awakening'); }
+    let K = stepAuraState(a.S, stateCfg(pr, a.role), d, a.target, a.k, a.dying, g);
+    if (a.role === 'zone') {
+      K = Math.min(ZONE_CAP, K * (cm && p ? cm.grant(p, 'zone') : 1));
+      if (cm && p && !a.dying) cm.request(p, 'zone', K);
+    } else if (cm && p && !a.dying && a.role === 'primary') {
+      cm.request(p, 'primary', a.k * a.S.mul + a.S.lift); cm.request(p, 'ability', a.S.reqAbility); cm.request(p, 'ultimate', a.S.reqUltimate); cm.request(p, 'awakening', a.S.reqAwakened);
+    }
+    return clamp(K + a.boost, 0, 1);
+  }
   const JL = ['hipC', 'chest', 'head', 'shC'];
   function spawnAt(a, e, out) {
     const p = a.p, J = p.J;
+    const rnd = a.rng, R = rnd.pick;
     switch (e.at || 'feet') {
-      case 'body': { const j = (J && J[JL[(Math.random() * JL.length) | 0]]) || null; if (!j) return false; out.x = j.x + (Math.random() - 0.5) * 1.2; out.y = j.y + (Math.random() - 0.5) * 0.8; out.z = j.z + (j === J.head ? 0.5 : 0); return true; }
-      case 'ring': { const an = Math.random() * TAU, r = R(e.r ?? 1.4); out.x = p.pos.x + Math.cos(an) * r; out.y = p.pos.y + Math.sin(an) * r * 0.7; out.z = R(e.z ?? [0, 4]); return true; }
-      case 'head': if (!J || !J.head) return false; out.x = J.head.x + (Math.random() - 0.5) * 0.8; out.y = J.head.y; out.z = J.head.z + 0.8 + Math.random() * 0.6; return true;
-      case 'hands': { const h = J && J.hand && J.hand[Math.random() < 0.5 ? -1 : 1]; if (!h) return false; out.x = h.x; out.y = h.y; out.z = h.z; return true; }
+      case 'body': { const j = (J && J[JL[(rnd() * JL.length) | 0]]) || null; if (!j) return false; out.x = j.x + (rnd() - 0.5) * 1.2; out.y = j.y + (rnd() - 0.5) * 0.8; out.z = j.z + (j === J.head ? 0.5 : 0); return true; }
+      case 'ring': { const an = rnd() * TAU, r = R(e.r ?? 1.4); out.x = p.pos.x + Math.cos(an) * r; out.y = p.pos.y + Math.sin(an) * r * 0.7; out.z = R(e.z ?? [0, 4]); return true; }
+      case 'head': if (!J || !J.head) return false; out.x = J.head.x + (rnd() - 0.5) * 0.8; out.y = J.head.y; out.z = J.head.z + 0.8 + rnd() * 0.6; return true;
+      case 'hands': { const h = J && J.hand && J.hand[rnd() < 0.5 ? -1 : 1]; if (!h) return false; out.x = h.x; out.y = h.y; out.z = h.z; return true; }
       case 'ball': { const b = p.ball; if (!b) return false; out.x = b.x; out.y = b.y; out.z = b.z; return true; }
-      default: { const an = Math.random() * TAU, r = Math.sqrt(Math.random()) * R(e.r ?? 0.9); out.x = p.pos.x + Math.cos(an) * r; out.y = p.pos.y + Math.sin(an) * r * 0.7; out.z = R(e.z ?? [0, 0.3]); return true; }
+      default: { const an = rnd() * TAU, r = Math.sqrt(rnd()) * R(e.r ?? 0.9); out.x = p.pos.x + Math.cos(an) * r; out.y = p.pos.y + Math.sin(an) * r * 0.7; out.z = R(e.z ?? [0, 0.3]); return true; }
     }
   }
   function spawnTongue(a, tg, K) {
@@ -164,11 +204,12 @@ export function createAuras(core, m) {
     if (!q) return;
     q.owner = a; q.spec = tg; q.v = VARIANT[tg.variant || 'flame'] ?? 0;
     // around the body, biased to the trailing side when moving
-    let ang = Math.random() * TAU;
-    if (a.sp > 6 && Math.random() < 0.6) ang = a.dir + Math.PI + (Math.random() - 0.5) * 2.2;
+    const rnd = a.rng, R = rnd.pick;
+    let ang = rnd() * TAU;
+    if (a.sp > 6 && rnd() < 0.6) ang = a.dir + Math.PI + (rnd() - 0.5) * 2.2;
     q.ang = ang; q.h = R(tg.h ?? [0.1, 0.85]); q.len = R(tg.len ? [V(tg.len, K) * 0.6, V(tg.len, K)] : [1, 2]);
-    q.w = V(tg.w ?? [2, 3], K) * (0.7 + Math.random() * 0.5); q.age = 0; q.life = R(tg.life ?? [0.35, 0.7]); q.seed = (Math.random() * 1e6) | 0;
-    q.ox = (Math.random() - 0.5) * 0.4; q.oy = (Math.random() - 0.5) * 0.3;
+    q.w = V(tg.w ?? [2, 3], K) * (0.7 + rnd() * 0.5); q.age = 0; q.life = R(tg.life ?? [0.35, 0.7]); q.seed = (rnd() * 1e6) | 0;
+    q.ox = (rnd() - 0.5) * 0.4; q.oy = (rnd() - 0.5) * 0.3;
   }
   function motion(a, d) {
     const p = a.p, v = p.vel || P, sp = Math.hypot(v.x || 0, v.y || 0);
@@ -214,20 +255,38 @@ export function createAuras(core, m) {
 
   // ---------------------------------------------------------------- drawing (ctx in camera transform)
   const posed = (p) => !!(p.J && p.J.hip && p.J.chest);
+  // (q14) a live cinematic can slide the body on the floor (its render proxy stands on its own point, the athlete
+  // never moves): the aura is drawn shifted by the same amount, so it stays on the body (0, 0 when not slid)
+  const SL = { x: 0, y: 0 };
+  function slideOf(p) {
+    SL.x = 0; SL.y = 0;
+    const q = core.rigOf ? core.rigOf(p) : p;
+    if (q && q !== p && q.pos && p.pos && q.pos !== p.pos) { SL.x = (q.pos.x - p.pos.x) * core.PPF; SL.y = (q.pos.y - p.pos.y) * core.PPF; }
+    return SL.x !== 0 || SL.y !== 0;
+  }
+  const shift = (c, l, on) => { if (!on) return; c.save(); c.translate(SL.x, SL.y); if (l) { l.save(); l.translate(SL.x, SL.y); } };
+  const unshift = (c, l, on) => { if (!on) return; c.restore(); if (l) l.restore(); };
   function drawGround(c, l) {
     const PPF = core.PPF, gq = core.Q.budget.ground;
     for (const a of list) {
       const K = a.K, p = a.p;
       if (K < 0.02 || !posed(p)) continue;
+      const sl = slideOf(p); shift(c, l, sl);
+      try { groundOne(c, l, a, K, p, PPF, gq); } finally { unshift(c, l, sl); }
+    }
+    c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+  }
+  function groundOne(c, l, a, K, p, PPF, gq) {
+    {
       const X = Math.round(p.pos.x * PPF), Y = Math.round(p.pos.y * PPF), pr = a.prof;
       if (pr.light && l && core.Q.budget.glow) { const r = V(pr.light.r ?? 2.5, K) * PPF * (1 + a.expand * 0.4); glowDisc(l, X, Y, r, r * 0.6, pr.light.col, V(pr.light.k ?? [0.2, 0.6], K)); }
-      if (!pr.ground) continue;
+      if (a.fam) for (let f = 0; f < a.fam.length; f++) drawFamilyGround(a.fam[f], c, l, a, core);
+      if (!pr.ground) return;
       for (const g of pr.ground) {
         if (g.detail && g.detail > gq) continue;
         groundComp(c, a, g, X, Y, K);
       }
     }
-    c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
   }
   function groundComp(c, a, g, X, Y, K) {
     const PPF = core.PPF, sq = g.squash ?? 0.6, t = a.t, st = a.stretch, ex = a.expand, dir = a.dir;
@@ -309,21 +368,29 @@ export function createAuras(core, m) {
   // Layer C tongues, behind (front=false) or in front of the bodies in rigs
   function drawTongues(c, rigs, front) {
     const PPF = core.PPF, HZ = core.HZ;
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i];
+      if (!a.fam || a.K < 0.03 || (rigs && rigs.indexOf(a.p) < 0) || !posed(a.p)) continue;
+      const sl = slideOf(a.p); shift(c, null, sl);
+      try { for (let f = 0; f < a.fam.length; f++) drawFamily(a.fam[f], c, a, core, front); } finally { unshift(c, null, sl); }
+    }
     for (let i = 0; i < tongues.n; i++) {
       const q = tongues.items[i], a = q.owner;
       if (!a || a.K < 0.02 || (rigs && rigs.indexOf(a.p) < 0) || !posed(a.p)) continue;
       if ((Math.sin(q.ang) > 0) !== front) continue;
       const tg = q.spec, p = a.p, K = a.K, cols = tg.cols || DEF_T;
       const H = (p.d && p.d.H) || 6.4, life = q.age / q.life;
-      const rx = (tg.r ?? 0.85), sp = Math.min(1, a.sp / 20);
+      const rx = (tg.r ?? 0.85), sp = Math.min(1, a.bend.mag);
       const bx = p.pos.x + Math.cos(q.ang) * rx + q.ox, by = p.pos.y + Math.sin(q.ang) * rx * 0.6 + q.oy, bz = Math.max(0, p.z || 0) + q.h * H * 0.9;
-      const back = (tg.bend ?? 1) * sp, vx = -Math.cos(a.dir) * back, vy = -Math.sin(a.dir) * back;
+      // the motion springs (aurastate.js): roots lean back while running, tips lag, both swing on after a stop
+      const bg = (tg.bend ?? 1) * 1.25, vx = a.bend.x * bg, vy = a.bend.y * bg, tvx = a.bend.tx * bg, tvy = a.bend.ty * bg;
       const spread = tg.spread ?? 0.5, ox = Math.cos(q.ang) * spread, oy = Math.sin(q.ang) * spread * 0.6;
       c.globalCompositeOperation = tg.add === false ? 'source-over' : 'lighter';
       // in front of the body tongues are shorter, thinner and fainter (the body and clothes stay readable)
       const fk = front ? (tg.front ?? 0.55) : 1, alpha = front ? 0.5 + 0.3 * fk : 1;
       if (fk <= 0) continue;
-      switch (q.v) {
+      const sl = slideOf(p); shift(c, null, sl);
+      try { switch (q.v) {
         case 0: {                                                                    // flame: rising, curling, tapered
           const L = q.len * fk * at(FLAME, life) * (1 + (tg.stretch ?? 0.8) * sp) * (0.6 + 0.4 * K), rise = tg.rise ?? 1, curl = tg.curl ?? 1;
           const N = 6;
@@ -335,7 +402,8 @@ export function createAuras(core, m) {
               const s = k / N;
               if (pass === 2 && s > 0.6) break;
               const wob = Math.sin(s * Math.PI * 1.6 * curl + q.seed * 0.01 + q.age * 9) * 0.35 * s * L;
-              const x = bx + (ox + vx) * L * s + wob, y = by + (oy + vy) * L * s, z = bz + rise * L * s * 1.1;
+              const lx = vx + (tvx - vx) * s, ly = vy + (tvy - vy) * s;
+              const x = bx + (ox + lx) * L * s + wob, y = by + (oy + ly) * L * s, z = bz + rise * L * s * 1.1;
               const X = x * PPF, Y = (y - z * HZ) * PPF;
               const w = Math.max(1, Math.round(q.w * (front ? 0.7 : 1) * (1 - s) ** 0.7 + (pass === 0 ? 1 : pass === 2 ? -1 : 0)));
               if (k > 0) line(c, px, py, X, Y, w);
@@ -379,7 +447,7 @@ export function createAuras(core, m) {
           c.fillStyle = cols[0]; star4(c, X1, Y1, q.w >= 2.5 ? 2 : 1); c.fillRect(Math.round(X0), Math.round(Y0), 1, 1);
           break;
         }
-      }
+      } } finally { unshift(c, null, sl); }
     }
     c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
   }

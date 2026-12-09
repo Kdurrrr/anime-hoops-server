@@ -42,6 +42,14 @@ function profile(awake = false) {
       ],
       light: { col: C.main, r: [1, 2], k: [0.08, 0.3] },
     },
+    // (q14) the aura family: FLAME as streetball heat - short, quick, cocky licks off the floor round his feet (fast and
+    // jagged, embers), plus his 50/50: one or two small gold coins (eight-sided) flipping end over end round his head
+    // (high self-spin; awakened, two). Not a column of fire, not a crown of shapes: a coin in the air and a hot floor.
+    family: [
+      { type: 'flame', n: [2, awake ? 6 : 4], h: [0.02, 0.3], r: 0.5, len: [0.4, awake ? 1.0 : 0.7], w: [1, 2], rise: 1.2, turb: 0.45, turbFreq: 3.0, lick: 0.55, rate: [1.8, 2.8], bend: 1.0, taper: 0.9, jag: 0.45, dissipate: 0.55, embers: 0.8, cols: [C.core, C.gold, C.main, C.ember], front: 0.3 },
+      { type: 'geometric', n: awake ? [1, 2] : [1, 1], sides: 8, size: [0.07, 0.09], r: [0.55, 0.7], h: [1.05, 1.15], rings: 1, spin: 0.35, step: 0, selfSpin: 3.5, layout: 'orbit', converge: 0, lattice: false, fill: 1, cols: [C.gold, C.core], front: 0.5 },
+    ],
+    states: { idle: 0.35, walk: 0.5, sprint: 0.85, dribble: 0.6, ability: 0.5, awakened: 0.25 },
     comps: [
       { type: 'emit', def: 'chuck.ember', rate: [1, awake ? 14 : 8], at: 'ring', r: 0.9, z: [0.4, 2.6], clock: 'fast' },
       { type: 'emit', def: 'chuck.flame', rate: [1, awake ? 10 : 6], at: 'body', clock: 'med' },
@@ -77,7 +85,8 @@ function profile(awake = false) {
       // score; losing: slow beats with smoke puffs, the brick's clank at the iron, the bonk on his head
       lock: [{ v: 'chuck.field' }, { v: 'chuck.heatRing', scale: 1.4 }, { v: 'chuck.flare', n: 1, z: CHEST }],
       cookCross: [{ v: 'chuck.spark', n: 6, z: 0.3 }, { v: 'chuck.smear', n: 1, dir: 'with' }, { v: 'chuck.flame', n: 4, z: 0.2 }],
-      giveUp: [{ impact: { dur: 0.07, bg: '#000000', who: 'self', silCol: C.gold, lines: { n: 20, col: C.main, inner: 0.3 } } }, { v: 'chuck.ring', scale: 1.4 }, { v: 'chuck.whoosh', n: 8 }, { shake: 1.8 }],
+      // (q14) the give-up: the heat rolls over the beaten defender - no flat silhouette frame
+      giveUp: [{ v: 'chuck.field' }, { v: 'chuck.ring', scale: 1.4 }, { v: 'chuck.whoosh', n: 8 }, { v: 'chuck.ember', n: 10 }, { shake: 1.4 }],
       cookRelease: [{ v: 'chuck.flare', n: 1, z: HEAD + 0.6 }, { v: 'chuck.whoosh', n: 6, z: HEAD }, { v: 'chuck.spark', n: 12, z: HEAD + 0.5 }],
       cookScore: [{ v: 'chuck.whoosh', n: 14 }, { v: 'chuck.ring', scale: 1.6 }, { v: 'chuck.ember', n: 24 }, { v: 'chuck.flare', n: 1 }, { shake: 1.2 }],
       stumble: [{ v: 'chuck.smoke', n: 2, z: 0.3 }],

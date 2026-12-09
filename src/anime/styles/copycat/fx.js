@@ -22,13 +22,30 @@ export function installFx(anime) {
   const recs = new Map();     // athlete -> { au, prof, runs, accent }
 
   // ------------------------------------------------------------ the aura: level from what he is doing, the accent of a copy
+  // (q14) aura family SPATIAL glass + ATMOSPHERIC ghost on the fx2 'copycat' base: thin upright panes of glass round him
+  // (four-sided, layered, the court bending a little through them), and when he moves fast a pale glass-blue copy of his
+  // real silhouette is left standing behind him. Not Kira's seams, not Vampire's gold ghost: glass and doubles.
+  const GL = ['#f4fbff', '#cfe6ff', '#9ec4ee'];
+  const famOf = (id, awake) => {
+    const b = v2?.profile?.(id);
+    if (!b) return id;
+    return {
+      ...b, id: `${id}.q14`,
+      family: [
+        { type: 'spatial', seams: awake ? [2, 4] : [1, 2], seamLen: [1.4, 2.2], curve: 0, life: [0.9, 1.5], r: awake ? 1.25 : 1.1, h: [0.2, 0.9], open: 1, refract: awake ? 2 : 1, refractR: 0.5, layers: awake ? [2, 3] : [1, 2], sides: 4, spin: 0.08, fill: awake ? 0.16 : 0.1, compress: 0.1, cols: [GL[0], GL[2], GL[1]], front: 0.5 },
+        { type: 'atmospheric', mist: null, smoke: null, light: null, ghost: { col: GL[1], every: awake ? 0.09 : 0.14, life: awake ? 0.36 : 0.26, alpha: awake ? 0.42 : 0.3, minSpeed: awake ? 6 : 9 }, front: 0 },
+      ],
+      states: { idle: 0.35, walk: 0.5, sprint: 0.85, dribble: 0.6, ability: 1, awakened: 0.3 },
+    };
+  };
+  const PROF = { copycat: famOf('copycat', false), copycatAwake: famOf('copycatAwake', true) };
   function sync() {
     for (const p of anime.world.athletes) {
       let r = recs.get(p);
       if (!isCopycat(p)) { if (r) { r.au?.detach?.(); recs.delete(p); } continue; }
       if (!r) { r = { au: null, prof: null, runs: new Set(), accent: null }; recs.set(p, r); }
       const awake = !!p.anime?.awaken?.active, prof = awake ? 'copycatAwake' : 'copycat';
-      if (v2 && (!r.au || r.au.alive === false || r.prof !== prof)) { r.au?.detach?.(); r.au = v2.aura(p, prof, 'hint'); r.prof = prof; r.accent = null; }
+      if (v2 && (!r.au || r.au.alive === false || r.prof !== prof)) { r.au?.detach?.(); r.au = v2.aura(p, PROF[prof] || prof, 'hint'); r.prof = prof; r.accent = null; }
       const s = layer.state(p)?.slots?.a1, origin = s?.borrowed?.origin || null;
       const accent = origin ? ACCENT[origin] || C.main : null;
       if (accent !== r.accent) { r.au?.setAccents?.(accent ? [accent] : null); r.accent = accent; }

@@ -26,15 +26,33 @@ export function installFx(anime) {
   const zw = zoneWear(anime, { style: ID, name: 'gold', looks: v3Looks([VZ]), attach: v2Attach(fx, { observerVisible: (q) => seen(q) }) });
 
   // ------------------------------------------------------------ the per-wearer aura (synced every frame)
+  // (q14) aura family GEOMETRIC + ATMOSPHERIC light on top of the fx3 'gold' base: a ring of small flat gold diamonds
+  // orbiting at the waist, each turning on its own axis (the facets catching the light), stepping round in eight
+  // hard snaps (straight edges, nothing smooth or smoky), a little gold light under him. Low at rest, up with a move,
+  // up again awakened. Not Vampire's ticking crown over the head, not the Basketball God's lightning.
+  const famOf = (awake) => {
+    const b = v3.profile?.('gold', { awakened: awake });
+    if (!b) return 'gold';
+    return {
+      ...b, id: `${b.id}.q14`,
+      family: [
+        { type: 'geometric', n: awake ? [5, 8] : [3, 6], sides: 4, size: awake ? [0.32, 0.46] : [0.26, 0.36], r: [1.1, awake ? 1.5 : 1.35], h: [0.4, 0.55], rings: 1, spin: awake ? 0.3 : 0.2, step: 8, selfSpin: 1.6, layout: 'orbit', converge: 0.45, lattice: false, fill: 0.55, cols: [C.cream || '#FFF0B5', C.yellow || '#FFD746', C.bronze || '#6D4310'], front: 0.7 },
+        { type: 'atmospheric', mist: null, smoke: null, ghost: null, light: { col: C.gold || '#E4AA24', r: [0.7, 1.1], k: [0.03, awake ? 0.14 : 0.08] }, front: 0 },
+      ],
+      states: { idle: 0.3, walk: 0.45, sprint: 0.8, dribble: 0.6, ability: 0.95, awakened: 0.3 },
+    };
+  };
+  const PROF = { 0: famOf(false), 1: famOf(true) };
   function sync() {
     const all = anime.world?.athletes || [];
     for (const p of all) {
       let r = recs.get(p);
       if (!isGold(p)) { if (r) { r.au?.detach?.(); recs.delete(p); } continue; }
       if (!r) { r = { au: null, runs: new Set(), zone: false, awake: false }; recs.set(p, r); }
-      if (!r.au || r.au.alive === false) { r.au = v3.aura(p, 'gold', 'hint', { observerVisible: (q) => seen(q) }); r.zone = false; r.awake = false; }
       const st = p.anime, awake = !!st?.awaken?.active, zone = !!st?.zone?.active && st.zone.id === VZ;
-      if (awake !== r.awake) { r.au.setAwakened?.(awake); r.awake = awake; }
+      // (the family profile is an object, so the awakened form is a fresh aura on the other profile)
+      if (r.au && r.au.alive !== false && awake !== r.awake) { r.au.detach?.(); r.au = null; }
+      if (!r.au || r.au.alive === false) { r.au = v3.aura(p, PROF[awake ? 1 : 0], 'hint', { observerVisible: (q) => seen(q) }); r.zone = false; r.awake = awake; }
       if (zone !== r.zone) { r.au.setZone?.(zone ? 'gold.vision' : null); r.zone = zone; }
       r.au.setLevel?.(awake ? 'awakened' : r.runs.size || zone ? 'active' : 'hint');
     }
@@ -157,7 +175,7 @@ export function installFx(anime) {
         else if (e.stage === 'control') { cx.impact('chainBeat', cx.at); }
         else if (e.stage === 'beat' && e.ok && e.victim) { cx.impact('react', pt(e.victim), e.victim); sfx('gold.ibBeat', e.victim); }
         else if (e.stage === 'gather') { cx.impact('decisive', cx.at); sfx('gold.gather', p); }
-        else if (e.stage === 'destruction') { cx.impact('decisive', at); try { v3.impactFrame?.(at, p, { id: 'gold' }); } catch { /* */ } sfx('gold.boom', p); }
+        else if (e.stage === 'destruction') { cx.impact('decisive', at); sfx('gold.boom', p); }   // (q14: no flat silhouette frame; the live ult's struck-metal finish is the hit)
         break;
       // -------------------------------------------------- Awakening and the Zone
       case 'awaken':

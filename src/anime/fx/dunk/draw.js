@@ -86,6 +86,22 @@ export function fragShape(c, shape, X, Y, s, rot, hi) {
       if (hi) { c.fillStyle = hi; c.fillRect(Math.round(X), Math.round(Y), 1, 1); }
       break;
     }
+    case SH.KNIFE: {                                                // a long thin blade: a narrow diamond, a lit edge, a dark grip end
+      const l = s * 1.25, w = Math.max(0.8, s * 0.16);
+      const tx = X + ca * l, ty = Y + sa * l, bx = X - ca * l * 0.55, by = Y - sa * l * 0.55;
+      tri(c, tx, ty, X - sa * w, Y + ca * w, X + sa * w, Y - ca * w); tri(c, bx, by, X - sa * w, Y + ca * w, X + sa * w, Y - ca * w);
+      if (hi) { c.fillStyle = hi; line(c, tx, ty, X - sa * w, Y + ca * w, 1); }
+      c.fillStyle = '#1a1410'; line(c, bx, by, bx - ca * s * 0.35, by - sa * s * 0.35, 1);
+      break;
+    }
+    case SH.BLOCK: {                                                // a digital block: axis-aligned square, lit top-left, dark bottom-right
+      const k = Math.max(2, Math.round(s * 0.9)), x0 = Math.round(X - k / 2), y0 = Math.round(Y - k / 2), body = c.fillStyle;
+      c.fillRect(x0, y0, k, k);
+      if (hi) { c.fillStyle = hi; c.fillRect(x0, y0, k, 1); c.fillRect(x0, y0, 1, k); }
+      const ga = c.globalAlpha; c.fillStyle = '#000000'; c.globalAlpha = ga * 0.5; c.fillRect(x0 + 1, y0 + k - 1, k - 1, 1); c.fillRect(x0 + k - 1, y0 + 1, 1, k - 1); c.globalAlpha = ga;
+      c.fillStyle = body;
+      break;
+    }
     case SH.LEAF: {
       const A = [X + ca * s, Y + sa * s], B = [X - ca * s, Y - sa * s], w = Math.max(1, s * 0.45);
       tri(c, A[0], A[1], X - sa * w, Y + ca * w, B[0], B[1]); tri(c, A[0], A[1], X + sa * w, Y - ca * w, B[0], B[1]);

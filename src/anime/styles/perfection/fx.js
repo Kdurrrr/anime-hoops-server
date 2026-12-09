@@ -39,9 +39,13 @@ function profile(awake = false) {
     clocks: { fast: 5, med: 1.2, slow: 0.3, slowDepth: 0.12, expand: 0.03 },
     base: {
       outline: { cols: [C.ink, awake ? C.main : C.deep], thick: [0.2, 0.35], pulse: 1.2, protrude: [1, awake ? 2 : 1], alpha: [0.35, awake ? 0.85 : 0.5], add: false },
-      tongues: [{ variant: 'lick', rate: [0.4, awake ? 4 : 1.5], max: [1, awake ? 3 : 1], len: [0.25, awake ? 0.8 : 0.4], w: [1, 1], life: [0.2, 0.3], cols: awake ? [C.core, C.main, C.gold] : [C.main, C.deep], rise: 0.6, bend: 0.2, spread: 0.6, curl: 0.1, stretch: 0.3, h: [0.3, 1.3], front: 0.3 }],
+      tongues: [],                               // (q14: the shared lick tongue is gone - the geometric family below is his)
       light: { col: awake ? C.main : C.deep, r: [0.6, awake ? 1.5 : 0.9], k: [0.04, awake ? 0.18 : 0.08] },
     },
+    // (q14 aura, fx.md s.18) GEOMETRIC: a flat ring of small triangles round his feet that turns in exact snaps
+    // (clockwork, never smooth; a second ring at the waist when awake) and draws in tight when he acts
+    family: { type: 'geometric', n: [awake ? 6 : 4, awake ? 10 : 6], sides: 3, size: [0.24, awake ? 0.42 : 0.3], r: [1.05, 1.3], h: [0.04, awake ? 0.55 : 0.04], rings: awake ? 2 : 1, spin: 0.25, step: 20, selfSpin: 0, layout: 'orbit', converge: 0.45, lattice: false, fill: 0.4, cols: [C.core, C.main, C.deep], front: 0.5 },
+    states: { idle: 0.3, walk: 0.45, sprint: 0.8, dribble: 0.55 },
     comps: [
       { type: 'emit', def: 'perfection.mote', rate: [0.2, awake ? 4 : 1.2], at: 'feet', clock: 'med' },
       { type: 'ring', period: 1.6, n: 1, r0: 0.6, r1: [0.85, 0.95], w: 0.02, col: awake ? C.pink : C.main, alpha: [0.2, 0.45] },

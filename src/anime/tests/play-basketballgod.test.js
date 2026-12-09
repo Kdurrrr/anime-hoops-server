@@ -229,12 +229,16 @@ export const tests = {
       const none0 = !!pl.protect.has(p, PROT.BLOCK);
       const f = pl.finish.begin(p, { kind: 'dunk' });
       sim.run(0.1, null, NO_STOP);
+      // (q14-protect3, n37: every block refused but the documented counters - Majestic and Lock's Unbreakable)
       const during = !!pl.protect.has(p, PROT.BLOCK), abil = !!pl.protect.has(p, PROT.BLOCK_ABILITY);
+      const D = o.A, q = (x) => pl.contest.preview('block', { defender: D, target: p, ...x }).out;
+      const counters = { ordinary: q({ ability: false }), snatch: q({ ability: true, counter: 'giant.snatch' }), lock: q({ ability: true, counter: 'lock.unbreakable' }), majestic: q({ ability: true, counter: 'king.majestic' }), majesticJump: q({ ability: false, counter: 'king.majestic' }) };
       sim.run(2.5, null, NO_STOP);
       const after = !!pl.protect.has(p, PROT.BLOCK);
       const ok = z.ok && Math.abs(r1 - r0 * ZONE.speed) < 1e-6 && Math.abs(b1 - b0 * ZONE.speed) < 1e-6 && Math.abs(m1 - (m0 + ZONE.range)) < 1e-6
-        && !none0 && (f.ok || f.buffered) && during && !abil && !after;
-      return { ok, z: z.ok ? 'ok' : z.reason, run: [r0, r3(r1)], range: [m0, m1], dunk: f.ok ? 'ok' : f.reason, none0, during, abil, after };
+        && !none0 && (f.ok || f.buffered) && during && abil && !after
+        && counters.ordinary === 'refused' && counters.snatch === 'refused' && counters.lock === 'open' && counters.majestic === 'open' && counters.majesticJump === 'open';
+      return { ok, z: z.ok ? 'ok' : z.reason, run: [r0, r3(r1)], range: [m0, m1], dunk: f.ok ? 'ok' : f.reason, none0, during, abil, after, counters };
     });
   },
   // ---------------------------------------------------------------- determinism, leaks

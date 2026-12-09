@@ -35,6 +35,7 @@ import { playOf, slotId, slotBusy, occupy, release } from './play.js';
 import { unit, D2, angleBetween, aimOf, inPaint, beyondArc, insideArc, defenderInFront } from './court.js';
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
+import { moveBusy } from '../../core/moves.js';
 
 const at = (p) => ({ x: p.pos.x, y: p.pos.y });
 const V = (ctx) => ctx.layer.visibility;
@@ -221,7 +222,7 @@ registerAbility({
   acquire: { window: DRIVE.acquireWindow, reasons: [DRIVE.toast] },
   check(ctx) {
     const p = ctx.p;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     const plan = drivePlan(ctx);
     if (plan.why) return plan.why;              // "Someone must be infront of you!" - nothing is spent
     return slotBusy(ctx);
@@ -355,7 +356,7 @@ registerAbility({
   copy: { ok: false, why: 'a once-per-Awakening team cutscene tied to Phantom\'s Awakening (not in directive 08 §9.12\'s copy list)' },
   check(ctx) {
     const p = ctx.p;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (!inPaint(p, ctx.engine)) return 'not in the paint';
     if (!oopEligible(p, ctx.layer).length && OOP.solo === 'refuse') return 'no teammate';
     return slotBusy(ctx);

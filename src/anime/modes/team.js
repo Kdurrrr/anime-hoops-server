@@ -47,6 +47,7 @@ export const PRESS = { pickUp: 30, spread: 9, cushion: 8 };   // (ft) where a no
 // handler stood 25 ft out, stopping, forever. Over 1.3 so nobody heaves it from anywhere (the buzzer shot)
 export const SOFT_FLOOR = 2;
 export const STUCK_SECS = 12;                           // (s) a loose ball / rebound nobody gets: restart
+const PASS_DEAD = 1.6;                 // (q14) s: an uncaught pass this old and near the floor is a loose ball (team/brain.js passFor's own horizon)
 export const TEAM_COLS = ['#e2483a', '#3a7fe2'];        // home, away (two clear colours; the lead may colour by Style)
 const NAMES = ['Riku', 'Kaito', 'Sora', 'Ren', 'Jin', 'Haru', 'Nao', 'Yuki', 'Taro', 'Kenji', 'Shun', 'Daichi', 'Akira', 'Hiro', 'Takumi', 'Sho'];
 const POS = { 2: ['PG', 'SF'], 3: ['PG', 'SG', 'PF'] };
@@ -117,6 +118,18 @@ export class AnimeTeamGame extends TeamGame {
     if (this.state === 'over' || this.state === 'pre') return;
     // the soft shot clock: the AI still feels it run down, nobody is ever called for it
     if (this.shotClock < SOFT_FLOOR) this.shotClock = SOFT_FLOOR;
+    // (q14) a pass that went nowhere - tipped short, deflected, never caught - is a loose ball. The engine's game only
+    // calls a ball loose when it is knocked out of someone's hands, so an uncaught pass lying on the floor stayed 'live'
+    // with nobody on it (its brains chase loose balls and rebounds only): 40 s with all four standing (qa.mixedTeams #45)
+    if (this.state === 'live' && !this.holder) {
+      const b = this.world.balls.find((q) => q.scene === this.scene && !q.heldBy && q.why === 'pass');
+      if (b && (b.age ?? 0) > PASS_DEAD && b.z < 3) {
+        const last = (b.lastTouch || b.by)?.rec;
+        b.why = 'loose'; b.passTo = null;
+        this.looseFrom = { team: last ? last.team : this.off ?? 0, who: last || null, why: 'pass went nowhere', t: this.time };
+        this.setState('loose', 'pass went nowhere');
+      }
+    }
     // a loose ball or a rebound nobody comes up with (stuck in a corner, everybody down): the team that didn't touch
     // it last takes it out where it is
     const free = (this.state === 'loose' || this.state === 'rebound') && !this.holder;

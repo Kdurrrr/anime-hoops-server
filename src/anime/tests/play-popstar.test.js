@@ -6,6 +6,7 @@
 // dunk is knocked down and the dunk counts), a determinism hash and the no-leak checks. Every sim test watches the
 // ball's integrity.
 import { makeSim } from './harness.js';
+import { probeAt, refusedOrPunish } from './q14-probe.js';
 import { EV, ACT, CAUSE } from '../play/contracts.js';
 import { rimOf } from '../play/shoot.js';
 import { ScriptedController } from '../../control/scripted.js';
@@ -190,6 +191,20 @@ export const tests = {
       const st = stages(ev, 'popstar:guitarSlam');
       const ok = aw.ok && nearR === SLAM.toast && r.ok && pts === 2 && ['strum', 'leap', 'takeoff', 'rim', 'score'].every((x) => st.includes(x)) && (left === 0 || left == null) && G.ok();
       return { ok, aw: aw.ok || aw.reason, nearR, r: r.ok || r.reason, pts, st, left, guard: G.brief() };
+    });
+  },
+  // q14-protect3 (n28): the leap of light commits at the landing - its dunk refuses ordinary blocks and steals; an
+  // ability block (a special counter) still meets it
+  async guitarSlamProtected() {
+    return team({ ball: false, at: { d: 30, s: 0 } }, async (o) => {
+      const { sim, p, L, G } = o;
+      const aw = awakenThenBall(o, { d: 20, s: 2 });
+      const q = o.pos({ d: 58, s: 2 }); place(sim, p, q.x, q.y, Math.atan2(o.c.y - q.y, o.c.x - q.x)); sim.run(0.05, null, NO_STOP);
+      const pr = probeAt(sim, p, o.opps[0]);
+      const r = L.activate(p, 'a1');
+      sim.run(4, null, NO_STOP); pr.off();
+      const ok = aw.ok && r.ok && pr.seen && pr.ordinaryBlock === 'refused' && refusedOrPunish(pr.ordinarySteal) && pr.abilityBlock === 'open' && G.ok();
+      return { ok, aw: aw.ok || aw.reason, r: r.ok || r.reason, probe: pr, guard: G.brief() };
     });
   },
   // ---------------------------------------------------------------- awakened B: BEAM - once; everyone down; speed

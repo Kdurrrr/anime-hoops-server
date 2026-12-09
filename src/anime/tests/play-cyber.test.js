@@ -9,6 +9,7 @@
 // moves refuse 'not awakened') and the no-leak sweep. Every test guards the ball's integrity.
 //   node tools/anime-test.mjs play-cyber
 import { makeSim } from './harness.js';
+import { probeAt, refusedOrPunish } from './q14-probe.js';
 import { ACT, EV } from '../play/contracts.js';
 import { cooldownKey } from '../core/ability.js';
 import '../core/test-style.js';
@@ -266,6 +267,22 @@ export const tests = {
     });
   },
   // a teammate holds it near his rim: the ball taken, the dash past the frozen defenders, the dunk (it scores); time back
+  // q14-protect3 (n27 / n42): with the ball, the cast before the freeze refuses ordinary and ability steals (an
+  // unfrozen defender stole at 0.17 s), and the dash-and-dunk refuses ordinary blocks; ability blocks still meet it
+  async hyperProtected() {
+    return court({ at: { d: 26, s: 0 }, others: [{ name: 'Mate', d: 22, s: -10, team: 0, ball: true }, { name: 'Def', d: 12, s: 0 }] }, (o) => {
+      o.run(AWAKEN.noBallFor + 0.1);
+      const aw = awaken(o); o.run(0.1);
+      o.pl.ball.transfer(o.Mate, o.p, 'handoff', { teammate: true, force: true }); o.run(0.05);
+      const pr = probeAt(o.sim, o.p, o.Def);
+      const r = o.L.activate(o.p, 'a3', {});
+      o.run(0.1);
+      const cast = { held: !!o.p.ball, steal: o.pl.contest.preview('steal', { defender: o.Def, target: o.p }).out, ability: o.pl.contest.preview('steal', { defender: o.Def, target: o.p, ability: true }).out };
+      o.run(HYPER.cast + HYPER.freeze + 1.2); pr.off();
+      const ok = aw?.ok && r.ok && cast.held && cast.steal === 'refused' && cast.ability === 'refused' && pr.seen && pr.ordinaryBlock === 'refused' && refusedOrPunish(pr.ordinarySteal) && pr.abilityBlock === 'open' && o.G.ok();
+      return { ok, aw: aw?.ok || aw?.reason, r: r.ok || r.reason, cast, probe: pr, G: o.G.brief() };
+    });
+  },
   async hyperDunk() {
     return court({ at: { d: 26, s: 0 }, others: [{ name: 'Mate', d: 22, s: -10, team: 0, ball: true }, { name: 'Def', d: 12, s: 0 }] }, (o) => {
       o.run(AWAKEN.noBallFor + 0.1);

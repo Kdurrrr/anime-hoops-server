@@ -110,7 +110,7 @@ export const METEOR = {
   points: 2,             // observed: 0-10 -> 0-12 (kRB5wUYMEiQ 2:19) - a dunk's 2 through the shared scoring
   toast: 'Must be inside the 3-point line!',   // adaptation (the 2-point area: community "2-point area")
   minDepth: 3,           // adaptation: ft in front of the rim plane (a throw from behind the glass can't hit its face)
-  minD: 5,               // adaptation: ft from the rim (too close: nothing to throw against)
+  minD: 2.5,             // adaptation: ft from the rim (too close: nothing to throw against) (request 14: our own "too close" cut to the rim itself)
   windup: 0.22,          // adaptation: s - the ball gathers white-orange energy
   throwT: 0.1,           // adaptation: s - the release
   aimZ: 12,              // estimate: ft - the glass face above the rim (board 9.5-13.5 ft, hoop.js)
@@ -136,7 +136,7 @@ export const SELFOOP = {
   toast: 'Must be outside the 3-point line!',  // adaptation
   farToast: 'Too far away from hoop!',         // official text, borrowed from Ace's Missile refusal (research s.3); the
                                                //   Self-oop's own range toast is unknown
-  maxD: 33,              // estimate: ~10 ft past the arc (a "longer approach", not a half-court move)
+  maxD: 36,              // estimate: ~10 ft past the arc (a "longer approach", not a half-court move) (request 14: widened - an estimate band, not the reference)
   // observed: +2 from around the 3-point line (0-12 -> 0-14 at 2:22): a dunk is 2, never 3 for the start spot
   points: 2,
   windup: 0.18,          // adaptation

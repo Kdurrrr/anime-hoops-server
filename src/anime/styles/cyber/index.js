@@ -31,6 +31,7 @@ import { registerAbility, registerSharedCooldown } from '../../core/ability.js';
 import { ACT, EV, PROT, PROT_KIND, STEAL_OUT, CAUSE } from '../../play/contracts.js';
 import { GUARD_CATS } from '../../play/guard.js';
 import { rimOf, faceBody, solveFlight } from '../../play/shoot.js';
+import { ORDINARY_FINISH, protectFinish } from '../../play/finish.js';
 import { G } from '../../../mathx.js';
 import { registerLiveScript } from '../../live/scripts/index.js';
 import { ID, IDS, LIMBS, isArm, PALETTE, TOAST, PSY, IMPLANT, PROJ, DASH, TRY, MINE, AWAKEN, MOON, HYPER, ZONE, STATUS, RNG } from './config.js';
@@ -39,13 +40,14 @@ import { unit, D2, at, moveDir, seen } from './court.js';
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
 import LIVE from './live.js';
+import { moveBusy } from '../../core/moves.js';
 
 registerLiveScript(LIVE, [IDS.cine]);
 registerSharedCooldown({ id: 'cyber.launch', abilities: [IDS.projectile, IDS.dashThrough] });
 
 const tick = (L) => Math.round(L.now() * 60);
 const validOpp = (L, p, q) => !!q && q !== p && q.anime?.layer === L && L.engine.inPlay(q) && !L.engine.sameTeam(p, q);
-const busyMove = (p) => !!(p.move && !p.move.dribble);
+const busyMove = (p) => moveBusy(p);   // (request 14 F-G: core/moves.js)
 const stopDash = (D, k = 'dash', why = 'stop') => { const h = D[k]; if (h && !h.done) h.stop?.(why); D[k] = null; };
 const on = (ctx, ev, fn) => { const off = ctx.bus.on(ev, fn); ctx.onEnd(off); return off; };
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -532,7 +534,9 @@ function hyperDunk(ctx) {
   if (D.dunked) return;
   D.dunked = true;
   stopDash(D, 'dash', 'dunk');
-  const r = p.ball ? pl.finish.alleyOop(p, { ability: true, kind: 'dunk', rise: HYPER.dunkRise, hang: HYPER.hang, args: { oop: false, force: true, pose: 'dunkTwoHand' } }) : { ok: false, reason: 'no ball' };
+  // (q14-protect3: the awakened dash-and-dunk is committed - an opponent the freeze missed can't block or steal it with
+  // ordinary defence; ability counters still meet it)
+  const r = p.ball ? pl.finish.alleyOop(p, { ability: true, kind: 'dunk', rise: HYPER.dunkRise, hang: HYPER.hang, args: { oop: false, force: true, pose: 'dunkTwoHand' }, protect: protectFinish(ORDINARY_FINISH) }) : { ok: false, reason: 'no ball' };
   D.dunk = { ok: !!(r?.ok || r?.buffered), reason: r?.reason ?? null };
   ctx.emit('cyber:hyper', { stage: D.dunk.ok ? 'dunk' : 'kept', at: at(p), why: D.dunk.reason });
 }
@@ -555,8 +559,14 @@ registerAbility({
     return null;
   },
   start(ctx) {
-    const p = ctx.p, D = ctx.data;
+    const p = ctx.p, D = ctx.data, pl = playOf(ctx.layer);
     D.v = hyperVariant(ctx.layer, p);
+    // (q14-protect3, n42: the cast is the start of a committed awakened move - before the freeze lands at 'think' an
+    // ordinary or ability steal can't take the ball out of it; the windows go with the run)
+    const src = `${IDS.hyperthought}#prot`;
+    pl.protect.open(p, PROT.STEAL, { dur: HYPER.cast + 0.05, source: src });
+    pl.protect.open(p, PROT.STEAL_ABILITY, { dur: HYPER.cast + 0.05, source: src });
+    ctx.onEnd(() => pl.protect.closeSource(p, src, 'hyperthought end'));
     ctx.emit('cyber:hyper', { stage: 'cast', at: at(p), kind: D.v.kind });
   },
   resolve(ctx) {
@@ -583,6 +593,9 @@ registerAbility({
       const h = E.attackHoop(p), c = rimOf(h), u = unit(p.pos.x - c.x, p.pos.y - c.y), spot = E.clampToBounds(c.x + u.x * HYPER.dunkFrom, c.y + u.y * HYPER.dunkFrom, 2);
       const R = pl.reserve.take({ by: p, who: [p], ball: true, kind: IDS.hyperthought, prio: 3, allow: [ACT.DUNK, ACT.JUMP, ACT.LAYUP], allowAbilities: [IDS.hyperthought], cancelOn: ['leave', 'dead'], dur: HYPER.freeze });
       if (R.ok) { D.R = R.R; ctx.onEnd(() => { if (D.R?.state === 'live') D.R.end('end'); }); }
+      // (the dash to the dunk spot: the ball can't be stolen off it; the dunk carries its own windows - hyperDunk)
+      pl.protect.open(p, PROT.STEAL, { dur: HYPER.freeze, source: `${IDS.hyperthought}#prot` });
+      pl.protect.open(p, PROT.STEAL_ABILITY, { dur: HYPER.freeze, source: `${IDS.hyperthought}#prot` });
       const d = D2(p.pos, spot);
       if (d > 0.8) { const m = pl.move.dash(p, { to: spot, dist: d, speed: HYPER.dashSpeed, ball: 'carry', face: Math.atan2(-u.y, -u.x) }); D.dash = m?.ok ? m.handle : null; }
       D.spot = spot;

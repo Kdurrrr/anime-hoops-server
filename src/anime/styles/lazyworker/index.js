@@ -29,6 +29,7 @@ import { trapSpot, catchSpot, nextSpot, ballAfter } from './targets.js';
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
 import LIVE from './live.js';
+import { moveBusy } from '../../core/moves.js';
 
 const at = (p) => ({ x: p.pos.x, y: p.pos.y, z: p.z || 0 });
 const bat = (b) => (b ? { x: b.x, y: b.y, z: b.z ?? 0 } : null);
@@ -115,6 +116,7 @@ registerAbility({
   phases: [['pounce', TRAP.pounce], ['grab', TRAP.grab], ['shot', 2.4]],
   commitAt: 'pounce', resolveAt: { phase: 'shot', at: 0 },
   cancelOn: ['stun', 'dead'],
+  window: { dur: TRAP.openWindow, reasons: [TRAP.toastAir] },   // (request 14 F-D: a reactive window - core/ability.js stepWatch)
   whiff: { cooldown: TRAP.whiffCd },
   interruptible: true,
   copy: { ok: true, why: 'works alone: a lunge at a flying ball and a quick shot' },
@@ -183,7 +185,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEED_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     const S = catchSpot(p, ctx.engine);
     if (S.why) return S.why;
     return slotBusy(ctx);

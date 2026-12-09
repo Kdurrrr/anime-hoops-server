@@ -118,19 +118,24 @@ export const tests = {
       const st = L.abilities.stateOf(p, getAbility('chrollo.creatorsDribble'));
       const ch1 = st.charges;
       sim.run(DRIB.stun + 0.3, null, NO_STOP);
-      // the second: nobody near -> refused, the use kept
+      // the second: nobody near -> it still runs (request 14 n89: a dribble move needs nobody) and stuns nobody
       o.put(p, { d: 30, s: 18 }); o.put(A, { d: 10, s: -15 }); o.put(B, { d: 8, s: 15 }); sim.run(0.05, null, NO_STOP);
+      const nf = ev.of('chrollo:stun', (e) => e.stage === 'hit').length;
       const far = act(o, 'a1', {});
+      sim.run(DRIB.fwdT + DRIB.sideT + 0.1, null, NO_STOP);
+      const farHits = ev.of('chrollo:stun', (e) => e.stage === 'hit').length - nf;
+      // (the second use again, for the next case)
+      st.charges = 1;
       // one near -> only him
-      o.put(A, { d: 26, s: 18 }); o.put(B, { d: 25, s: 14 }); sim.run(0.05, null, NO_STOP);
+      o.put(p, { d: 30, s: 18 }); o.put(A, { d: 26, s: 18 }); o.put(B, { d: 25, s: 14 }); sim.run(0.05, null, NO_STOP);
       const n0 = ev.of('chrollo:stun', (e) => e.stage === 'hit').length;
       const r2 = act(o, 'a1', {});
       sim.run(DRIB.fwdT + DRIB.sideT + 0.1, null, NO_STOP);
       ev.off();
       const n2 = ev.of('chrollo:stun', (e) => e.stage === 'hit').length - n0;
       const ok = r1.ok && iframe && moved > DRIB.fwd * 0.8 && stunned1.length === 2 && stunned1.includes('A') && stunned1.includes('B') && ch1 === 1
-        && !far.ok && far.reason === DRIB.near && r2.ok && n2 === 1 && st.charges === 0 && ev.of('chrollo:drib', (e) => e.stage === 'side').length === 2 && o.leaks().length === 0 && G.ok();
-      return { ok, r1: r1.ok ? 'ok' : r1.reason, iframe, moved: r3(moved), stunned1, ch1, far: far.reason, r2: r2.ok ? 'ok' : r2.reason, n2, charges: st.charges, leaks: o.leaks() };
+        && far.ok && farHits === 0 && r2.ok && n2 === 1 && st.charges === 0 && ev.of('chrollo:drib', (e) => e.stage === 'side').length === 3 && o.leaks().length === 0 && G.ok();
+      return { ok, r1: r1.ok ? 'ok' : r1.reason, iframe, moved: r3(moved), stunned1, ch1, far: far.ok ? 'ok' : far.reason, farHits, r2: r2.ok ? 'ok' : r2.reason, n2, charges: st.charges, leaks: o.leaks() };
     });
   },
   // ---------------------------------------------------------------- Creator's Cut -> Cut Back
@@ -194,7 +199,7 @@ export const tests = {
   async interceptPass() {
     return court({ ball: false, at: { d: 22, s: 0 }, others: [{ name: 'A', d: 20, s: -14 }, { name: 'B', d: 20, s: 14 }] }, async (o) => {
       const { sim, p, pl, A, B, G } = o;
-      const none = act(o, 'a2', {});
+      const none = act(o, 'a2', { noWindow: true });       // (request 14: without noWindow it opens a window)
       pl.ball.restart(A, { why: 'test' }); sim.run(0.05, null, NO_STOP);
       const T = pl.pass.throw(A, { to: B });
       sim.run(0.1, null, NO_STOP);

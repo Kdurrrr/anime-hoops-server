@@ -16,6 +16,8 @@ import { zoneWear } from '../../fx/zonewear.js';
 import { definePose, pose, posing, H } from '../../anim/pose.js';
 import { ID, IDS, PALETTE as C, LEG, WORLD, AWAKEN, STATUS } from './config.js';
 import { playOf } from './play.js';
+import { registerUlt } from '../../live/ult.js';
+import { ULT_KIT } from './live.js';
 
 const TAU = Math.PI * 2, CHEST = 2.6, LEG_FIRE = 0.22;
 const W2S = (x, y, z = 0) => ({ x: Math.round(x * PPF), y: Math.round((y - z * HZ) * PPF) });
@@ -103,13 +105,17 @@ function profile(awake = false) {
         : { cols: [C.black, C.deep, C.green], thick: [0.3, 0.6], pulse: 1.1, protrude: [1, 2], alpha: [0.45, 0.95], add: false },
       light: { col: awake ? C.lime : C.green, r: [1, 1.5 * k], k: [0.05, 0.2] },
     },
-    comps: [
-      { type: 'emit', def: awake ? 'scarymonster.gold' : 'scarymonster.mote', rate: [1, 5 * k], at: 'ring', r: 0.9, z: [0.1, 1.2], clock: 'fast' },
-      { type: 'ring', period: awake ? 0.8 : 1.4, n: 1, r0: 0.6, r1: [1.0, 1.3], w: 0.04, col: awake ? C.green : C.deep, alpha: [0.25, 0.55] },
+    // (q14) aura families ORGANIC + ATMOSPHERIC: THE COLD-BLOODED BODY. Short tapering ridge spines rooted along his
+    // spine (organic, low and swept back, slow), a humid green haze that clings to his feet and trails his motion
+    // (atmospheric mist); awakened the spines grow longer and the haze thickens (his real tail is drawn by the form
+    // hook below). Never a creature, a head or a face. The trail is a heavy dithered smear, not the shared thread.
+    family: [
+      { type: 'organic', n: awake ? [3, 4] : [2, 3], roots: 'spine', len: awake ? [0.45, 0.8] : [0.3, 0.55], thick: [3, 1], segs: 5, sway: 0.25, swayFreq: 0.5, cycle: [1.8, 2.8], extend: 0.3, retract: 0.2, tension: 0.8, curl: 0.3, up: 1.0, tip: 'point', lag: 1.3, cols: [C.lime, C.green, C.black], front: 0.3 },
+      { type: 'atmospheric', mist: { n: awake ? [3, 6] : [2, 4], r: [0.6, 1.1], spread: 1.0, col: awake ? '#1c3a1c' : '#142a14', density: [0.2, awake ? 0.45 : 0.32], drift: 0.6, life: [1.0, 1.8], h: 0.08 }, smoke: null, light: { col: C.green, r: [0.7, 1.2], k: [0.03, awake ? 0.12 : 0.07] }, ghost: null, front: 0.4 },
     ],
-    trail: { style: 'thread', joint: 'body', cols: awake ? [C.lime, C.green, C.gold] : [C.green, C.deep, C.black], core: awake ? HOT : C.green, width: 0.16, life: 0.25, minSpeed: 6, maxSpeed: 16, k: [0.2, 1] },
-    motion: { accel: { thr: 22, every: 0.12, acts: [{ v: awake ? 'scarymonster.ghostG' : 'scarymonster.ghost', n: 1 }, { v: 'scarymonster.dust', n: 2 }] } },
-    react: { footPlant: [{ v: awake ? 'scarymonster.dust' : 'scarymonster.mote', n: 2, z: 0.1 }] },
+    states: { idle: 0.25, walk: 0.45, sprint: 0.9, dribble: 0.6, ability: 0.95, awakened: 0.35 },
+    comps: [],
+    trail: { style: 'smear', joint: 'body', cols: awake ? [C.lime, C.green, C.deep] : [C.green, C.deep, C.black], core: awake ? HOT : C.green, width: 0.2, life: 0.22, minSpeed: 7, maxSpeed: 16, k: [0.2, 0.9] },
     impacts: IMPACTS,
   };
 }
@@ -129,6 +135,9 @@ export function installFx(anime) {
   const fx = anime.fx, layer = anime.layer, v2 = fx?.v2, v3 = fx?.v3;
   if (!fx || !layer || !v2) return null;
   defineAll();
+  // (q14) his live ultimate overlay (live.js ULT_KIT): registered here, the page only
+  let ultOff = null;
+  try { ultOff = registerUlt(ID, ULT_KIT); } catch (e) { layer.report?.(e, 'scarymonster ult'); }
   const PROFS = { base: profile(false), awake: profile(true) }, PROFZ = zoneProfile();
   const Vis = layer.visibility;
   const seen = (p) => !p || !Vis?.view ? true : Vis.view(p) > 0.01;
@@ -446,6 +455,6 @@ export function installFx(anime) {
 
   return {
     zones: zw,
-    off: () => { offCue?.(); offBus?.(); for (const r of recs.values()) { r.au?.detach?.(); r.z?.detach?.(); r.prowl?.stop?.(); } recs.clear(); zw?.off(); for (const tr of trails) tr?.stop?.(); trails.clear(); marks.length = 0; world = null; },
+    off: () => { ultOff?.(); offCue?.(); offBus?.(); for (const r of recs.values()) { r.au?.detach?.(); r.z?.detach?.(); r.prowl?.stop?.(); } recs.clear(); zw?.off(); for (const tr of trails) tr?.stop?.(); trails.clear(); marks.length = 0; world = null; },
   };
 }

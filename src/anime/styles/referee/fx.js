@@ -9,6 +9,8 @@
 import { PPF, HZ } from '../../../config.js';
 import { ID, PALETTE as C, FOUL, TECH } from './config.js';
 import { defineV } from '../../fx/prims.js';
+import { registerUlt } from '../../live/ult.js';
+import { ULT_KIT } from './ult.js';
 
 const TAU = Math.PI * 2, HAND = 1.9, HEAD = 3.4, CHEST = 2.6;
 const W2S = (x, y, z = 0) => ({ x: Math.round(x * PPF), y: Math.round((y - z * HZ) * PPF) });
@@ -37,28 +39,34 @@ function defineAll() {
 
 // the aura on every REFEREE wearer: a black disc with a thin white edge, a few silver-gold motes; the awakened form adds
 // a slow white ring (formal, restrained: no flames)
+// (q14 aura, fx.md s.18) SPATIAL, but ruled: no tears in space - the court's own LINES. Thin square boundary frames
+// (4 sides, white / black / silver) turning slowly round him like a court drawn and redrawn, no seams, no refraction;
+// and grey REPLAY STILLS (an atmospheric ghost on a steady clock, not a smear) left behind when he moves, as if every
+// step of his were being reviewed. Quiet standing (one faint frame), crisp on the sprint, two frames awakened. The
+// shared flame tongue, the pressure disc and the ring are gone; the white-black foot blade stays.
 function auraProfile(awake) {
   const P = {
     id: awake ? 'referee.awake' : 'referee', blend: 3, restrain: 1.9, style: 'referee', palette: C, awakened: awake,
     clocks: { fast: 6, med: 1.0, slow: 0.1, slowDepth: 0.12, expand: 0.05 },
     base: {
-      outline: { cols: [C.black, '#ffffff'], thick: [0.2, awake ? 0.65 : 0.4], pulse: 0.5, protrude: [1, awake ? 3 : 2], alpha: [0.5, 1], add: true },
-      tongues: [{ variant: 'flame', rate: [0, awake ? 4 : 2], max: [1, 2], len: [0.4, awake ? 1.1 : 0.8], w: [1, 2], life: [0.2, 0.32], cols: ['#ffffff', C.silver, C.gold], rise: 1, bend: 0.2, spread: 0.4, curl: 0.1, stretch: 0.4, h: [0.3, 0.9], front: 0.45 }],
-      light: { col: '#ffffff', r: [1, 1.6], k: [0.06, 0.2] },
+      outline: { cols: [C.black, '#ffffff'], thick: [0.2, awake ? 0.5 : 0.35], pulse: 0.5, protrude: [1, awake ? 2 : 1], alpha: [0.4, awake ? 0.9 : 0.65], add: false },
+      tongues: [],
+      light: { col: '#ffffff', r: [0.7, awake ? 1.3 : 1.0], k: [0.04, awake ? 0.14 : 0.08] },
     },
+    family: [
+      { type: 'spatial', seams: 0, seamLen: [0.5, 0.8], curve: 0, life: [0.5, 0.8], r: [0.8, awake ? 1.15 : 1.0], h: [0.05, awake ? 1.6 : 1.1], open: 1, refract: 0, layers: awake ? [1, 2] : [1, 1], sides: 4, spin: 0.08, fill: 0, compress: 0.05, cols: ['#ffffff', C.black, C.silver], front: 0.5 },
+      { type: 'atmospheric', mist: null, smoke: null, light: null, ghost: { col: '#9a9a9e', every: awake ? 0.16 : 0.24, life: 0.36, alpha: awake ? 0.42 : 0.3, minSpeed: awake ? 6 : 8 }, front: 0.3 },
+    ],
+    states: { idle: 0.25, walk: 0.4, sprint: 0.85, dribble: 0.6, ability: 0.55, awakened: 0.2 },
+    bendGain: 0.6,                               // an official: it barely leans
     comps: [
-      { type: 'pressureDisc', r: [0.6, 0.85], col: C.black, col2: C.steel, density: [0.3, 0.5] },
-      { type: 'emit', def: 'referee.mote', rate: [1, 5], at: 'body', clock: 'med' },
+      { type: 'emit', def: 'referee.mote', rate: [0.5, awake ? 3 : 2], at: 'body', clock: 'med' },
     ],
     trail: { style: 'blade', joint: 'feet', cols: ['#ffffff', C.silver, C.black], core: '#ffffff', width: 0.13, life: 0.22, minSpeed: 6, maxSpeed: 15, k: [0.3, 1] },
     motion: { tear: { thr: 2.6, minSpeed: 8, every: 0.2, acts: [{ v: 'referee.ghost', n: 1 }] } },
     react: { takeoff: [{ v: 'referee.floor', scale: 0.8 }], land: [{ v: 'referee.contact', n: 1 }, { v: 'referee.dust', n: 2 }] },
     impacts: {},
   };
-  if (awake) P.comps.push(
-    { type: 'emit', def: 'referee.spark', rate: [1, 2], at: 'body', clock: 'med' },
-    { type: 'ring', period: 1.6, n: 1, r0: 0.6, r1: [1.1, 1.4], w: 0.03, col: '#ffffff', alpha: [0.3, 0.5] },
-  );
   return P;
 }
 
@@ -363,6 +371,9 @@ export function installFx(anime) {
     on('play:pass.catch', () => { if (trails.size) stopTrails(); }),
   ];
   sync();
-  return { recs, spheres, books, benches, off: () => { offCues(); for (const o of offs) o(); for (const p of [...ghosts.keys()]) ghostOff(p); stopTrails(); spheres.clear(); books.length = 0; benches.length = 0; } };
+  // (q14) his live ultimate overlay (ult.js): registered here, the page only
+  let ultOff = null;
+  try { ultOff = registerUlt(ID, ULT_KIT); } catch (e) { layer.report?.(e, 'referee ult'); }
+  return { recs, spheres, books, benches, off: () => { offCues(); ultOff?.(); for (const o of offs) o(); for (const p of [...ghosts.keys()]) ghostOff(p); stopTrails(); spheres.clear(); books.length = 0; benches.length = 0; } };
 }
 void HAND;

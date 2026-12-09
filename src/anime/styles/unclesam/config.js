@@ -39,8 +39,8 @@ export const DECL = {
 // ---------------------------------------------------------------- C (pair): EAGLE DRIVE
 export const EAGLE = {
   toast: 'Must be near the three-point line!',   // adaptation (community: "Can only be used near the 3-point line")
-  minD: 18,              // estimate: ft from the rim - "near the 3-point line" (the arc 23.75 ft)
-  maxD: 31,              // estimate: ft - a step and a half behind it
+  minD: 16,              // estimate: ft from the rim - "near the 3-point line" (the arc 23.75 ft) (request 14: widened - an estimate band, not the reference)
+  maxD: 33,              // estimate: ft - a step and a half behind it (request 14: widened - an estimate band, not the reference)
   gather: 0.22,          // adaptation: s - the gather while the wings of light open
   glide: 0.5,            // adaptation: s - carried toward the rim, low over the floor
   runTo: 7,              // adaptation: ft from the rim the glide ends (the dunk's own rise does the rest)
@@ -54,7 +54,7 @@ export const EAGLE = {
 export const STAR = {
   toastSide: 'Wrong side of court!',   // adaptation (community: "Can only be used on your opponent's side")
   toastClose: 'Too close to hoop!',    // adaptation (community: "a half-court shot, or near the 3-point line")
-  minD: 18,              // estimate: ft - "near the 3-point line" or further
+  minD: 15,              // estimate: ft - "near the 3-point line" or further (request 14: widened - an estimate band, not the reference)
   maxD: 47,              // estimate: ft - "half-court shot": half court ~41 ft, a few ft past it
   brace: 0.5,            // adaptation: s - the launcher appears, the ball goes in, he braces and leans back (the blockable moment)
   recoil: 0.3,           // adaptation: s - the recoil after the release

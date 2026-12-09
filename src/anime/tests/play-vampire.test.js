@@ -94,7 +94,7 @@ export const tests = {
   async skipRefusals() {
     const front = await court({ ball: true, others: [{ name: 'Def', d: 40, s: 20 }] }, (o) => ({ why: o.L.check(o.p, 'a1', {}).reason, cd: cd(o.p, IDS.timeSkipDribble) }));
     const noBall = await court({ others: [{ name: 'Def', d: 24, s: 0 }] }, (o) => slotId(o, 'a1'));
-    const ok = front.why === TOAST.front && front.cd === 0 && noBall === IDS.timeSkipDash;
+    const ok = front.why == null && front.cd === 0      // (request 14 F-C: nobody in front -> a skip into open space) && noBall === IDS.timeSkipDash;
     return { ok, front, noBall };
   },
 
@@ -200,6 +200,21 @@ export const tests = {
     });
   },
 
+  // q14-protect3 (n48): the windup dribble refuses an unfrozen defender's ordinary and ability steal (one stole at
+  // 0.17 s before time stopped)
+  async timeStopWindupSteal() {
+    return court({ ball: true, others: [{ name: 'Def', d: 26, s: 0 }, { name: 'Mate', d: 34, s: -14, team: 0 }] }, (o) => {
+      o.pl.ball.transfer(o.p, o.Mate, 'catch', { force: true, anyPhase: true, teammate: true });
+      awaken(o); o.run(0.1);
+      o.pl.ball.transfer(o.Mate, o.p, 'catch', { force: true, anyPhase: true, teammate: true }); o.run(0.1);
+      const r = o.L.activate(o.p, 'a2', {});
+      o.run(Math.min(0.15, STOP.dribble * 0.5));
+      const w = { held: !!o.p.ball, steal: o.pl.contest.preview('steal', { defender: o.Def, target: o.p }).out, ability: o.pl.contest.preview('steal', { defender: o.Def, target: o.p, ability: true }).out };
+      o.run(STOP.dribble + STOP.dur + STOP.restore + 0.3);
+      const ok = r.ok && w.held && w.steal === 'refused' && w.ability === 'refused' && o.G.ok();
+      return { ok, r: r.ok || r.reason, windup: w, G: o.G.brief() };
+    });
+  },
   // ---------------------------------------------------------------- the Zone: VAMPIRIC
   // Time Skip Dribble cools ZONE.cdMul faster; a steal adds run speed, capped at ZONE.stacks; an ankle break of his
   // ends at ZONE.ankleMul of its time
@@ -210,7 +225,8 @@ export const tests = {
       const cdz = cd(o.p, IDS.timeSkipDribble);
       const runs = [];
       for (let i = 0; i < ZONE.stacks + 1; i++) {
-        o.pl.ball.transfer(o.p, o.Def, 'catch', { force: true, anyPhase: true }); o.run(0.05);
+        // (staging: the ball handed to Def past his dribble's ability-steal frames - a decided move, q14-protect3 n13)
+        o.pl.ball.transfer(o.p, o.Def, 'catch', { force: true, anyPhase: true, contest: { out: 'open' } }); o.run(0.05);
         o.pl.ball.transfer(o.Def, o.p, 'steal', { force: true, anyPhase: true }); o.run(0.05);
         { const c = mine(o, o.p).find((m) => m.family === STATUS.zoneRun)?.caps || {}; runs.push((c['move.run'] || c['pp.move.run'])?.mul ?? 1); }
       }

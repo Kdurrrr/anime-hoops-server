@@ -104,6 +104,20 @@ export const tests = {
       return { ok, r: r.ok ? 'ok' : r.reason, free, stunned: thr?.stunned, aStun, stages: st, holder: o.holder(), pD: r3(o.rimD(p)), aD: r3(o.rimD(A)), leaks: o.leaks(), guard: G.brief() };
     });
   },
+  // q14-protect4: the move ends when he has the ball back - the run used to hold its 1.4 s 'open' phase (the
+  // uncollected ball's) around a ball already in ordinary play, so a steal 0.8 s after the catch counted as "during it"
+  async nutmegEndsAtCatch() {
+    return court({ at: { d: 22, s: 0 }, others: [{ name: 'A', d: 17, s: 0 }] }, async (o) => {
+      const { sim, p, G } = o;
+      const ev = listen(sim, ['playmaker:nutmeg', 'ability:end']);
+      const r = act(o, 'a1', {});
+      sim.run(NUTMEG.low + NUTMEG.throw + NUTMEG.around + NUTMEG.open + 0.3, null, NO_STOP);
+      ev.off();
+      const c = ev.of('playmaker:nutmeg', (e) => e.stage === 'catch')[0], end = ev.of('ability:end', (e) => e.who === p && e.ab?.id === 'playmaker.nutmeg')[0];
+      const ok = r.ok && !!c && !!end && end.t - c.t < 0.1 && end.t - c.t >= 0 && o.holder() === p.name && o.leaks().length === 0 && G.ok();
+      return { ok, r: r.ok ? 'ok' : r.reason, catchT: r3(c?.t), endT: r3(end?.t), why: end?.why, holder: o.holder(), leaks: o.leaks() };
+    });
+  },
   // nobody in front: refused with the game's toast, the ball stays in his hands
   async nutmegRefused() {
     return court({ at: { d: 22, s: 0 }, others: [{ name: 'A', d: 30, s: 12 }] }, async (o) => {

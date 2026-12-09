@@ -17,6 +17,8 @@ import { defineMat } from '../../fx/materials.js';
 import { zoneWear } from '../../fx/zonewear.js';
 import { definePose, pose, H } from '../../anim/pose.js';
 import { ID, IDS, PALETTE as C, ZONE } from './config.js';
+import { registerUlt } from '../../live/ult.js';
+import { ULT_KIT } from './live.js';
 
 const TAU = Math.PI * 2, CHEST = 2.6;
 const W2S = (x, y, z = 0) => ({ x: Math.round(x * PPF), y: Math.round((y - z * HZ) * PPF) });
@@ -73,9 +75,18 @@ function profile(awake = false) {
         : { cols: [C.ink, C.purple, C.main], thick: [0.2, 0.4], pulse: 0.6, protrude: [1, 1.4], alpha: [0.3, 0.55], add: false },
       light: { col: C.main, r: [0.8, 1.1 * k], k: [0.04, 0.12] },
     },
-    comps: [{ type: 'emit', def: 'dealer.mote', rate: [0.4, 2 * k], at: 'ring', r: 0.7, z: [0.4, 3], clock: 'fast' }],
-    trail: { style: 'thread', joint: 'body', cols: awake ? [C.pink, C.white, C.main] : [C.main, C.purple, C.ink], core: awake ? C.white : C.pink, width: 0.1, life: 0.18, minSpeed: 7, maxSpeed: 16, k: [0.15, 0.8] },
-    react: { footPlant: [{ v: 'dealer.ring', scale: 0.2 }] },
+    // (q14) aura families ORGANIC + ATMOSPHERIC: THE ELASTIC AND THE FALSE TELL. Thin pink elastic bands strung off his
+    // arms - taut, slow to stretch, quick to snap back (tension high, extend slow, retract fast, pointed tips), never
+    // a flame or a ring; and when he moves, a false copy of his own real body left a step behind (the deception), pale
+    // pink. No motes, no tongues: the hands and the lie are the aura.
+    family: [
+      { type: 'organic', n: awake ? [2, 4] : [2, 3], roots: 'arms', len: [0.8, awake ? 1.4 : 1.1], thick: [2, 1], segs: 7, sway: 0.25, swayFreq: 0.7, cycle: 1.6, extend: 0.35, retract: 0.1, tension: 1.2, curl: 0.15, up: 0.2, tip: 'point', lag: 0.3, cols: [C.white, C.pink, C.main], front: 0.5 },
+      { type: 'atmospheric', mist: null, smoke: null, light: { col: C.main, r: [0.7, 1.1], k: [0.03, awake ? 0.1 : 0.06] }, ghost: { col: awake ? C.pink : C.purple, every: awake ? 0.14 : 0.24, life: 0.3, alpha: awake ? 0.45 : 0.3, minSpeed: awake ? 6 : 9 }, front: 0.3 },
+    ],
+    states: { idle: 0.3, walk: 0.45, sprint: 0.9, dribble: 0.6, ability: 0.85, awakened: 0.35 },
+    comps: [],
+    trail: { style: 'ribbon', joint: 'hands', cols: awake ? [C.white, C.pink, C.main] : [C.pink, C.main, C.purple], core: C.white, edge: C.purple, width: 0.05, life: 0.16, minSpeed: 8, maxSpeed: 18, k: [0.12, 0.6] },
+    react: { footPlant: [] },
     impacts: IMPACTS,
   };
 }
@@ -94,6 +105,9 @@ export function installFx(anime) {
   const fx = anime.fx, layer = anime.layer, v2 = fx?.v2, v3 = fx?.v3;
   if (!fx || !layer || !v2) return null;
   defineAll();
+  // (q14) his live ultimate overlay (live.js ULT_KIT): registered here, the page only
+  let ultOff = null;
+  try { ultOff = registerUlt(ID, ULT_KIT, { impactFrames: false }); } catch (e) { layer.report?.(e, 'dealer ult'); }
   const PROFS = { base: profile(false), awake: profile(true) }, PROFZ = zoneProfile();
   const Vis = layer.visibility;
   const seen = (p) => !p || !Vis?.view ? true : Vis.view(p) > 0.01;
@@ -365,6 +379,6 @@ export function installFx(anime) {
 
   return {
     zones: zw,
-    off: () => { offCue?.(); offBus?.(); for (const r of recs.values()) { r.au?.detach?.(); r.z?.detach?.(); } recs.clear(); zw?.off(); marks.length = 0; reveal = null; },
+    off: () => { ultOff?.(); offCue?.(); offBus?.(); for (const r of recs.values()) { r.au?.detach?.(); r.z?.detach?.(); } recs.clear(); zw?.off(); marks.length = 0; reveal = null; },
   };
 }

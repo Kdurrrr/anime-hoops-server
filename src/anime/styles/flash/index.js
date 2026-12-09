@@ -27,6 +27,7 @@ import { ACT, CAUSE } from '../../play/contracts.js';
 import { unit, fwdOf, rgtOf, rot, wrap, angleBetween, threeLineDist, inHalfOf, pressArrow, eligibleDefenders, nearestOpp } from './court.js';
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
+import { moveBusy } from '../../core/moves.js';
 
 const MOVE_NAMES = ['crossover', 'betweenLegs', 'behindBack', 'inout', 'retreat', 'spin', 'hesitation'];
 const lerp = (a, b, k) => a + (b - a) * Math.max(0, Math.min(1, k));
@@ -78,7 +79,7 @@ registerAbility({
   // directive 09 §16: free-direction movement - no opponent is ever needed (the direction target always exists); the
   // plant is the drive's cosmetic tail (the slot is given back there): the next ability may start at once
   freeFrom: 'plant',
-  check(ctx) { const p = ctx.p; if (p.ball && p.move && !p.move.dribble) return 'busy'; return slotBusy(ctx); },
+  check(ctx) { const p = ctx.p; if (p.ball && moveBusy(p)) return 'busy'; return slotBusy(ctx); },
   start(ctx) {
     const d = unit(ctx.target.dir.x, ctx.target.dir.y);
     ctx.data.dir = d; ctx.data.from = at(ctx.p); ctx.data.ball = !!ctx.p.ball;
@@ -167,7 +168,7 @@ registerAbility({
   whiff: { cooldown: 8 },
   check(ctx) {
     const p = ctx.p;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     // (play layer: the slot must be free; there is no picked-up rule - the evasive dribble has its own charges, and
     // the Quickstep's is free)
     if (playOf(ctx.layer)) return slotBusy(ctx);
@@ -362,7 +363,7 @@ registerAbility({
   whiff: 'refund',
   check(ctx) {
     const p = ctx.p, E = ctx.engine, h = ctx.target.hoop;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (E.half(p) !== 'attack') return 'wrong half';
     if (Math.hypot(h.x - p.pos.x, h.y - p.pos.y) > SHOOT.range) return 'too far';
     return slotBusy(ctx);

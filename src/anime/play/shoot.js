@@ -11,7 +11,8 @@
 // ball - same rim, net, judge and points (AnimeMatch scores the world's 'judged' events).
 //
 // install(play) -> play.shoot
-//   begin(p, { aim, hold = true, tap, dir }) -> { ok, reason }   a shot (or, tap: a pump fake) through play.input.press
+//   begin(p, { aim, hold = true, tap, dir, protect }) -> { ok, reason }   a shot (or, tap: a pump fake) through play.input.press
+//                                                    (protect: phase windows - finish.js protectFinish(rows, { phases: SHOT_PHASES }))
 //                       aim: an angle or { x, y } (default: play.input.aim(p)); dir: the stick at the press (fades)
 //   blockableNow(p, blocker?) -> { ball, held, x, y, z, kind, phase, act, mul, dunk, side, facing, by } | null
 //                       the held ball a blocker can touch this substep: a shot in its rise (takeoff to release), a
@@ -395,12 +396,14 @@ export function install(play) {
   } }] : null));
 
   const api = {
-    begin(p, { aim = undefined, hold = true, tap = false, dir = undefined } = {}) {
+    begin(p, { aim = undefined, hold = true, tap = false, dir = undefined, protect = null } = {}) {
       if (tap) return play.input.press(p, ACT.PUMP_FAKE, {});
       const args = {};
       if (aim !== undefined) args.aim = aim;
       if (dir !== undefined) args.dir = dir;
       if (hold) args.hold = true;
+      // (request 14: a special move's protection carried into the shot it starts - phase windows, play/actions.js)
+      if (protect?.length) args.protect = [...protect];
       return play.input.press(p, ACT.SHOOT, args);
     },
     blockableNow(p, blocker = null) {

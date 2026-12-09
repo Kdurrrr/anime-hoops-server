@@ -30,6 +30,7 @@ import { enemyHolder, rimD, rampageTarget, pressureTarget, graspTarget, centiped
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
 import LIVE from './live.js';
+import { moveBusy } from '../../core/moves.js';
 
 const at = (p) => ({ x: p.pos.x, y: p.pos.y, z: p.z || 0 });
 const NEED_PLAY = 'needs the play layer';
@@ -104,7 +105,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEED_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     const T = rampageTarget(p, ctx.engine);
     if (T.why) return T.why;
     return slotBusy(ctx);
@@ -239,7 +240,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEED_PLAY;
-    if (p.ball && p.move && !p.move.dribble) return 'busy';
+    if (p.ball && moveBusy(p)) return 'busy';
     if (!p.ball) { const w = leapOffOk(p, ctx.engine); if (w) return w; }
     return slotBusy(ctx);
   },
@@ -399,15 +400,22 @@ registerAbility({
       // the long shot: its own scoring transaction (3, whatever the distance), bound to the released ball, once
       const T = pl.score.open({ by: p, pts: CENTIPEDE.pts, source: ctx.ab.id, kind: 'ghoul.centipede', dur: 9 }), eid = D.eid;
       D.T = T;
+      // (q14-protect3, n30: the kagune launch is no jump shot an ordinary hand can meet - the grab and turn were
+      // cinematic (PROT.CINE), and the launch refuses ordinary blocks and steals for the shot's run, then ordinary tips
+      // for the ball's flight until its transaction closes; ability counters still meet it, and it can still miss)
+      const psrc = `${ctx.ab.id}#prot`;
+      pl.block.unblockable(p, { by: 'ordinary', dur: 2.6, source: psrc, untilAct: ACT.SHOOT });
+      pl.protect.open(p, PROT.STEAL, { dur: 2.6, source: psrc, untilAct: ACT.SHOOT });
       on(ctx, SHOOT_EV.RELEASE, (e) => {
         if (e.who !== p || D.released) return;
         D.released = true;
+        pl.protect.open(p, PROT.BLOCK, { dur: 3, source: `${psrc}.flight` });
         ctx.layer.status.remove(p, SURE, 'released');
         if (e.rec) T.bindShot(e.rec, { pts: CENTIPEDE.pts, onMiss: 'none' });
         ctx.emit('ghoul:centipedeFastbreak', { stage: 'release', at: at(p), hoop: rimOf(D.hoop), eid });
       });
       let offA = null, offC = null;
-      const offAll = () => { offA?.(); offC?.(); };
+      const offAll = () => { offA?.(); offC?.(); pl.protect.closeSource(p, `${psrc}.flight`, 'judged'); };
       offA = ctx.bus.on('score:award', (e) => { if (e.T === T) { offAll(); ctx.layer.bus.emit('ghoul:centipedeFastbreak', { who: p, stage: 'score', at: at(p), points: e.pts, eid }); } });
       offC = ctx.bus.on('score:cancel', (e) => { if (e.T === T) offAll(); });
       ctx.engine.after(10, offAll);

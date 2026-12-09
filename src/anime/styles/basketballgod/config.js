@@ -102,8 +102,12 @@ export const ZONE = {
   range: 5,               // community "longer shooting range" (slightly less than 777's): ft added to shoot.range.max
                           // (5 = the parity cap on a combined add, parity/index.js PP_CAPS: 28 -> 33 ft)
   speed: 1.1,             // community "faster speed" (amount unknown)
-  dunkBy: 'ordinary',     // community "unblockable dunks": ordinary blocks; the special counters (ability volumes)
-                          // still meet them (request §21 "preserve documented special counter exceptions")
+  dunkBy: 'all',          // community "unblockable dunks": every block is refused but the documented special counters
+                          // (request §21 "preserve documented special counter exceptions"; q14-protect3, n37 - it
+                          // used to be 'ordinary', so EVERY ability volume reached the Zone's dunks)
+  counters: ['king.majestic', 'lock.unbreakable'],   // the counters that still go through: King's MAJESTIC (his jump
+                          // blocks reach dunks other blockers can't) and Lock's UNBREAKABLE (audit-protection.md S8 /
+                          // Real Basketball row; request 14 §15 "Majestic and other specialized defensive interactions")
   dunkDur: 2.0,           // adaptation: s the window covers from a dunk's start (gather + rise + finish)
 };
 

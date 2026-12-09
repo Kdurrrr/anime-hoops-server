@@ -16,10 +16,28 @@ import { ID, PALETTE as C, DRIVE, FADE, REACH, DEFENSE, VISION } from './config.
 const TAU = Math.PI * 2;
 const W2S = (x, y, z = 0) => ({ x: Math.round(x * PPF), y: Math.round((y - z * HZ) * PPF) });
 
+// (q14 aura, fx.md s.18) GEOMETRIC + ATMOSPHERIC: MEASURED TIME. A few small crimson points orbit low round his feet
+// and move in exact steps, like the hand of a clock (step 8), a thin crimson afterimage of his real body is left where
+// he was (he is always a moment ahead), a dim crimson light. No crown, no gold, no columns (those are King's); no
+// squares (Judgement's). His fx2 impacts lose their flat-colour silhouette frames (request 14: a Style-shaped hit).
+function q14Aura(b) {
+  const impacts = {};
+  for (const [k, v] of Object.entries(b.impacts || {})) impacts[k] = Array.isArray(v) ? v.filter((a) => !a.impact) : v;
+  return {
+    ...b, impacts,
+    family: [
+      { type: 'geometric', n: [3, 6], sides: 3, size: [0.05, 0.08], r: [0.85, 1.05], h: [0.05, 0.05], rings: 1, spin: 0.35, step: 8, selfSpin: 0, layout: 'orbit', converge: 0, lattice: false, fill: 0, cols: [C.white, C.scarlet, C.blood], front: 0.5 },
+      { type: 'atmospheric', light: { col: C.main, r: [0.5, 1.0], k: [0.03, 0.1] }, ghost: { col: C.main, every: 0.12, life: 0.28, alpha: 0.28, minSpeed: 6 } },
+    ],
+    states: { idle: 0.3, walk: 0.45, sprint: 0.85, dribble: 0.6, ability: 0.3, awakened: 0.15 },
+    bendGain: 0.3,                                   // exact: it barely leans
+  };
+}
+
 export function installFx(anime) {
   const fx = anime.fx, layer = anime.layer;
   if (!fx || !layer) return null;
-  const v2 = fx.v2 || null, PROF = v2 ? emperorProfile() : null, PROFV = v2 ? emperorProfile({ vision: true }) : null;
+  const v2 = fx.v2 || null, PROF = v2 ? q14Aura(emperorProfile()) : null, PROFV = v2 ? emperorProfile({ vision: true }) : null;
   const Vis = layer.visibility;
   const seen = (p) => !p || !Vis?.view ? true : Vis.view(p) > 0.01;
   const isEmp = (p) => layer.styleOf?.(p)?.id === ID;

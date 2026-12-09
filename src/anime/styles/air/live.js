@@ -1,17 +1,33 @@
-// AIR's Awakening, "THE CHAMPION", with the real player (live/index.js plays it on the athlete himself).
-// The idea: AN ARENA GOES DARK FOR ONE MAN. A single white spotlight drops on him; he settles, then rises - not a dunk,
-// a fadeaway: he floats up and back with the ball high over his head, held at the top as if the moment stopped
-// (Air Freeze's beat), crimson ribbons winding up around him and gold glints at his hands. He lands soft and square; a
-// crimson ring runs out along the floor and gold streamers fall through the light.
-// Reference (docs/research/bbz-styles4-air.md, request s.8 "Visual identity"): crimson, white, charcoal and metallic
-// gold; "grace in the air". The float and the stopped beat are ours. No face, no eyes, no figures: light and lines.
-import { TAU, sat, lerp, EASE } from '../../live/kit.js';
+// AIR's Awakening, "THE CHAMPION", with the real player (live/index.js plays it on the athlete himself), and his live
+// ultimate overlay (TROPHY; registered by fx.js through registerUlt, the page only). Presentation only.
+//
+// (q14) The idea: HANG TIME. Not force (that is Silver) and not a landing quake: flight, a body that stays up there.
+// One spotlight in a dark arena; a long, smooth gather; a one-foot takeoff into the iconic split-leg leap - the strong
+// knee up, the ball carried high and out in the strong hand, the other arm back - and then the climax is STILLNESS:
+// at the apex time stops for half a second (the world drains to grey, the dust in the light and his two ribbons freeze
+// in place, only the ball turns), the frame pulled WIDE so the height reads. Then the colour comes back with a rush of
+// air and he floats down and lands on his toes, feather-light: a breath of dust, no shake, no impact frame. Gold
+// streamers fall through the light after the land.
+// Reference (docs/research/bbz-styles4-air.md: "floats in the sky for a beat", crimson / white / charcoal / gold;
+// request s.9 "elegant red-white movement ribbons, convincing hang time and precise airborne poses").
+// The six phases (2.8 s, the hold):
+//   ESTABLISHMENT 0 - 0.45   the spotlight drops; wide on 'pair:rim' (z 0.74); the ball at his hip, eyes on the rim
+//   ANTICIPATION  0.45 - 0.86 the gather: deep knees, arms swung back, the ball low in both hands; the air is drawn in
+//                            along the floor to his feet; the camera goes low and in
+//   ESCALATION    0.86 - 1.3 the takeoff (one foot): the split-leg leap, ball high in the strong hand; two red-white
+//                            ribbons spiral up after him; the camera tilts up and PULLS OUT as he rises
+//   CLIMAX        1.3 - 1.85 THE HANG: time stops at the apex - grey world, frozen motes and ribbons, the ball turning,
+//                            a held chord; the widest frame of the cinematic
+//   AFTERMATH     1.85 - 2.5 the colour rushes back; a slow float down, legs together; the feather land at 2.32 (a
+//                            breath of dust, a thin low ring of air); gold streamers; the title
+//   RETURN        2.5 - 2.8  home
+import { TAU, sat, lerp, hsh, EASE } from '../../live/kit.js';
 
 const P = { core: '#ffffff', white: '#f8f8ff', hot: '#ff9fb0', mid: '#e32948', deep: '#7a0f24', ink: '#15161d', gold: '#e7c369', gold2: '#fff0b5', bright: '#e32948' };
-const CRIMSON = [P.white, P.hot, P.mid, P.deep];
-const GOLD = [P.gold2, P.gold, '#b08a3a'];
-const T_RISE = 0.78, T_TOP = 1.2, T_HOLD = 1.62, T_LAND = 1.98;
+const DUR = 2.8;
+const T_GATHER = 0.45, T_OFF = 0.86, T_APEX = 1.3, T_FREE = 1.85, T_LAND = 2.32, T_TITLE = 2.36;
 const HOLD = 'hold';
+const REST = [0.2, 0.5, -1.9];
 
 // gold streamers drifting down through the light: short tilted strokes (objects, not figures)
 const streamers = (g, lt, C, k) => {
@@ -24,148 +40,194 @@ const streamers = (g, lt, C, k) => {
     g.lineW(x, y, z, x + 0.25 * tw, y, z - 0.35, i % 3 === 0 ? P.white : i % 3 === 1 ? P.gold : P.mid, 1, a);
   }
 };
+// "the clock": time runs, stops at the apex, then runs again (motes and ribbons are drawn at this time)
+const clock = (T) => (T < T_APEX ? T : T < T_FREE ? T_APEX + 0.04 * (T - T_APEX) : T - (T_FREE - T_APEX) * 0.96);
 
-export default {
-  id: 'air', name: 'air.champion', dur: 2.8, tail: 2.6, pal: P,
-  title: { t: 2.05, d: 0.72, text: 'THE CHAMPION', scale: 2, y: 0.8, pal: ['#ffffff', P.gold], bar: P.mid },
+const script = {
+  id: 'air', name: 'air.champion', dur: DUR, tail: 2.6, pal: P,
+  title: { t: T_TITLE, d: 0.6, text: 'THE CHAMPION', scale: 2, y: 0.8, pal: ['#ffffff', P.gold], bar: P.mid },
 
-  // ---------------------------------------------------------------- the body: settle, the float, the stopped beat, the land
+  // ---------------------------------------------------------------- the body: gather, the split-leg leap, the hang, the float down
   body: {
-    face: [[0, 0.2], [0.6, 0.35, 'io'], [T_RISE, 0.25, 'snap'], [T_TOP, 0.15, 'io'], [T_HOLD, 0.15], [T_LAND, 0.1, 'in'], [2.8, 0.15]],
-    // the float: up and slow, a hold at the top (the stopped moment), then down soft
-    lift: [[0, 0], [T_RISE - 0.02, 0], [T_TOP, 4.6, 'out3'], [T_HOLD, 4.9, 'io'], [T_LAND, 0, 'in3'], [2.8, 0]],
-    crouch: [[0, 0.1], [0.55, 0.7, 'io'], [T_RISE - 0.02, 0.75], [T_RISE + 0.1, 0.05, 'snap'], [T_HOLD, 0.05], [T_LAND - 0.01, 0.15], [T_LAND + 0.06, 0.55, 'snap'], [2.4, 0.2, 'out3'], [2.8, 0.1]],
-    drop: [[T_LAND - 0.01, 0], [T_LAND + 0.06, 0.25, 'snap'], [2.4, 0, 'out3']],
-    lf: [[0, 0], [0.55, 0.2, 'io'], [T_RISE + 0.1, -0.35, 'snap'], [T_HOLD, -0.42], [T_LAND, -0.1], [T_LAND + 0.06, 0.3, 'snap'], [2.6, 0, 'io']],
-    twist: [[0, 0], [0.55, -0.15, 'io'], [T_RISE + 0.1, 0.12, 'snap'], [T_HOLD, 0.15], [T_LAND + 0.06, 0, 'io']],
-    nod: [[0, 0.1], [0.55, 0.5, 'io'], [T_RISE + 0.1, -0.45, 'snap'], [T_HOLD, -0.5], [T_LAND, 0], [T_LAND + 0.06, 0.4, 'snap'], [2.6, 0.05, 'out3']],
-    wide: [[0, 0], [0.55, 0.3, 'io'], [T_RISE + 0.1, 0.05, 'snap'], [T_HOLD, 0.08], [T_LAND + 0.06, 0.55, 'snap'], [2.6, 0.2, 'out3'], [2.8, 0]],
-    jit: [[0.3, 0], [0.7, 0.02], [T_RISE, 0, HOLD], [T_TOP, 0.004], [T_HOLD, 0.004], [T_LAND, 0, HOLD], [T_LAND + 0.04, 0.04, HOLD], [2.4, 0.01], [2.8, 0]],
-    // arms: the ball gathered at the chest, then both hands up over the head (the shooting form), held, then down
-    hS: [[0, [0.2, 0.5, -1.9]], [0.55, [0.6, 0.9, -0.6], 'io'], [T_RISE + 0.12, [0.35, 0.25, 2.7], 'snap'], [T_HOLD, [0.35, 0.2, 2.8]], [T_LAND, [0.5, 0.6, 1.2], 'io'], [T_LAND + 0.06, [0.6, 1.1, -0.6], 'snap'], [2.8, [0.2, 0.5, -1.9], 'io']],
-    hW: [[0, [0.2, 0.5, -1.9]], [0.55, [0.6, 0.95, -0.5], 'io'], [T_RISE + 0.12, [0.45, 0.35, 2.5], 'snap'], [T_HOLD, [0.45, 0.3, 2.6]], [T_LAND, [0.5, 0.7, 1.0], 'io'], [T_LAND + 0.06, [0.6, 1.2, -0.7], 'snap'], [2.8, [0.2, 0.5, -1.9], 'io']],
-    pS: [[0, 1], [0.5, 2], [T_HOLD, 2], [T_LAND, 1, HOLD]], pW: [[0, 1], [0.5, 2], [T_HOLD, 2], [T_LAND, 1, HOLD]],
-    // feet: together and straight in the float (a fadeaway's legs), one knee up a little
-    fS: [[0, [0.05, 0.5, 0]], [0.55, [0.05, 0.7, 0]], [T_RISE + 0.1, [0.05, 0.35, 0.2], 'snap'], [T_HOLD, [0.1, 0.3, 0.9], 'io'], [T_LAND + 0.02, [0.05, 0.8, 0], 'snap'], [2.8, [0.05, 0.5, 0], 'io']],
-    fW: [[0, [-0.05, 0.5, 0]], [0.55, [-0.05, 0.7, 0]], [T_RISE + 0.1, [-0.05, 0.35, 0.1], 'snap'], [T_HOLD, [-0.05, 0.3, 0.2], 'io'], [T_LAND + 0.02, [-0.05, 0.8, 0], 'snap'], [2.8, [-0.05, 0.5, 0], 'io']],
-    fSon: [[0, 0], [0.3, 1], [2.6, 1], [2.8, 0]], fWon: [[0, 0], [0.3, 1], [2.6, 1], [2.8, 0]],
+    face: [[0, 0.2], [T_GATHER, 0.3, 'io'], [T_OFF, 0.25, 'snap'], [T_APEX, 0.2, 'io'], [T_FREE, 0.2], [T_LAND, 0.15, 'io'], [DUR, 0.2]],
+    lift: [[0, 0], [T_OFF - 0.02, 0], [T_APEX, 6.4, 'out3'], [T_FREE, 6.7, 'io'], [T_LAND, 0, 'io'], [DUR, 0]],
+    crouch: [[0, 0.1], [T_GATHER, 0.15], [0.78, 0.75, 'io'], [T_OFF - 0.02, 0.8], [T_OFF + 0.08, 0.05, 'snap'], [T_FREE, 0.05], [T_LAND - 0.02, 0.05], [T_LAND + 0.1, 0.28, 'out3'], [2.6, 0.1, 'io'], [DUR, 0.1]],
+    lf: [[0, 0], [0.78, 0.35, 'io'], [T_OFF + 0.08, -0.1, 'snap'], [T_APEX, -0.2, 'io'], [T_FREE, -0.2], [T_LAND, 0.05, 'io'], [T_LAND + 0.1, 0.15], [DUR, 0, 'io']],
+    hip: [[0, 0], [0.78, -0.2, 'io'], [T_OFF + 0.06, 0.18, 'snap'], [T_FREE, 0.2], [T_LAND, 0, 'io']], hipLag: 0.1, hipFollow: 0.7,
+    nod: [[0, 0.1], [T_GATHER, -0.25, 'io'], [0.78, 0.35, 'io'], [T_OFF + 0.08, -0.4, 'snap'], [T_FREE, -0.45], [T_LAND, 0.1, 'io'], [T_LAND + 0.1, 0.2], [DUR, 0.05, 'io']],
+    wide: [[0, 0.1], [0.78, 0.35, 'io'], [T_OFF + 0.08, 0.05, 'snap'], [T_LAND, 0.25, 'io'], [DUR, 0.1]],
+    jit: [[0, 0]],
+    // the strong hand carries the ball: at the hip, down low in both hands, then high and OUT (the iconic reach), held
+    // still at the apex, brought in on the way down, back to the hip
+    hS: [[0, [0.3, 0.55, -1.3]], [T_GATHER, [0.3, 0.55, -1.3]], [0.78, [0.55, 0.15, -1.4], 'io'], [T_OFF + 0.12, [0.55, 0.75, 2.2], 'out3'], [T_APEX, [0.6, 0.8, 2.4], 'io'], [T_FREE, [0.62, 0.8, 2.45]], [T_LAND - 0.1, [0.5, 0.55, 0.0], 'io'], [T_LAND + 0.1, [0.35, 0.55, -1.2], 'out3'], [DUR, [0.3, 0.55, -1.3], 'io']],
+    hW: [[0, REST], [T_GATHER, REST], [0.78, [0.55, 0.05, -1.4], 'io'], [T_OFF + 0.12, [-0.3, 0.9, -0.2], 'out3'], [T_APEX, [-0.35, 1.0, 0.1], 'io'], [T_FREE, [-0.35, 1.0, 0.1]], [T_LAND - 0.1, [0.1, 0.8, -0.9], 'io'], [DUR, REST, 'io']],
+    pS: [[0, 0]], pW: [[0, 0]],
+    ball: [[0, [0.35, 0.55, 2.8, 1]], [T_GATHER, [0.35, 0.55, 2.8, 1]], [0.78, [0.55, 0.1, 2.0, 1]], [T_OFF + 0.12, [0.6, 0.8, 6.9, 1], 'out3'], [T_APEX, [0.65, 0.85, 7.1, 1], 'io'], [T_FREE, [0.66, 0.85, 7.15, 1]], [T_LAND - 0.1, [0.5, 0.55, 4.6, 1], 'io'], [T_LAND + 0.1, [0.38, 0.55, 3.0, 1], 'out3'], [DUR, [0.35, 0.55, 2.8, 1], 'io']],
+    ballRot: [[0, 0], [T_APEX, 0.6], [T_FREE, 2.4], [T_LAND, 3.0], [DUR, 3.2]],
+    // the legs: planted in the gather, then split - the strong knee driven up and forward, the other leg trailing
+    // straight back - held at the apex, brought together on the way down, toes first
+    fS: [[0, [0.05, 0.5, 0]], [0.78, [0.1, 0.65, 0]], [T_OFF + 0.12, [0.55, 0.45, 1.9], 'out3'], [T_FREE, [0.55, 0.45, 2.0]], [T_LAND - 0.08, [0.1, 0.45, 0.3], 'io'], [T_LAND, [0.08, 0.5, 0], 'in'], [DUR, [0.05, 0.5, 0], 'io']],
+    fW: [[0, [-0.05, 0.5, 0]], [0.78, [-0.1, 0.65, 0]], [T_OFF + 0.12, [-0.7, 0.5, 0.9], 'out3'], [T_FREE, [-0.72, 0.5, 0.95]], [T_LAND - 0.08, [-0.1, 0.45, 0.25], 'io'], [T_LAND + 0.02, [-0.06, 0.5, 0], 'in'], [DUR, [-0.05, 0.5, 0], 'io']],
+    fSon: [[0, 0], [0.3, 1], [2.6, 1], [DUR, 0]], fWon: [[0, 0], [0.3, 1], [2.6, 1], [DUR, 0]],
+    hair: 1.6,
   },
 
-  // ---------------------------------------------------------------- the camera: in close, up with him, still at the top
+  // ---------------------------------------------------------------- the camera: wide, low, then up and OUT with him
   lens: {
-    follow: 0.6, followZ: 0.6,
-    z: [[0, 1], [0.3, 1.5, 'out3'], [0.7, 1.7, 'io'], [T_RISE, 1.7], [T_TOP, 1.45, 'out3'], [T_HOLD, 1.5], [T_LAND, 1.55, 'in'], [T_LAND + 0.04, 1.85, 'snap'], [2.5, 1.4, 'out3'], [2.75, 1, 'io']],
-    ox: [[0, 0], [0.3, 0.05, 'out3'], [T_TOP, -0.03, 'io'], [2.75, 0]],
-    oy: [[0, 0], [0.3, 0.06, 'out3'], [T_TOP, -0.06, 'io'], [T_HOLD, -0.06], [T_LAND + 0.04, 0.1, 'snap'], [2.75, 0]],
-    roll: [[0, 0], [0.6, 0.8, 'io'], [T_TOP, -0.6, 'io'], [T_HOLD, -0.6], [T_LAND + 0.04, 1.2, 'snap'], [2.6, 0, 'out3']],
-    fz: [[0, 3.3], [0.7, 2.8, 'io'], [T_TOP, 5.6, 'io'], [T_HOLD, 5.8], [T_LAND + 0.04, 3, 'snap'], [2.8, 3.3]],
+    follow: 0.6, followZ: 0.3,
+    z: [[0, 1], [0.3, 0.74, 'crit'], [T_GATHER, 0.76], [0.8, 1.32, 'push'], [T_OFF, 1.36], [T_APEX, 0.92, 'crit'], [T_FREE, 0.86], [T_LAND, 1.2, 'io'], [2.5, 1.22], [2.75, 1, 'io']],
+    target: [[0, 'hero'], [0.3, 'pair:rim', 'crit'], [T_GATHER, 'pair:rim'], [0.8, 'hero', 'crit'], [2.75, 'hero']],
+    fz: [[0, 3.0], [0.8, 2.0, 'io'], [T_OFF, 2.2], [T_APEX, 7.2, 'out3'], [T_FREE, 7.4], [T_LAND, 3.0, 'io'], [DUR, 3.0]],
+    oy: [[0, 0], [0.8, 0.05, 'io'], [T_APEX, -0.04, 'out3'], [T_FREE, -0.04], [T_LAND, 0.02, 'io'], [2.75, 0, 'io']],
+    roll: [[0, 0], [0.8, 0.6, 'io'], [T_APEX, -1.0, 'out3'], [T_FREE, -1.1], [T_LAND, 0.3, 'io'], [2.6, 0, 'out3']],
   },
-  shake: [
-    { t: T_RISE + 0.02, amp: 2.2, f: 16, d: 10, ang: Math.PI / 2 },
-    { t: T_LAND + 0.02, amp: 5.5, f: 15, d: 8, f2: 30, roll: 0.8 },
-  ],
+  // one push off the floor; the land is soft (no shake, no kick)
+  kick: [{ t: T_OFF, amp: 2.5, dir: 'up', f: 10 }],
 
-  // ---------------------------------------------------------------- light: a dark arena, one spotlight
+  // ---------------------------------------------------------------- light: a dark arena, one spotlight; grey while time stands still
   stage: {
     col: '#07070b',
-    dark: [[0, 0], [0.16, 0.86, 'out3'], [T_RISE, 0.88], [T_TOP, 0.92, 'io'], [T_HOLD, 0.92], [T_LAND, 0.6, HOLD], [2.4, 0.82, 'out3'], [2.62, 0.5], [2.78, 0, 'io']],
-    pool: [[0, 60], [0.3, 26], [T_RISE, 22, 'io'], [T_TOP, 34, 'io'], [T_LAND, 50, HOLD], [2.6, 40], [2.78, 80]],
-    bars: [[0, 0], [0.16, 0.11, 'out5'], [2.6, 0.11], [2.78, 0, 'io']],
-    rimCol: P.white, rim: [[0, 0], [0.3, 0.9], [T_RISE, 0.9], [T_TOP, 1, HOLD], [T_LAND, 1, HOLD], [2.6, 0.5], [2.78, 0]],
-    floorCol: P.mid, floor: [[0, 0], [0.4, 0.3], [T_RISE, 0.55, HOLD], [T_TOP, 0.25], [T_LAND, 0.9, HOLD], [2.5, 0.35], [2.78, 0]],
-    floorR: [[0, 2.5], [T_RISE, 3.5, HOLD], [T_TOP, 2.6], [T_LAND, 7.5, HOLD], [2.78, 5]],
-    vignCol: '#030305', vign: [[0, 0], [0.2, 0.75], [2.6, 0.75], [2.78, 0]],
+    dark: [[0, 0], [0.16, 0.84, 'out3'], [T_OFF, 0.86], [T_APEX, 0.78, 'io'], [T_FREE, 0.78], [T_LAND, 0.82], [2.5, 0.78], [2.76, 0, 'io']],
+    pool: [[0, 60], [0.3, 30], [T_OFF, 26, 'io'], [T_APEX, 60, 'io'], [T_FREE, 60], [T_LAND, 40], [2.76, 80]],
+    bars: [[0, 0], [0.16, 0.11, 'out5'], [2.5, 0.11], [2.76, 0, 'io']],
+    mono: [[0, 0], [T_APEX - 0.06, 0], [T_APEX + 0.06, 0.85, 'io'], [T_FREE - 0.02, 0.85], [T_FREE + 0.06, 0, 'out3'], [DUR, 0]],
+    rimCol: P.white, rim: [[0, 0], [0.3, 0.8], [T_OFF, 0.9], [T_APEX, 1], [T_FREE, 1], [2.5, 0.5], [2.76, 0]],
+    floorCol: P.mid, floor: [[0, 0], [0.4, 0.3], [T_OFF, 0.6, HOLD], [T_APEX, 0.2], [T_LAND, 0.45, 'io'], [2.5, 0.25], [2.76, 0]],
+    floorR: [[0, 2.5], [T_OFF, 3.5, HOLD], [T_APEX, 2.4], [T_LAND, 4.5, 'io'], [2.76, 3]],
+    vignCol: '#030305', vign: [[0, 0], [0.2, 0.75], [2.5, 0.75], [2.76, 0]],
   },
-  // a thin, fast crimson-white flicker (an athlete's heat, not a fire)
+  // a thin, fast crimson-white flicker (an athlete's heat, not a fire); it stills at the apex
   aura: {
-    k: [[0.2, 0], [0.6, 0.4, 'in'], [T_RISE + 0.06, 1.0, 'snap'], [T_HOLD, 0.8], [T_LAND, 1.25, HOLD], [2.45, 0.8, 'out'], [2.76, 0, 'io']],
-    h: 22, amp: 2.2, speed: 1.9, side: 3, w: 2, alpha: 0.85, cols: [P.core, P.white, P.hot, P.mid, P.deep, P.ink],
+    k: [[0.2, 0], [0.6, 0.35, 'in'], [T_OFF + 0.06, 0.9, 'snap'], [T_APEX, 0.6], [T_FREE, 0.6], [T_LAND, 0.8], [2.45, 0.6, 'out'], [2.76, 0, 'io']],
+    h: 18, amp: 1.6, speed: 1.6, side: 2, w: 1, alpha: 0.75, cols: [P.core, P.white, P.hot, P.mid, P.deep],
   },
-  flash: [{ t: T_RISE + 0.02, d: 0.03, col: '#ffffff', a: 0.45 }, { t: T_LAND, d: 0.05, col: '#fff4f6', a: 0.6 }],
-  impact: [{ t: T_LAND + 0.05, d: 0.1, n: 28, frames: [{ bg: P.mid, sil: P.ink, lines: P.white }, { bg: P.ink, sil: '#ffffff', lines: P.gold }] }],
-  lines: [{ t: T_LAND + 0.15, d: 0.32, col: P.white, n: 28, inner: 0.46, a: 0.55 }],
+  flash: [],
+  lines: [],
 
   cues: [
     { t: 0.0, sfx: 'live.air.spot', v: 0.9 },
-    { t: T_RISE, sfx: 'live.air.rise', v: 1 },
-    { t: T_TOP, sfx: 'live.air.still', v: 0.85 },
-    { t: T_LAND, sfx: 'live.air.land', v: 1 },
-    { t: T_RISE + 0.05, ghost: { col: P.mid, tint: 0.8, life: 0.35, alpha: 0.5, add: true }, at: T_RISE - 0.04 },
-    { t: T_LAND + 0.05, ghost: { col: P.gold, tint: 0.7, life: 0.3, alpha: 0.5, add: true }, at: T_HOLD },
+    { t: 0.5, sfx: 'live.air.gather', v: 0.8 },
+    { t: T_OFF, sfx: 'live.air.rise', v: 1 },
+    { t: T_APEX, sfx: 'live.air.still', v: 0.9 },
+    { t: T_FREE, sfx: 'live.air.resume', v: 0.85 },
+    { t: T_LAND, sfx: 'live.air.land', v: 0.9 },
+    { t: T_OFF + 0.05, ghost: { col: P.mid, tint: 0.8, life: 0.4, alpha: 0.45, add: true }, at: T_OFF - 0.02 },
   ],
 
   fx: [
-    // -- the spotlight: a column of white from above, tightening onto him; dust motes in it
+    // -- the spotlight: a column of white from above, tightening onto him
     { t: 0.05, d: 2.6, pass: 'back', tag: 'light', fn: (g, lt, C) => {
-      const k = sat(lt / 0.25) * (1 - sat((lt - 2.3) / 0.3)), w = lerp(9, 5, EASE.out3(sat(lt / 0.6)));
-      for (let i = -2; i <= 2; i++) g.beam({ x: C.x + i * 0.45, y: C.y - 0.2, z0: 0, z1: 34, w: Math.max(1, w - Math.abs(i) * 2), cols: [P.core, i ? '#d8d8e8' : P.white], alpha: (0.16 - Math.abs(i) * 0.025) * k });
-      g.pool({ x: C.x, y: C.y, r: 3.2, col: '#f0f0ff', alpha: 0.2 * k, dither: true });
+      const k = sat(lt / 0.25) * (1 - sat((lt - 2.3) / 0.3)), w = lerp(13, 8, EASE.out3(sat(lt / 0.6)));
+      // (q14 signal) a wide shaft: five overlapping beams 0.9 ft apart, so the light from above is a column, not a line
+      for (let i = -2; i <= 2; i++) g.beam({ x: C.x + i * 0.9, y: C.y - 0.2, z0: 0, z1: 34, w: Math.max(2, w - Math.abs(i) * 2), cols: [P.core, i ? '#d8d8e8' : P.white], alpha: (0.22 - Math.abs(i) * 0.035) * k });
+      g.pool({ x: C.x, y: C.y, r: 3.6, col: '#f0f0ff', alpha: 0.32 * k, dither: true });
     } },
-    { t: 0.1, d: 2.5, pass: 'split', tag: 'props', fn: (g, lt, C) => g.parts({ x: C.x, y: C.y, lt, n: 30, seed: C.seed + 1, shape: 'px', radial: false, r: [0.2, 2.6], z: [1, 14], up: [-0.6, 0.4], turb: 0.2, life: [1.4, 2.4], loop: 2.0, size: 1, cols: [P.white, '#c8c8d8', P.gold2], alpha: 0.6, split: true }) },
-    // -- the settle (0.1 - 0.78): crimson pulled in along the floor to his feet
-    { t: 0.12, d: 0.66, pass: 'split', tag: 'energy', fn: (g, lt, C) => g.gather({ x: C.x, y: C.y, z: 0.3, lt, n: 20, seed: C.seed + 2, loop: 0.32, until: 0.45, dur: [0.16, 0.3], r: [3.5, 7], z0: [0.05, 0.3], swirl: 0.5, pow: 2.2, len: 0.08, cols: [P.deep, P.mid, P.hot, P.white], core: P.white, glow: P.mid, split: true }) },
-    { t: 0.4, d: 0.4, pass: 'split', tag: 'waves', fn: (g, lt, C) => g.wave({ x: C.x, y: C.y, lt, dur: 0.36, r0: 5.5, r1: 1.0, ease: 'in3', w0: 1, w1: 2, cols: [P.deep, P.mid, P.white], split: true, glow: P.mid }) },
-    // -- the rise (0.78): a clean ring, a thin spray, two ribbons start winding up with him
-    { t: T_RISE, d: 0.4, pass: 'split', tag: 'waves', fn: (g, lt, C) => g.wave({ x: C.x, y: C.y, lt, dur: 0.34, r0: 0.6, r1: 6.5, w0: 2, cols: [P.core, P.white, P.hot, P.mid], split: true, glow: P.mid, glowA: 0.35 }) },
-    { t: T_RISE, d: 0.5, pass: 'split', tag: 'sparks', fn: (g, lt, C) => g.parts({ x: C.x, y: C.y, z: 0.2, lt, n: 26, seed: C.seed + 3, shape: 'streak', speed: [2, 8], up: [8, 18], grav: 30, drag: 2, life: [0.2, 0.45], len: 0.05, size: 1, cols: [P.core, P.white, P.hot, P.mid], core: P.core, glow: P.mid, split: true }) },
-    { t: T_RISE, d: T_LAND - T_RISE + 0.1, pass: 'split', tag: 'energy', fn: (g, lt, C) => {
-      const top = Math.max(0.4, C.hz + 4.5), k = 1 - sat((lt - (T_LAND - T_RISE - 0.15)) / 0.2);
-      g.ribbon({ x: C.hx, y: C.hy, r0: 1.5, r1: 0.6, z0: 0, z1: top, turns: 1.8, a0: lt * 5, head: 1, tail: 1, w: 3, cols: [P.white, P.hot, P.mid, P.deep], res: 90, glow: P.mid, split: true, alpha: k });
-      g.ribbon({ x: C.hx, y: C.hy, r0: 2.1, r1: 0.9, z0: 0, z1: top - 0.6, turns: 1.4, a0: -lt * 4 + 2.4, head: 1, tail: 1, w: 2, cols: [P.mid, P.deep, P.ink], res: 70, alpha: 0.8 * k, split: true });
+    // dust in the light: drawn at the CLOCK's time, so it hangs still while time stops
+    { t: 0.1, d: 2.5, pass: 'split', tag: 'props', fn: (g, lt, C) => g.parts({ x: C.x, y: C.y, lt: clock(0.1 + lt) - 0.1, n: 34, seed: C.seed + 1, shape: 'px', radial: false, r: [0.2, 2.8], z: [1, 14], up: [-0.6, 0.4], turb: 0.2, life: [1.4, 2.4], loop: 2.0, size: 1, cols: [P.white, '#c8c8d8', P.gold2], alpha: 0.65, split: true }) },
+    // -- ANTICIPATION: the air drawn in along the floor to his feet (thin horizontal streaks)
+    { t: T_GATHER, d: T_OFF - T_GATHER, pass: 'split', tag: 'energy', fn: (g, lt, C) => g.gather({ x: C.x, y: C.y, z: 0.2, lt, n: 40, seed: C.seed + 2, loop: 0.3, until: 0.3, dur: [0.18, 0.3], r: [3.5, 8.5], z0: [0.05, 0.6], swirl: 0.35, pow: 2.2, len: 0.16, size: 2, cols: [P.white, '#d8d8e8', P.hot], core: P.white, split: true }) },
+    // (q14 signal) the air pooling under him in the gather: rings of air drawn in along the floor to his feet (closing
+    // in, faster as the knees load), then the column takes over
+    { t: T_GATHER - 0.05, d: T_OFF - T_GATHER + 0.08, pass: 'ground', tag: 'waves', fn: (g, lt, C) => {
+      const a = sat(lt / 0.12) * (1 - sat((lt - (T_OFF - T_GATHER)) / 0.08));
+      for (let i = 0; i < 4; i++) { const u = (lt * 2.6 + i / 4) % 1, r = lerp(6.5, 0.8, EASE.in(u)); g.ring({ x: C.x, y: C.y, r, w: u > 0.6 ? 2 : 1, col: i % 2 ? '#d8d8e8' : P.white, alpha: a * Math.sin(Math.PI * u) * 0.9, kind: 'dash', n: 18, frac: 0.6, rot: u * 1.5 + i }); }
     } },
-    // -- the stopped beat (1.2 - 1.62): gold glints at his raised hands, a still ring of white ticks round him
-    { t: T_TOP, d: T_HOLD - T_TOP + 0.05, pass: 'front', tag: 'light', fn: (g, lt, C) => {
-      g.glint({ x: C.hx, y: C.hy, z: C.hz + 8.6, lt, dur: 0.3, r: 7, col: P.core, glow: P.gold });
-      g.glint({ x: C.hx + 0.8, y: C.hy, z: C.hz + 7.6, lt: lt - 0.12, dur: 0.26, r: 4, col: P.gold2, glow: P.gold });
+    // -- (q14 signal) THE COLUMN OF AIR: from the takeoff to the land a funnel of white rings stands under him, from the
+    // floor to his feet, rising (drawn at the clock's time: it freezes with him at the apex), with long updraft streaks
+    // inside it; narrowing toward his feet, it is what holds him up there
+    { t: T_OFF - 0.02, d: T_LAND - T_OFF + 0.25, pass: 'split', tag: 'energy', fn: (g, lt, C) => {
+      const T = T_OFF - 0.02 + lt, ct = clock(T), top = Math.max(0.6, C.hz), a = sat(lt / 0.08) * (1 - sat((T - T_LAND + 0.1) / 0.3));
+      if (a <= 0.02) return;
+      const n = 7;
+      for (let k = 0; k < n; k++) {
+        const u = ((k + ct * 2.2) / n) % 1, z = u * top, r = lerp(3.8, 1.0, Math.sqrt(u)), fade = Math.sin(Math.PI * Math.min(1, u * 1.15));
+        g.ring({ x: C.hx, y: C.hy, z, r, w: u < 0.35 ? 2 : 1, col: k % 2 ? '#d8d8e8' : P.white, alpha: a * (0.35 + 0.65 * fade), split: true });
+      }
+      if (g.pass !== 'front') return;
+      for (let i = 0; i < 9; i++) {
+        const an = hsh(C.seed, i, 21) * 6.283, rr = 0.6 + hsh(C.seed, i, 22) * 2.2, u = (ct * (1.4 + hsh(C.seed, i, 23)) + hsh(C.seed, i, 24)) % 1, L = 1.5 + top * 0.5;
+        const z0 = u * (top + 4) - L * 0.5, x = C.hx + Math.cos(an) * rr, y = C.hy + Math.sin(an) * rr * 0.62;
+        if (z0 + L > 0.2) g.lineW(x, y, Math.max(0.1, z0), x, y, Math.min(top + 4, z0 + L), i % 3 ? '#d8d8e8' : P.white, 1, a * 0.85 * Math.sin(Math.PI * u));
+      }
     } },
-    { t: T_TOP, d: T_HOLD - T_TOP + 0.08, pass: 'split', tag: 'props', fn: (g, lt, C) => {
-      const k = sat(lt / 0.12) * (1 - sat((lt - (T_HOLD - T_TOP - 0.05)) / 0.12));
-      g.ring({ x: C.hx, y: C.hy, z: C.hz + 4, r: 3.2, kind: 'dash', n: 20, frac: 0.25, rot: 0.15, col: P.white, w: 1, alpha: 0.8 * k, split: true });
-      g.ring({ x: C.hx, y: C.hy, z: C.hz + 4, r: 3.9, kind: 'dash', n: 12, frac: 0.12, rot: -0.2, col: P.gold, w: 1, alpha: 0.7 * k, split: true });
+    // -- the takeoff: a puff of air off the floor (a thin low ring, a few streaks going DOWN as he goes up)
+    { t: T_OFF, d: 0.4, pass: 'ground', tag: 'waves', fn: (g, lt, C) => g.wave({ x: C.x, y: C.y, lt, dur: 0.36, r0: 0.4, r1: 3.6, w0: 1, w1: 1, ease: 'out3', cols: [P.white, '#c8c8d8'] }) },
+    { t: T_OFF, d: 0.5, pass: 'split', tag: 'sparks', fn: (g, lt, C) => g.parts({ x: C.x, y: C.y, z: [0.5, 4], lt, n: 14, seed: C.seed + 3, shape: 'streak', radial: false, r: [0.3, 1.4], speed: [0, 0], up: [-16, -9], drag: 1.5, life: [0.2, 0.4], len: 0.05, size: 1, cols: [P.white, P.hot], split: true }) },
+    // -- the ribbons: two red-white ribbons spiralling up from where he left the floor to his body, drawn at the
+    // clock's time (they freeze in place at the apex), unwinding away after the land
+    { t: T_OFF, d: T_LAND - T_OFF + 0.3, pass: 'split', tag: 'energy', fn: (g, lt, C) => {
+      const T = T_OFF + lt, ct = clock(T), top = Math.max(0.5, C.hz + 4.2), k = 1 - sat((T - T_LAND + 0.05) / 0.3);
+      if (k <= 0) return;
+      const head = T < T_APEX ? EASE.out3(sat(lt / 0.3)) : 1, tail = T > T_FREE ? 1 - sat((T - T_FREE) / 0.5) * 0.6 : 1;
+      g.ribbon({ x: C.hx, y: C.hy, r0: 2.4, r1: 1.0, z0: 0, z1: top, turns: 1.6, a0: ct * 3.4, head, tail, w: 5, cols: [P.white, P.hot, P.mid, P.deep], res: 100, glow: P.mid, split: true, alpha: k });
+      g.ribbon({ x: C.hx, y: C.hy, r0: 3.0, r1: 1.2, z0: 0, z1: top - 0.8, turns: 1.3, a0: -ct * 2.8 + 2.4, head, tail, w: 3, cols: [P.mid, P.deep, P.ink], res: 80, alpha: 0.85 * k, split: true });
     } },
-    // -- THE LANDING (1.98): a crimson ring out along the floor, a white one behind it, gold glints on the floor
-    { t: T_LAND, d: 0.45, pass: 'split', tag: 'waves', fn: (g, lt, C) => g.wave({ x: C.x, y: C.y, lt, dur: 0.4, r0: 0.5, r1: 10, w0: 3, cols: [P.core, P.white, P.hot, P.mid, P.deep], split: true, glow: P.mid, glowA: 0.4 }) },
-    { t: T_LAND + 0.07, d: 0.5, pass: 'split', tag: 'waves', fn: (g, lt, C) => g.wave({ x: C.x, y: C.y, lt, dur: 0.46, r0: 0.6, r1: 12.5, w0: 1, cols: [P.gold2, P.gold, '#7a5a20'], kind: 'dash', n: 28, frac: 0.5, rot: lt * 1.6, split: true }) },
-    { t: T_LAND, d: 0.5, pass: 'front', tag: 'light', fn: (g, lt, C) => { const k = 1 - sat(lt / 0.5); g.glow(C.x, C.y, 0.5, 60 * (0.5 + 0.5 * k), P.mid, 0.7 * k, 0.8, 4); g.glow(C.x, C.y, 0.4, 20 * k + 3, P.core, k, 0.8); } },
-    { t: T_LAND, d: 1.4, pass: 'ground', tag: 'ground', fn: (g, lt, C) => {
-      g.pool({ x: C.x, y: C.y, r: 2.4 * sat(lt / 0.08), col: P.mid, alpha: 0.45 * (1 - sat(lt / 1.3)), dither: true });
-      for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + 0.3; g.glint({ x: C.x + Math.cos(a) * 3.4, y: C.y + Math.sin(a) * 2.1, z: 0.1, lt: lt - i * 0.04, dur: 0.3, r: 3, col: P.gold2, glow: P.gold }); }
+    // -- THE HANG: thin lines of air streaming past BELOW him while he is still (the world still moves for the air)
+    { t: T_APEX, d: T_FREE - T_APEX, pass: 'back', tag: 'energy', fn: (g, lt, C) => {
+      const a = sat(lt / 0.1) * (1 - sat((lt - 0.45) / 0.1));
+      for (let i = 0; i < 7; i++) { const z = 0.6 + hsh(C.seed, i, 1) * (C.hz + 2), u = (lt * (1.6 + hsh(C.seed, i, 2)) + hsh(C.seed, i, 3)) % 1, x = C.hx - 4 + 8 * u, L = 0.8 + hsh(C.seed, i, 4) * 1.4; g.lineW(x, C.hy + 0.6, z, x + L, C.hy + 0.6, z, i % 3 ? '#d8d8e8' : P.white, 1, a * 0.7 * Math.sin(Math.PI * u)); }
     } },
-    { t: T_LAND, d: 0.5, pass: 'split', tag: 'sparks', fn: (g, lt, C) => g.parts({ x: C.x, y: C.y, z: 0.1, lt, n: 28, seed: C.seed + 4, shape: 'streak', speed: [10, 26], up: [0, 3], grav: 10, drag: 4, ysq: 0.62, life: [0.15, 0.4], len: 0.03, cols: [P.core, P.white, P.hot, P.mid], core: P.core, split: true }) },
-    { t: T_LAND + 0.02, d: 1.2, pass: 'split', tag: 'dust', fn: (g, lt, C) => g.dust({ x: C.x, y: C.y, lt, n: 12, seed: C.seed + 5, r0: [0.6, 1.2], r1: [3, 7], life: [0.6, 1.2], size: [2, 5], cols: ['#8a8a9a', '#3a3a48', '#15161d'], alpha: 0.5, rise: 1.2, split: true }) },
+    // the ball at the apex: a slow white sheen turning on it (the only thing that moves on him)
+    { t: T_APEX, d: T_FREE - T_APEX, pass: 'front', tag: 'light', fn: (g, lt, C) => { const b = C.joint ? C.joint('ball') : null; if (b) g.glow(b.x, b.y, b.z, 10 + 3 * Math.sin(lt * 9), P.white, 0.35 * sat(lt / 0.08) * (1 - sat((lt - 0.48) / 0.07)), 1, 2); } },
+    // -- THE FEATHER LAND (2.32): a breath of dust, one thin low ring of air, a soft white light on the floor
+    { t: T_LAND, d: 0.5, pass: 'ground', tag: 'waves', fn: (g, lt, C) => g.wave({ x: C.x, y: C.y, lt, dur: 0.46, r0: 0.6, r1: 4.2, w0: 1, w1: 1, ease: 'out3', cols: [P.white, '#d8d8e8', P.hot] }) },
+    { t: T_LAND, d: 0.9, pass: 'split', tag: 'dust', fn: (g, lt, C) => g.dust({ x: C.x, y: C.y, lt, n: 8, seed: C.seed + 5, r0: [0.3, 0.6], r1: [1.6, 2.8], life: [0.5, 0.8], size: [1, 2], cols: ['#c8c8d8', '#8a8a9a', '#3a3a48'], alpha: 0.4, rise: 0.4, split: true }) },
+    { t: T_LAND, d: 0.6, pass: 'ground', tag: 'light', fn: (g, lt, C) => g.pool({ x: C.x, y: C.y, r: 1.8, col: '#f0f0ff', alpha: 0.3 * (1 - sat(lt / 0.6)), dither: true }) },
     // -- after: gold streamers falling through the light
-    { t: T_LAND - 0.1, d: 0.9, pass: 'split', tag: 'props', fn: (g, lt, C) => streamers(g, lt, C, sat(lt / 0.15) * (1 - sat((lt - 0.6) / 0.3))) },
+    { t: T_LAND - 0.05, d: 0.8, pass: 'split', tag: 'props', fn: (g, lt, C) => streamers(g, lt, C, sat(lt / 0.15) * (1 - sat((lt - 0.5) / 0.3))) },
   ],
 
   sounds: {
-    // the arena goes quiet: a low hum and the click of a spotlight
-    'live.air.spot': (s) => {
-      s.noise(0.02, { type: 'bandpass', f0: 2400, q: 3, gain: 0.35, attack: 0.0005 });
-      s.osc('sine', 62, 70, 0.8, { gain: 0.28, attack: 0.35 });
-      s.noise(0.8, { type: 'lowpass', f0: 500, gain: 0.05, attack: 0.4 });
-      return 0.85;
-    },
-    // the rise: a clean upward sweep, no fire
-    'live.air.rise': (s) => {
-      s.sweep(400, 3200, 0.42, { gain: 0.18, q: 2.2, attack: 0.04 });
-      s.osc('sine', 120, 260, 0.3, { gain: 0.3, attack: 0.004 });
-      s.noise(0.25, { type: 'highpass', f0: 3500, gain: 0.05, attack: 0.03 });
-      return 0.45;
-    },
-    // the stopped moment: a held high tone and two bells
-    'live.air.still': (s) => {
-      s.osc('sine', 1760, 1760, 0.5, { gain: 0.04, attack: 0.05 });
-      s.bell(2349, 0.8, { gain: 0.05, index: 1.0, ratio: 2 });
-      s.bell(3136, 0.7, { gain: 0.035, index: 0.8, ratio: 2, at: 0.1 });
-      return 0.85;
-    },
-    // the landing: a firm thud and a crowd-like roar of noise opening up
-    'live.air.land': (s) => {
-      s.noise(0.03, { type: 'highpass', f0: 2600, gain: 0.6, attack: 0.0005 });
-      s.osc('sine', 110, 40, 0.6, { gain: 0.8, attack: 0.003 });
-      s.noise(1.0, { type: 'bandpass', f0: 900, f1: 1400, q: 0.5, gain: 0.18, attack: 0.08, at: 0.05 });
-      s.bell(1568, 0.9, { gain: 0.05, index: 1.0, ratio: 2, at: 0.05 });
-      return 1.1;
-    },
+    // the arena goes quiet: the click of a spotlight and a low hum
+    'live.air.spot': (s) => { s.noise(0.02, { type: 'bandpass', f0: 2400, q: 3, gain: 0.35, attack: 0.0005 }); s.osc('sine', 62, 70, 0.8, { gain: 0.24, attack: 0.35 }); s.noise(0.8, { type: 'lowpass', f0: 500, gain: 0.05, attack: 0.4 }); return 0.85; },
+    // the gather: the air drawn in (a falling breath) and a sneaker squeak as he loads the knees
+    'live.air.gather': (s) => { s.sweep(2200, 500, 0.32, { gain: 0.08, q: 1.6, attack: 0.2 }); s.osc('square', 2500, 3200, 0.05, { gain: 0.02, lp: 4200, at: 0.25 }); return 0.36; },
+    // the takeoff: a clean upward whoosh and a light push (no fire, no boom)
+    'live.air.rise': (s) => { s.sweep(400, 3600, 0.46, { gain: 0.18, q: 2.2, attack: 0.04 }); s.osc('sine', 140, 280, 0.2, { gain: 0.18, attack: 0.004 }); s.noise(0.3, { type: 'highpass', f0: 3800, gain: 0.04, attack: 0.05 }); return 0.5; },
+    // time stops: everything falls away to a held, airy chord (pure sines, a fifth and an octave) and one soft chime
+    'live.air.still': (s) => { s.noise(0.12, { type: 'lowpass', f0: 3000, f1: 300, gain: 0.06, attack: 0.01 }); for (const f of [880, 1320, 1760]) s.osc('sine', f, f, 0.55, { gain: 0.022, attack: 0.08 }); s.bell(2637, 0.55, { gain: 0.03, index: 0.6, ratio: 2, at: 0.06 }); return 0.6; },
+    // time resumes: a rush of air coming back (a reverse swell)
+    'live.air.resume': (s) => { s.sweep(300, 2400, 0.2, { gain: 0.14, q: 1.4, attack: 0.15 }); s.noise(0.3, { type: 'highpass', f0: 2500, gain: 0.04, attack: 0.05, at: 0.12 }); return 0.4; },
+    // the feather land: a soft toe touch and the crowd opening up behind it
+    'live.air.land': (s) => { s.osc('sine', 180, 110, 0.08, { gain: 0.1 }); s.noise(0.04, { type: 'lowpass', f0: 1200, gain: 0.06, attack: 0.002 }); s.noise(1.1, { type: 'bandpass', f0: 900, f1: 1400, q: 0.5, gain: 0.14, attack: 0.15, at: 0.06 }); s.bell(1568, 0.8, { gain: 0.04, index: 1.0, ratio: 2, at: 0.08 }); return 1.2; },
   },
 };
+export default script;
+
+// ---------------------------------------------------------------- the ultimate overlay (TROPHY): the champion's moment
+// A spotlight follows him; thin white air streams off him as he moves; the start drops the light on him and winds a
+// red-white ribbon up round him; a step leaves a breath of air; the take (hit) is a PRESS MOMENT - camera flashes pop
+// round him (white four-point bursts at different spots and times, like photographers at a trophy lift); the finish is
+// the ceremony: more flashes, gold streamers falling, the ribbon spiralling up. No ring, no shards.
+const flashes = (t, d, n, R, zMax) => ({ t, d, pass: 'front', tag: 'light', fn: (g, lt, C, b) => {
+  for (let i = 0; i < n; i++) {
+    const t0 = hsh(b.seed, i, 1) * (d - 0.15), u = (lt - t0) / 0.12; if (u < 0 || u > 1) continue;
+    const an = hsh(b.seed, i, 2) * TAU, rr = R * (0.4 + 0.6 * hsh(b.seed, i, 3)), x = b.x + Math.cos(an) * rr, y = b.y + Math.sin(an) * rr * 0.62 + 1.2, z = 1 + hsh(b.seed, i, 4) * zMax, k = 1 - u;
+    g.glow(x, y, z, 6 + 10 * k, P.white, 0.6 * k, 1, 2); g.star({ x, y, z, r: Math.max(1, Math.round(4 * k)), col: P.white, alpha: k });
+  }
+} });
+function kit() {
+  return {
+    stage: { dark: 0.55, pool: 40, rim: 0.85, rimCol: P.white, floor: 0.25, floorCol: P.mid },
+    trail: { col: P.mid, tint: 0.6, life: 0.24, alpha: 0.45, step: 1.8 },
+    fx: [
+      // the spotlight riding on him
+      { t: 0, pass: 'back', tag: 'light', fn: (g, lt, C) => { if (C.env > 0.05) g.beam({ x: C.hx, y: C.hy - 0.2, z0: 0, z1: 30, w: 5, cols: [P.core, P.white], alpha: 0.12 * C.env }); } },
+      // air streaming off him
+      { t: 0, pass: 'split', tag: 'energy', fn: (g, lt, C) => { if (C.env > 0.05) g.parts({ x: C.hx, y: C.hy, z: [1, 5], lt, n: 6, seed: C.seed + 4, loop: 0.5, life: [0.3, 0.5], radial: false, r: [0.4, 1.2], speed: [0, 0], up: [-1, 1], shape: 'streak', len: 0.06, size: 1, cols: [P.white, '#d8d8e8'], alpha: 0.7 * C.env, split: true }); } },
+    ],
+    start: () => [
+      { t: 0, d: 1.0, pass: 'split', tag: 'energy', fn: (g, lt, C, b) => g.ribbon({ x: C.hx, y: C.hy, r0: 1.8, r1: 0.7, z0: 0, z1: 7, turns: 1.6, a0: lt * 5, head: EASE.out3(sat(lt / 0.4)), tail: 0.6, w: 3, cols: [P.white, P.hot, P.mid, P.deep], glow: P.mid, split: true, alpha: 1 - sat((lt - 0.6) / 0.4) }) },
+      { t: 0, d: 0.5, pass: 'ground', tag: 'light', fn: (g, lt, C, b) => g.pool({ x: b.x, y: b.y, r: 2.4, col: '#f0f0ff', alpha: 0.3 * (1 - sat(lt / 0.5)), dither: true }) },
+    ],
+    step: () => [{ t: 0, d: 0.4, pass: 'ground', tag: 'waves', fn: (g, lt, C, b) => g.wave({ x: b.x, y: b.y, lt, dur: 0.36, r0: 0.3, r1: 1.8, w0: 1, w1: 1, cols: [P.white, '#c8c8d8'] }) }],
+    hit: () => [flashes(0, 0.7, 7, 4, 5)],
+    finish: () => [
+      flashes(0, 1.2, 12, 6, 7),
+      { t: 0, d: 1.4, pass: 'split', tag: 'props', fn: (g, lt, C, b) => streamers(g, lt, { x: b.x, y: b.y, seed: b.seed }, sat(lt / 0.15) * (1 - sat((lt - 1.0) / 0.4))) },
+      { t: 0, d: 1.0, pass: 'split', tag: 'energy', fn: (g, lt, C) => g.ribbon({ x: C.hx, y: C.hy, r0: 2.2, r1: 0.6, z0: 0, z1: 9, turns: 2, a0: -lt * 4, head: EASE.out3(sat(lt / 0.5)), tail: 0.7, w: 3, cols: [P.gold2, P.gold, P.mid, P.deep], glow: P.gold, split: true, alpha: 1 - sat((lt - 0.6) / 0.4) }) },
+    ],
+    dash: () => [{ t: 0, d: 0.3, pass: 'ground', tag: 'waves', fn: (g, lt, C, b) => g.floorLine({ x0: b.x, y0: b.y, x1: b.x1, y1: b.y1, u: 1, col: P.white, w: 1, glow: P.mid, alpha: 1 - sat(lt / 0.3) }) }],
+  };
+}
+export const ULT_KIT = kit;

@@ -43,7 +43,7 @@ export const TOAST = {
 // blockable (rbx). It scores 2 (vid 1:18, 1:30: 0-2, 2-4)
 export const SKY = {
   cooldown: 60,           // community (rbx "60 s")
-  minD: 17,               // adaptation: ft from the rim - inside this he is past "the 3-point region"
+  minD: 14,               // adaptation: ft from the rim - inside this he is past "the 3-point region" (request 14: widened - an estimate band, not the reference)
   maxD: 31,               // estimate: ft - the arc (23.75) plus a long step; deeper refuses (the vid toasts "too far")
   paintD: 16,             // estimate: ft from the rim - the lane is 19 ft from the baseline, the rim 5.25 ft off it
   paintW: 8,              // official: ft - half the 16 ft lane (the court's own lines)
@@ -99,7 +99,8 @@ export const AWAKEN = {
 // be stolen from (vid 6:21 caption)
 export const SPIRIT = {
   uses: 1,                // community (rbx "One use")
-  minD: 19,               // adaptation: ft - "at the 3-point line" (rbx): the arc - 4.75
+  minD: 16,               // adaptation: ft - "at the 3-point line" (rbx), the 3-point family's band (quality-02: Popstar,
+                          // Referee, King NYC, Uncle Sam 16-33 ft); was 19 (the arc - 4.75; request 14 n96)
   maxD: 30,               // estimate: ft - deeper toasts "Too far away from hoop." (vid 5:33)
   n: 4,                   // community (rbx "four clones")
   gap: 4.2,               // observed: ft between the five abreast (vid 5:36, about a body and a half apart)

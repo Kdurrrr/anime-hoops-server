@@ -23,7 +23,7 @@ import { registerStyle, registerZone } from '../../core/style.js';
 import { registerAbility } from '../../core/ability.js';
 import { ACT, EV, PROT, PROT_KIND, CAUSE } from '../../play/contracts.js';
 import { faceBody } from '../../play/shoot.js';
-import { FINISH_EV } from '../../play/finish.js';
+import { FINISH_EV, ORDINARY_FINISH, protectFinish } from '../../play/finish.js';
 import { registerAttack, GUARD_CATS } from '../../play/guard.js';
 import { registerLiveScript } from '../../live/scripts/index.js';
 import { ID, PALETTE, FLIP, FLING, STRINGS, AWAKEN, SLAM, BEAM, MELO } from './config.js';
@@ -33,6 +33,7 @@ import { flipSpot, stringsTargets, slamSpot, chainVictim } from './targets.js';
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
 import LIVE from './live.js';
+import { moveBusy } from '../../core/moves.js';
 
 const at = (p) => ({ x: p.pos.x, y: p.pos.y, z: p.z || 0 });
 const NEED_PLAY = 'needs the play layer';
@@ -121,7 +122,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEED_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     const S = flipSpot(p, ctx.engine);
     if (S.why) return S.why;
     return slotBusy(ctx);
@@ -302,7 +303,9 @@ registerAbility({
     // (the leap always ends at its spot: a dash the court cut short is finished by a short blink)
     if (D.target && D2(D.target, p.pos) > 1.5) E.blink(p, D.target.x, D.target.y, { stop: true, face: D.face });
     on(ctx, EV.BLOCK, (e) => { if (e.shooter === p) ctx.emit('popstar:guitarSlam', { stage: 'blocked', at: e.at || at(p), by: e.who, eid: D.eid }); });
-    const r = pl.finish.alleyOop(p, { ability: true, kind: 'dunk', rise: SLAM.rise, hang: SLAM.hang, args: { pose: 'dunkTwoHigh' } });
+    // (q14-protect3, request 14 §15: the once-per-Awakening leap of light commits at the landing - its dunk refuses
+    // ordinary blocks and steals; ability blocks, the special counters, still meet it)
+    const r = pl.finish.alleyOop(p, { ability: true, kind: 'dunk', rise: SLAM.rise, hang: SLAM.hang, args: { pose: 'dunkTwoHigh' }, protect: protectFinish(ORDINARY_FINISH) });
     if (!r?.ok && !r?.buffered) return { ok: false, reason: r?.reason || 'no dunk' };
     D.started = true; D.t1 = now(ctx);
     on(ctx, FINISH_EV.RIM, (e) => { if (e.who === p && e.ok) ctx.emit('popstar:guitarSlam', { stage: 'rim', at: at(p), hoop: D.hoop, eid: D.eid }); });
@@ -372,7 +375,7 @@ registerZone({
     const offA = L.bus.on(EV.ACT_START, (e) => {
       const pl = playOf(L);
       if (e.who !== p || e.act !== ACT.DUNK || !pl) return;
-      pl.block.unblockable(p, { by: 'ordinary', dur: MELO.unblockT, source: 'popstar.melodical' });
+      pl.block.unblockable(p, { by: 'ordinary', dur: MELO.unblockT, source: 'popstar.melodical', untilAct: ACT.DUNK });   // (q14-protect3: the dunk's own run)
       D.dunkT = L.now(); D.rag.clear();
       L.bus.emit('popstar:melodical', { who: p, stage: 'dunk', at: at(p) });
     });

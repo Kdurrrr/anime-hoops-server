@@ -2,13 +2,15 @@
 // white, metallic silver; gold for the bell, teal for the Zone. Sound made visible: a waveform ribbon behind the dash,
 // bass pressure rings (a thick translucent body, a bright lead edge, a dark outer contour), lime equaliser bars, a
 // violet stream carrying the ball back, a black car with silver trim, red tail lights and a violet underglow, the Mosh
-// Pit dome at its real radius, and a shaded gold bell with its shadow on the floor. No faces, no eyes, no creatures,
+// Pit dome at its real radius, and the bell as sound: gold spectrum columns round him and a ringing waveform circle. No faces, no eyes, no creatures,
 // no lettering of a song or an artist. Every move is drawn from the 'luh:*' events; nothing here is read by the sim.
 import { ID, PALETTE as C, MOSH, BELL } from './config.js';
 import { CAR } from './index.js';
 import { defineV } from '../../fx/prims.js';
 import { definePose, H } from '../../anim/pose.js';
 import { PPF, HZ } from '../../../config.js';
+import LIVE from './live.js';
+import { registerLuhUlt } from './ult.js';
 
 const HAND = 1.9, HEAD = 3.4, CHEST = 2.6, TAU = Math.PI * 2;
 let defined = false;
@@ -119,37 +121,38 @@ export function drawCar(c, X, Y, pr, { p, t }) {
   }
 }
 
-// ---------------------------------------------------------------- the bell (drawn in the air pass)
-// A heavy gold bell hung high over him: a real bell profile (a rounded crown, the waist, the flared sound bow, a thick
-// lip) swept row by row and lit from the left (highlight, body, dark flank), a dark outline, a hanger loop, a clapper
-// and its shadow on the floor. ang = its swing (about the hanger).
-const BELL_R = (u) => (u < 0.14 ? 0.46 * Math.sqrt(Math.max(0, 1 - Math.pow((0.14 - u) / 0.14, 2)))
-  : u < 0.7 ? 0.46 + 0.14 * Math.pow((u - 0.14) / 0.56, 1.4)
-    : u < 0.9 ? 0.6 + 0.4 * Math.pow((u - 0.7) / 0.2, 2) : 1.0);
-function drawBell(c, x, y, z, ang, k) {
-  const W = 13, rows = 26, cx = x * PPF, top = (y - z * HZ) * PPF - rows, sw = Math.sin(ang);
-  // the shadow on the floor (smaller and fainter the higher it hangs)
-  c.globalAlpha = 0.3 * k; c.fillStyle = '#000000';
-  const sr = Math.round(W * 0.9), sy = Math.round(y * PPF);
-  for (let j = -2; j <= 2; j++) { const w = Math.round(sr * Math.sqrt(1 - (j / 3) * (j / 3))); c.fillRect(Math.round(cx) - w, sy + j, w * 2, 1); }
-  c.globalAlpha = k;
-  // the hanger loop
-  c.fillStyle = '#3a2a08'; c.fillRect(Math.round(cx) - 2, Math.round(top) - 4, 5, 2); c.fillRect(Math.round(cx) - 2, Math.round(top) - 4, 1, 4); c.fillRect(Math.round(cx) + 2, Math.round(top) - 4, 1, 4);
-  for (let j = 0; j <= rows; j++) {
-    const u = j / rows, r = BELL_R(u) * W, xo = cx + sw * j * 0.7, yy = Math.round(top + j), xa = Math.round(xo - r), xb = Math.round(xo + r);
-    for (let xx = xa; xx <= xb; xx++) {
-      const v = (xx - xo) / (r || 1);
-      c.fillStyle = xx === xa || xx === xb ? '#2a1c04'
-        : u > 0.92 ? (v < -0.3 ? '#b88a28' : '#6a4a10')
-          : u > 0.66 && u < 0.72 ? '#8a6418'
-            : v < -0.6 ? '#fff0b0' : v < -0.25 ? '#f2c44e' : v < 0.4 ? C.gold : v < 0.75 ? '#a87a1c' : '#6a4a10';
-      c.fillRect(xx, yy, 1, 1);
-    }
-    if (j === 0) { c.fillStyle = '#2a1c04'; c.fillRect(xa, yy - 1, xb - xa + 1, 1); }
+// ---------------------------------------------------------------- the bell's toll (drawn in the air pass)
+// (review r3) No bell object floating over his head any more (it read as a code-drawn icon): the BELL is shown in his
+// own language, sound made visible. While it rings, a full ring of gold spectrum columns stands on the floor round him
+// (the bell's partials: a few tall, most short, shimmering fast), each column outlined black with its shadow on the
+// floor; on the toll they jump to full height and a gold waveform circle runs out along the floor - a ring whose edge
+// vibrates with a decaying amplitude (the KRANK and its hum). Pure function of the clock and the stored times.
+const PARTIAL = [1, 0.32, 0.5, 0.24, 0.78, 0.28, 0.42, 0.2];                 // the column heights round the ring
+function drawToll(c, B, t, k) {
+  const age = t - B.t0, toll = B.toll != null ? t - B.toll : -1, N = 24, R = 2.3;
+  const rise = Math.min(1, age / 0.25), kick = toll >= 0 ? Math.max(0, 1 - toll / 0.45) : 0;
+  // the columns: the far half first (behind him), then the near half
+  for (const far of [true, false]) for (let j = 0; j < N; j++) {
+    const a = (j / N) * TAU + 0.13, sn = Math.sin(a); if ((sn < 0) !== far) continue;
+    const x = B.x + Math.cos(a) * R, y = B.y + sn * R * 0.62, X = Math.round(x * PPF), Y = Math.round(y * PPF);
+    const base = PARTIAL[j % PARTIAL.length], shim = 0.75 + 0.25 * Math.sin(t * 31 + j * 2.3);
+    const h = Math.max(1, Math.round((1.2 + 6.5 * base * shim * (0.55 + 0.45 * kick)) * rise * k * PPF * 0.35));
+    c.globalAlpha = 0.3 * k; c.fillStyle = '#000000'; c.fillRect(X - 1, Y, 3, 1);                       // its shadow
+    c.globalAlpha = k; c.fillStyle = C.black; c.fillRect(X - 1, Y - h - 1, 3, h + 1);                   // outline
+    c.fillStyle = base > 0.7 ? '#f2c44e' : C.gold; c.fillRect(X, Y - h, 1, h);                          // the column
+    c.fillStyle = '#fff0b0'; c.fillRect(X, Y - h, 1, 1);                                                  // its lit top
   }
-  // the clapper, swinging the other way under the lip
-  const bx = cx + sw * rows * 0.7 - sw * 5, by = top + rows + 1;
-  c.fillStyle = '#2a1c04'; c.fillRect(Math.round(bx) - 2, Math.round(by), 4, 3); c.fillStyle = '#b88a28'; c.fillRect(Math.round(bx) - 1, Math.round(by), 1, 1);
+  // the toll: a gold waveform circle running out along the floor, its edge ringing and dying away
+  if (toll >= 0 && toll < 0.7) {
+    const u = toll / 0.7, Rw = 1.2 + 9.5 * (1 - Math.pow(1 - u, 2)), amp = 0.55 * Math.exp(-toll * 6), M = Math.max(64, Math.round(Rw * PPF * 2));
+    let qx = null, qy = null;
+    c.globalAlpha = (1 - u) * k; c.fillStyle = u < 0.2 ? '#fff0b0' : C.gold;
+    for (let i = 0; i <= M; i++) {
+      const a = (i / M) * TAU, r = Rw + amp * Math.sin(a * 14 + toll * 60), X = Math.round((B.x + Math.cos(a) * r) * PPF), Y = Math.round((B.y + Math.sin(a) * r * 0.62) * PPF);
+      if (qx != null) pxLine(c, qx, qy, X, Y, 1);
+      qx = X; qy = Y;
+    }
+  }
   c.globalAlpha = 1;
 }
 
@@ -217,16 +220,24 @@ function auraProfile(kind) {
     clocks: { fast: 8, med: 2.0, slow: 0.12, slowDepth: 0.14, expand: 0.05 },
     base: {
       outline: { cols: [C.black, zone ? C.teal : C.purple], thick: [0.2, awake ? 0.7 : 0.45], pulse: 2.0, protrude: [1, awake ? 4 : 2], alpha: [0.5, 1], add: false },
-      tongues: [{ variant: 'flame', rate: [1, awake ? 6 : 3], max: [1, 3], len: [0.5, awake ? 1.2 : 0.8], w: [1, 2], life: [0.18, 0.3], cols, rise: 1, bend: 0.3, spread: 0.6, curl: 0.2, stretch: 0.6, h: [0.3, 0.9], front: 0.45 }],
-      light: { col: zone ? C.teal : C.violet, r: [1, 1.6], k: [0.08, 0.22] },
+      tongues: [],                               // (q14: the families below carry his aura)
+      light: { col: zone ? C.teal : C.violet, r: [1, 1.6], k: [0.04, awake ? 0.18 : 0.1] },
     },
-    comps: [{ type: 'pressureDisc', r: [0.6, 0.85], col: C.black, col2: zone ? '#0d3a37' : '#2a1640', density: [0.3, 0.5] }, { type: 'emit', def: 'luh.mote', rate: [2, 7], at: 'body', clock: 'med' }],
+    // (q14 aura, fx.md s.18) GEOMETRIC on the beat + a dark ATMOSPHERE: small metallic squares (silver corners, lime or
+    // teal edges, a black fill) in two low rings round his legs that do not turn smoothly - they SNAP a quarter turn
+    // on a ~140 bpm clock (step 4, one revolution a bar); a low black-violet haze hugging the floor that trails him.
+    // Idle: a few squares and thin haze; awake: two full rings and a thicker floor of haze.
+    family: [
+      { type: 'geometric', n: awake ? [6, 10] : [3, 6], sides: 4, size: awake ? [0.34, 0.5] : [0.28, 0.4], r: [1.05, 1.35], h: [0.06, awake ? 0.45 : 0.25], rings: awake ? 2 : 1, spin: 0.58, step: 4, selfSpin: 0, layout: 'orbit', converge: 0.3, lattice: awake, fill: 0.6, cols: [C.silver, zone ? C.teal : C.lime, C.black], front: 0.5 },
+      { type: 'atmospheric', front: 0.15, mist: { n: awake ? [3, 7] : [1, 3], r: [0.8, 1.3], spread: 1.0, col: zone ? '#0d3a37' : '#2a1640', density: awake ? [0.3, 0.55] : [0.15, 0.3], drift: 0.5, life: [1.0, 1.8], h: 0.12 }, smoke: null, light: null, ghost: null },
+    ],
+    states: { idle: 0.3, walk: 0.45, sprint: 0.85, dribble: 0.75, ability: 0.35, awakened: 0.15 },
+    comps: [{ type: 'emit', def: 'luh.mote', rate: [0.5, awake ? 5 : 2], at: 'body', clock: 'med' }],
     trail: { style: 'blade', joint: 'feet', cols: ['#ffffff', zone ? C.teal : C.violet, C.purple], core: '#ffffff', width: 0.14, life: 0.2, minSpeed: 6, maxSpeed: 15, k: [0.3, 1] },
     motion: { tear: { thr: 2.6, minSpeed: 8, every: 0.2, acts: [{ v: 'luh.ghost', n: 1 }] } },
     react: { takeoff: [{ v: 'luh.kick', scale: 0.7 }], land: [{ v: 'luh.kick', scale: 0.8 }, { v: 'luh.dust', n: 2 }] },
     impacts: {},
   };
-  if (awake || zone) P.comps.push({ type: 'ring', period: 0.5, n: 1, r0: 0.6, r1: [1.1, 1.4], w: 0.03, col: zone ? C.teal : C.violet, alpha: [0.3, 0.55] });
   return P;
 }
 
@@ -234,6 +245,7 @@ export function installFx(anime) {
   const fx = anime.fx, layer = anime.layer, v2 = fx?.v2, v3 = fx?.v3;
   if (!fx || !layer || !v2 || !v3) return null;
   defineAll();
+  registerLuhUlt(anime, LIVE);
   const offProp = fx.v4?.registerProp?.(CAR, drawCar);
   const isMe = (p) => layer.styleOf?.(p)?.id === ID;
   const pt = (a, z = 0, dir = 0) => (a ? { x: a.x ?? a.pos?.x, y: a.y ?? a.pos?.y, z: (a.z || 0) + z, dir } : null);
@@ -417,14 +429,12 @@ export function installFx(anime) {
         c.globalAlpha = 1;
       }
       for (const [k, d] of domes) drawDome(c, d, t, 'air');
-      // the bell: drops from high above him during the ring, swings, tolls; gone a moment after
+      // the bell's toll: gold spectrum columns round him while it rings, the waveform circle on the toll; gone after
       for (const [p, B] of bells) {
-        const age = t - B.t0, life = B.dur + 0.45;
+        const age = t - B.t0, life = B.dur + 0.7;
         if (age > life || !anime.world.athletes.includes(p)) { bells.delete(p); continue; }
-        const drop = Math.min(1, age / (B.dur * 0.45)), z = 17 - 5 * (1 - Math.pow(1 - drop, 3));
-        const sw = B.toll != null ? Math.sin((t - B.toll) * 22) * 0.35 * Math.max(0, 1 - (t - B.toll) / 0.5) : Math.sin(age * 9) * 0.12 * drop;
-        const k = age > B.dur ? Math.max(0, 1 - (age - B.dur) / 0.45) : 1;
-        drawBell(c, B.x, B.y, z, sw, k);
+        const k = age > B.dur + 0.25 ? Math.max(0, 1 - (age - B.dur - 0.25) / 0.45) : 1;
+        drawToll(c, B, t, k);
       }
     } catch (e) { layer.report?.(e, 'luh fx air'); }
   };

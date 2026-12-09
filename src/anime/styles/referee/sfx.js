@@ -1,6 +1,7 @@
 // REFEREE sounds (request 13 s.14): a pea whistle (two close sine partials with a fast trill - original synthesis, no
 // recording), a book's pages and its slap on the floor, a wooden bench knock, the sphere's thin hum, a heavy monochrome
-// slam, the Technical's short whistle and low buzz. All synthesized (fx/sfx.js helpers): original sounds only.
+// slam, the Technical's short whistle and low buzz. (q14 s.21 timbre family: THE GYM AND THE CALL - the pea whistle,
+// sleeve snaps, shutter clicks on the cuts, soles on hardwood, the scorer's table horn.) All synthesized (fx/sfx.js helpers): original sounds only.
 import { defineSfx } from '../../fx/index.js';
 
 // a pea whistle: two partials ~3 kHz trilled at ~38 Hz (the pea), a breathy edge
@@ -39,7 +40,7 @@ export function installSfx() {
   // a step of the 3-Step Shot / a cut: a squeak and a bounce, a little brighter each time
   defineSfx('referee.step', (s) => { s.osc('square', 2600, 3200, 0.06, { gain: 0.03, lp: 4200 }); s.noise(0.02, { type: 'bandpass', f0: 1000, q: 2.2, gain: 0.4, at: 0.02 }); return 0.1; });
   defineSfx('referee.release', (s) => { s.sweep(1400, 3200, 0.08, { gain: 0.08, q: 2.5 }); return 0.1; });
-  defineSfx('referee.score', (s) => { s.bell(1318, 0.5, { gain: 0.05, index: 1, ratio: 2 }); s.bell(1976, 0.5, { gain: 0.04, index: 1, ratio: 2, at: 0.08 }); whistle(s, { dur: 0.1, gain: 0.04, at: 0.2 }); return 0.6; });
+  defineSfx('referee.score', (s) => { whistle(s, { dur: 0.1, gain: 0.05 }); s.osc('square', 220, 220, 0.3, { gain: 0.025, lp: 1400, attack: 0.01, at: 0.14 }); s.osc('square', 277, 277, 0.3, { gain: 0.02, lp: 1400, attack: 0.01, at: 0.14 }); s.noise(0.006, { type: 'highpass', f0: 5000, gain: 0.06, attack: 0.0003, at: 0.12 }); return 0.5; });
   // TECHNICAL: the short whistle and a low buzz on the called move
   defineSfx('referee.call', (s) => { whistle(s, { dur: 0.18, gain: 0.06 }); s.osc('sawtooth', 110, 104, 0.32, { gain: 0.05, lp: 700, at: 0.16 }); return 0.5; });
   defineSfx('referee.zone', (s) => { whistle(s, { dur: 0.2, gain: 0.05 }); s.bell(1046, 0.5, { gain: 0.04, index: 0.7, ratio: 2, at: 0.15 }); return 0.6; });

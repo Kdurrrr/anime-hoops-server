@@ -43,6 +43,7 @@ import { loadStyles } from './styles/index.js';
 import { createBar } from './ui/bar.js';
 import { installDevPanel } from './dev/panel.js';
 import { install as installFx } from './fx/index.js';
+import { DEVFX } from './fx/quality.js';
 import { createStylesAI } from './ai/index.js';
 import { createAnimeHud } from './hud.js';
 import { simFrame } from './sim.js';
@@ -68,20 +69,36 @@ const out = document.getElementById('game');
 const ctx = out.getContext('2d'), mk = () => document.createElement('canvas');
 const shadowCv = mk(), sctx = shadowCv.getContext('2d'), lightCv = mk(), lctx = lightCv.getContext('2d');
 let W = 480, H = 270;
+// (q14) the overscan of a cinematic's pull-out (live/index.js): the canvas renders k times more of the world at the same
+// size on screen, and the live lens shows the gameplay framing of it until the script pulls out. 1 = off (always, at
+// rest). W0 x H0 is the gameplay size; the extra is even on each axis and the camera is moved by half of it, so the
+// gameplay framing stays on exactly the same world pixels.
+const view = { k: 1, W0: 480, H0: 270 };
 function resize() {
   const dpr = window.devicePixelRatio || 1, scale = Math.max(1, Math.round((innerHeight * dpr) / 270)) / dpr;
-  W = Math.max(160, Math.min(1600, Math.ceil(innerWidth / scale))); H = Math.max(90, Math.min(900, Math.ceil(innerHeight / scale)));
+  const W0 = Math.max(160, Math.min(1600, Math.ceil(innerWidth / scale))), H0 = Math.max(90, Math.min(900, Math.ceil(innerHeight / scale)));
+  const k = view.want > 1 ? Math.max(1, Math.min(view.want, 1600 / W0, 900 / H0)) : 1;
+  W = k > 1 ? W0 + 2 * Math.ceil((Math.ceil(W0 * k) - W0) / 2) : W0; H = k > 1 ? H0 + 2 * Math.ceil((Math.ceil(H0 * k) - H0) / 2) : H0;
+  view.k = k; view.W0 = W0; view.H0 = H0;
   for (const c of [out, shadowCv, lightCv]) { c.width = W; c.height = H; }
   for (const c of [ctx, sctx, lctx]) c.imageSmoothingEnabled = false;
-  out.style.width = `${W * scale}px`; out.style.height = `${H * scale}px`;
+  out.style.width = `${(W * scale) / k}px`; out.style.height = `${(H * scale) / k}px`;
 }
 addEventListener('resize', resize); resize();
+// view.overscan(k): k >= 1 (1 = off); returns the factor in force. The camera keeps its framing (see above).
+view.overscan = (k = 1) => {
+  const want = k > 1.001 ? k : 1;
+  if (want === (view.want || 1)) return view.k;
+  const W1 = W, H1 = H; view.want = want; resize();
+  cam.fx -= (W - W1) / 2; cam.fy -= (H - H1) / 2; cam.x = Math.round(cam.fx) + shake.x; cam.y = Math.round(cam.fy) + shake.y;   // (only called once the page runs)
+  return view.k;
+};
 
 // ---------------------------------------------------------------- sound: heard from the camera
 // (audio.js hears from a listener only the street game moves - here it stays at 0,0, 90+ ft from the court and
 // every sound would be dropped: so positions go in relative to the middle of the view)
 const ear = { x: 0, y: 0 };
-const sfx = (k, x, y, ...r) => sfxAt(k, x == null ? x : x - ear.x, y == null ? y : y - ear.y, ...r);
+const sfx = (k, x, y, ...r) => (DEVFX.sound === false ? undefined : sfxAt(k, x == null ? x : x - ear.x, y == null ? y : y - ear.y, ...r));   // (DEVFX: the dev panel's sound switch)
 
 // ---------------------------------------------------------------- the world
 const ground = buildArenaGround();
@@ -295,7 +312,14 @@ const S = { world, balls, hooks, onCatch, get match() { return cur(); } };
 
 // ---------------------------------------------------------------- the Styles layer (core/): abilities, statuses, meters, for everyone
 const layer = createStylesLayer({ world, balls, hooks, getMatch: () => cur(), seed: 1 });
-layer.paused = () => !!anim?.cinePlaying();             // (no ability starts while a cinematic plays)
+// (no ability starts while a cinematic plays or a timeline's hold freezes the game; the ability keys' presses reach the
+// layer meanwhile - anim/cine.js - and each is answered: core/layer.js pausedPress)
+layer.paused = () => !!anim?.cinePlaying() || !!anim?.director?.holding?.();
+// (request 14 F-F: a press in the cinematic's last moment waits in the press buffer and fires when it ends)
+layer.pausedLeft = () => {
+  const c = anim?.cinePlaying(), h = anim?.director?.holding?.() ? anim.director.holdLeft?.() ?? Infinity : 0;
+  return Math.max(c ? Math.max(0, (c.dur ?? 0) - (c.t ?? 0)) : 0, h);
+};
 S.layer = layer;
 // the Styles AI (ai/): AI players use the same layer.activate as your keys, with reaction delays, and defend against Styles
 const stylesAI = createStylesAI({ layer, world, getMatch: () => cur(), isHuman: (p) => p === player, seed: 1, difficulty: 'normal', hooks });
@@ -368,8 +392,9 @@ function updateCamera(dt, snap) {
   const holder = teamGame?.holder;                               // (a team game: lean a little to the ball too)
   if (holder && holder !== player && holder !== opp) { f.x += (holder.pos.x - f.x) * 0.15; f.y += (holder.pos.y - f.y) * 0.15; }
   const dunker = world.athletes.find((a) => a.move?.shot && a.move.plan?.family === 'dunk');
-  if (dunker) Object.assign(f, cineFocus(f, dunker, dunker.move.plan.hoop || gh, dt));
-  for (const fn of hooks.camera) Object.assign(f, fn(f, dt) || f);
+  // (DEVFX: the dev panel's camera switch - off, the view just follows the game: no dunk lean, no choreography)
+  if (dunker && DEVFX.camera !== false) Object.assign(f, cineFocus(f, dunker, dunker.move.plan.hoop || gh, dt));
+  if (DEVFX.camera !== false) for (const fn of hooks.camera) Object.assign(f, fn(f, dt) || f);
   const tx = f.x * PPF - W / 2, ty = f.y * PPF - H / 2 - 22, k = snap ? 1 : Math.min(1, dt * 4);
   cam.fx += (tx - cam.fx) * k; cam.fy += (ty - cam.fy) * k;
   // (kept over the arena: a little of the stands at the edges, never the empty world)
@@ -387,7 +412,7 @@ function render(t) {
   toScreen(lctx); lctx.clearRect(0, 0, W, H); toCam(lctx);
   toScreen(ctx); ctx.fillStyle = '#0e0c18'; ctx.fillRect(0, 0, W, H);
   ctx.drawImage(ground, -cam.x, -cam.y);
-  toCam(ctx); drawParticles(ctx, lctx, true); drawGroundVfx(ctx, view);
+  toCam(ctx); if (DEVFX.particles !== false) drawParticles(ctx, lctx, true); drawGroundVfx(ctx, view);
   // shadows: the arena's lights are overhead, so they sit right under everyone
   toScreen(sctx); sctx.clearRect(0, 0, W, H); toCam(sctx);
   for (const h of hoops) h.drawShadow(sctx);
@@ -435,7 +460,7 @@ function render(t) {
   }
   toCam(ctx);
   for (const h of hoops) if (!rimHoops.includes(h)) h.draw(ctx, (hh) => { for (const b of balls) if (nearHoop(b, hh)) drawFreeBall(ctx, b); });
-  drawParticles(ctx, lctx, false); drawAirVfx(ctx); drawCine(ctx, lctx); drawDefenseFx(ctx);
+  if (DEVFX.particles !== false) drawParticles(ctx, lctx, false); drawAirVfx(ctx); drawCine(ctx, lctx); drawDefenseFx(ctx);
   if (hooks.draw.air.length) { toCam(ctx); run(hooks.draw.air, ctx, cam, view); }
   // (a team game: who E passes to, while you have the ball)
   const rcv = teamGame?.human?.info?.receiver;
@@ -445,7 +470,7 @@ function render(t) {
   }
   toScreen(ctx);
   // the light buffer (spark glows, rim flashes, energy light) adds on top
-  ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(lightCv, 0, 0); ctx.globalCompositeOperation = 'source-over';
+  if (DEVFX.lighting !== false) { ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(lightCv, 0, 0); ctx.globalCompositeOperation = 'source-over'; }   // (DEVFX: lighting)
   run(hooks.draw.screen, ctx, W, H); toScreen(ctx);
   run(hooks.post, ctx, W, H); toScreen(ctx);
 }
@@ -493,6 +518,7 @@ function hudState() {
 window.anime = {
   world, hoops, balls, hud, KITS, startGame, hooks, S, sfx, ctx, lctx, ear, layer, bar: null, ai: stylesAI,
   get match() { return cur(); }, get teamGame() { return teamGame; }, get playMatch() { return playMatch; }, startTeam, startPlay: (mode) => (playLayer ? (startPlay(mode), playMatch) : null), hookFx, get player() { return player; }, get cam() { return cam; }, get W() { return W; }, get H() { return H; },
+  view,                                                   // (q14: the live cinematics' pull-out overscan)
   get t() { return t; }, takePresses: () => abilityPresses.splice(0), keys,
   setKit: (id) => { if (badge(id)) { yourKit = id; play(); } },
   // (dev) wear a pick now, without restarting the game: you (and your zone), the rival (null = nothing)
@@ -539,6 +565,7 @@ hooks.inputs.push((w) => {
 });
 // the dev panel ('=', or ?dev=1): developer only
 const dev = installDevPanel(window.anime);
+window.anime.devPanel = dev;                            // (its QA lab is anime.devlab: dev/devlab.js)
 // labs (dev): anime.html?lab=fx loads src/anime/fx/lab.js, ?lab=anim src/anime/anim/lab.js... each exports install(anime)
 const lab = new URLSearchParams(location.search).get('lab');
 if (lab && /^[a-z0-9-]+$/.test(lab)) import(`./${lab}/lab.js`).then((m) => m.install?.(window.anime)).catch((e) => window.__reportError?.(e, 'lab'));

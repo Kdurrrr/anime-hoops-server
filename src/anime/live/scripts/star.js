@@ -6,15 +6,71 @@
 // Reference (docs/research/cine-vfx-breakdown.md s.5, observed): a gold flame sheet at floor level that falls to a ring
 // round the feet, black debris thrown with it, gold four-point glints, a dark violet starfield. Adapted: the jump, the
 // hang and the meteor trail are ours (the directive). No face, no eyes.
+// (q14) The six phases (3.3 s):
+//   ESTABLISHMENT 0 - 0.45    pulled out wide on him and the rim he will land toward ('pair:rim', z 0.8); light still up
+//   ANTICIPATION  0.45 - 0.84 the coil: the hips wind back, arms thrown back low, fire is drawn out of the floor into him
+//   ESCALATION    0.84 - 1.9  the leap (fire jets off the real soles), the sky, the HANG among turning stars
+//   CLIMAX        1.9 - 2.15  THE METEOR: he comes down as the head of a long burning wedge out of the sky; the landing
+//                             throws a sheet of fire along the floor and burns a long scorch toward the rim (no flash,
+//                             no flat-colour silhouette frame, no radial lines)
+//   AFTERMATH     2.15 - 2.95 the ring of fire stands and burns down, the frame opens on the scorch and the rim, embers rain
+//   RETURN        2.95 - 3.3  camera, light and body home
 import { TAU, ev, sat, lerp, EASE } from '../kit.js';
 
 const P = { core: '#fff4d0', hot: '#ffd24a', mid: '#ff7a1a', deep: '#c4300a', dark: '#2a0a04', ink: '#120402', bright: '#ffd24a' };
 const FIRE = [P.core, P.hot, P.mid, P.deep];
-const BOLT = [P.core, P.hot, P.mid];
 const SMOKE = ['#d8823a', '#5c2a16', '#1e0e08'];                     // smoke lit from below by the fire
 const SKY = [P.core, P.hot, '#ff9a60', '#c8a8ff', P.core];
 const T_LEAP = 0.84, T_TOP = 1.34, T_FALL = 1.9, T_LAND = 2.1;
 const HOLD = 'hold';
+const J = {}, SJ = {};
+// where he lands (the real plant the runner dates from the tracks), and the direction to the rim he faced
+const land = (C) => C.R.sl || (C.R.sl = C.plantAt?.(T_LAND + 0.05) || { x: C.x, y: C.y });
+const rimDir = (C) => {
+  if (C.R.sr != null) return C.R.sr;
+  const r = C.subject ? C.subject('rim', SJ) : null;
+  return (C.R.sr = r && Math.hypot(r.x - C.x, r.y - C.y) > 2 ? Math.atan2(r.y - C.y, r.x - C.x) : (C.m || 1) > 0 ? Math.PI : 0);
+};
+// the meteor: a long burning wedge from a point high in the dark behind him down to his body as he falls; the head is
+// his body, the tail stays where the sky was. Once he is down the head pulls back up the wedge and it thins away.
+function meteor(g, lt, C) {
+  const T1 = T_LAND - T_FALL, a = lt < T1 + 0.03 ? sat(lt / 0.05) : 1 - sat((lt - T1 - 0.03) / 0.16);
+  if (a <= 0.02) return;
+  const f = C.joint ? C.joint('base', J) : { x: C.hx, y: C.hy, z: C.hz }, d = rimDir(C), bx = -Math.cos(d), by = -Math.sin(d);
+  const tx = f.x + bx * 7, ty = f.y + by * 2, tz = f.z + 20, gone = lt > T1 ? sat((lt - T1) / 0.2) : 0;
+  const hx = lerp(f.x, tx, gone * 0.9), hy = lerp(f.y, ty, gone * 0.9), hz = lerp(f.z + 0.6, tz, gone * 0.9);
+  g.taper({ x0: hx, y0: hy, z0: hz, x1: tx, y1: ty, z1: tz, w0: 20, w1: 2, cols: [P.deep, P.deep, P.dark], alpha: a * 0.8 });
+  g.taper({ x0: hx, y0: hy, z0: hz, x1: tx, y1: ty, z1: tz, w0: 13, w1: 1, cols: [P.hot, P.mid, P.mid, P.deep], alpha: a });
+  g.taper({ x0: hx, y0: hy, z0: hz + 0.2, x1: lerp(hx, tx, 0.55), y1: lerp(hy, ty, 0.55), z1: lerp(hz, tz, 0.55), w0: 6, w1: 1, cols: [P.core, P.core, P.hot], alpha: a });
+}
+// the scorch toward the rim: a long burnt streak (a row of shrinking dark pools) with flame tongues standing along it
+function scorch(g, lt, C, fire) {
+  const p = land(C), d = rimDir(C), cx = Math.cos(d), cy = Math.sin(d), N = 9;
+  for (let i = 0; i < N; i++) {
+    const k = i / (N - 1), u = sat((lt - k * 0.16) / 0.06); if (u <= 0) continue;
+    const off = 0.6 + k * 8.5, x = p.x + cx * off, y = p.y + cy * off * 0.9, r = lerp(1.7, 0.45, k);
+    if (!fire) {
+      const cool = 1 - sat((lt - 2.0) / 1.2);
+      g.pool({ x, y, r: r * u, col: '#160503', alpha: 0.65 * cool, dither: true });
+      g.pool({ x, y, r: r * 0.55 * u, col: '#ff6a14', alpha: 0.75 * (1 - sat((lt - k * 0.2) / 1.1)), dither: true });
+    } else {
+      const k2 = (lt < 0.25 ? 1 : 1 - sat((lt - 0.25) / 1.1)) * u;
+      if (k2 > 0.03 && (g.pass === 'back') === (cy < 0)) g.flames({ x, y, r: 0.4, n: 3, h: lerp(9, 3, k), seed: C.seed + 300 + i, lt, cols: [P.core, P.hot, P.mid, P.deep], w: 4, amp: 2, speed: 1.6, k: k2, alpha: 0.95 });
+    }
+  }
+}
+// the molten groove along the scorch (drawn over the dark, on the floor): a wide deep-red line with a hot core that
+// runs out toward the rim and cools from its far end back to his feet
+function groove(g, lt, C) {
+  const p = land(C), d = rimDir(C), cx = Math.cos(d), cy = Math.sin(d) * 0.9, L = 10.5, run = L * (1 - Math.pow(1 - sat(lt / 0.2), 2));
+  const a = 1 - sat((lt - 1.6) / 0.8); if (a <= 0 || run <= 0.2) return;
+  const x0 = p.x + cx * 0.6, y0 = p.y + cy * 0.6, x1 = p.x + cx * (0.6 + run), y1 = p.y + cy * (0.6 + run), hot = 1 - sat((lt - 0.2) / 1.0);
+  g.lineW(x0, y0 + 0.12, 0, x1, y1 + 0.12, 0, '#1a0603', 5, a);
+  g.lineW(x0, y0, 0, x1, y1, 0, P.deep, 3, a);
+  const hx = lerp(x0, x1, 0.25 + 0.75 * hot), hy = lerp(y0, y1, 0.25 + 0.75 * hot);
+  g.lineW(x0, y0, 0, hx, hy, 0, hot > 0.4 ? P.hot : P.mid, 1, a);
+  if (g.l) g.glow((x0 + hx) / 2, (y0 + hy) / 2, 0, 18 + 30 * hot, P.mid, 0.35 * a * (0.4 + 0.6 * hot), 0.5, 3);
+}
 
 // the ring of four-point stars round him at the apex: turns slowly, tilted (a back half and a front half)
 const starRing = (g, lt, C, n, R, z, spin, r0, tint) => {
@@ -52,6 +108,8 @@ export default {
     crouch: [[0, 0.1], [0.12, 0.03, 'io'], [0.72, 0.95, 'io'], [T_LEAP - 0.02, 0.95], [T_LEAP + 0.1, 0.1, 'snap'], [1.2, 0.45, 'io'], [T_FALL, 0.5], [T_FALL + 0.12, 0.25, 'io'], [T_LAND - 0.01, 0.2], [T_LAND + 0.05, 1, 'snap'], [2.3, 0.96], [2.75, 0.4, 'back'], [3.05, 0.3], [3.3, 0.12]],
     drop: [[T_LAND - 0.01, 0], [T_LAND + 0.05, 0.55, 'snap'], [2.3, 0.5], [2.65, 0, 'out3']],
     lf: [[0, 0], [0.72, 0.5, 'io'], [T_LEAP + 0.12, -0.28, 'snap'], [T_FALL, -0.2], [T_LAND - 0.01, 0.1], [T_LAND + 0.05, 0.72, 'snap'], [2.3, 0.6], [2.75, -0.05, 'back'], [3.3, 0]],
+    // the hips wind back in the coil and lead the leap (the shoulders 0.07 s behind), turn into the landing
+    hip: [[0, 0], [0.45, 0], [0.72, -0.4, 'io'], [T_LEAP + 0.08, 0.34, 'snap'], [T_TOP, 0.1, 'io'], [T_LAND + 0.05, -0.22, 'snap'], [2.8, 0, 'out3']], hipFollow: 0.7,
     twist: [[0, 0], [0.72, -0.28, 'io'], [T_LEAP + 0.12, 0.3, 'snap'], [T_TOP, 0.1], [T_LAND + 0.05, 0.2, 'snap'], [2.8, 0, 'out3']],
     nod: [[0, 0.1], [0.5, 0.85, 'io'], [T_LEAP, 0.85], [T_LEAP + 0.12, -0.6, 'snap'], [T_FALL, -0.5], [T_LAND - 0.02, 0.1], [T_LAND + 0.05, 0.95, 'snap'], [2.4, 0.8], [2.8, 0, 'out3'], [3.3, 0.1]],
     wide: [[0, 0], [0.72, 0.62, 'io'], [T_LEAP + 0.12, 0.1, 'snap'], [1.3, 0.35], [T_LAND - 0.01, 0.5], [T_LAND + 0.05, 0.9, 'snap'], [2.7, 0.4, 'out3'], [3.05, 0.34], [3.3, 0]],
@@ -69,39 +127,42 @@ export default {
   // ---------------------------------------------------------------- the camera: low, then up with him, out at the top, a slam
   lens: {
     follow: 0.6, followZ: 0.55,
-    z: [[0, 1], [0.3, 1.55, 'out3'], [0.72, 1.75, 'io'], [T_LEAP, 1.75], [1.15, 1.5, 'out3'], [T_TOP + 0.12, 1.28, 'io'], [T_FALL - 0.05, 1.3], [T_LAND - 0.05, 1.46, 'in'], [T_LAND + 0.04, 2.02, 'snap'], [2.5, 1.7, 'out3'], [3.0, 1.4, 'io'], [3.2, 1, 'io']],
-    ox: [[0, 0], [0.3, -0.06, 'out3'], [T_TOP, -0.03, 'io'], [T_LAND + 0.04, 0.03, 'snap'], [3.2, 0]],
-    oy: [[0, 0], [0.3, 0.07, 'out3'], [T_LEAP, 0.05], [T_TOP, -0.04, 'io'], [T_FALL, -0.04], [T_LAND + 0.04, 0.14, 'snap'], [3.0, 0.05], [3.2, 0]],
-    roll: [[0, 0], [0.72, -1.2, 'io'], [T_LEAP + 0.1, 1.4, 'snap'], [T_TOP + 0.2, 0.6, 'io'], [T_FALL, 0.9], [T_LAND + 0.04, -2.6, 'snap'], [2.7, 0.5, 'out3'], [3.15, 0]],
-    fz: [[0, 3.3], [0.72, 2.6, 'io'], [T_TOP, 4.2, 'io'], [T_FALL, 4.4], [T_LAND + 0.04, 2.4, 'snap'], [3.0, 3.3]],
+    // establishment: out wide on him and the rim; the coil is a push in that accelerates into the leap; up with him and
+    // out at the top; the fall is a fast push; the landing punches in; the aftermath opens on the scorch and the rim
+    z: [[0, 1], [0.3, 0.8, 'crit'], [0.45, 0.82], [0.8, 1.75, 'push'], [T_LEAP, 1.75], [1.15, 1.5, 'out3'], [T_TOP + 0.12, 1.28, 'io'], [T_FALL - 0.05, 1.3], [T_LAND - 0.05, 1.5, 'push'], [T_LAND + 0.04, 1.95, 'snap'], [2.4, 1.45, 'crit'], [2.6, 1.0, 'io'], [2.95, 0.98], [3.22, 1, 'io']],
+    target: [[0, 'hero'], [0.3, 'pair:rim', 'crit'], [0.45, 'pair:rim'], [0.75, 'hero', 'io'], [2.4, 'hero'], [2.62, 'pair:rim', 'crit'], [2.95, 'pair:rim'], [3.2, 'hero', 'io']],
+    ox: [[0, 0], [0.45, 0], [0.75, -0.06, 'io'], [T_TOP, -0.03, 'io'], [T_LAND + 0.04, 0.03, 'snap'], [2.5, 0, 'io'], [3.2, 0]],
+    oy: [[0, 0], [0.45, 0], [0.75, 0.07, 'io'], [T_LEAP, 0.05], [T_TOP, -0.04, 'io'], [T_FALL, -0.04], [T_LAND + 0.04, 0.14, 'snap'], [2.5, 0.02, 'io'], [3.2, 0]],
+    roll: [[0, 0], [0.45, 0], [0.72, -1.2, 'io'], [T_LEAP + 0.1, 1.4, 'snap'], [T_TOP + 0.2, 0.6, 'io'], [T_FALL, 0.9], [T_LAND + 0.04, -2.6, 'snap'], [2.7, 0.5, 'out3'], [3.15, 0]],
+    fz: [[0, 3.3], [0.45, 3.3], [0.72, 2.6, 'io'], [T_TOP, 4.2, 'io'], [T_FALL, 4.4], [T_LAND + 0.04, 2.4, 'snap'], [3.0, 3.3]],
   },
   // a heavy landing, tighter and faster than Giant's (higher frequency, dies sooner); a thud as he leaves
   shake: [
     { t: 0.72, amp: 1.4, f: 15, d: 8 },
     { t: T_LEAP + 0.04, amp: 3.2, f: 18, d: 10, ang: Math.PI / 2 },
-    { t: T_LAND + 0.02, amp: 11, f: 15, d: 7.5, f2: 33, roll: 1.4 },
+    { t: T_LAND + 0.02, amp: 7, f: 15, d: 7.5, f2: 33, roll: 1.4 },
     { t: 2.34, amp: 2.4, f: 13, d: 8 },
   ],
 
   // ---------------------------------------------------------------- light: a warm black, fire on the floor, then a sky
   stage: {
     col: '#0e0306',
-    dark: [[0, 0], [0.16, 0.8, 'out3'], [0.72, 0.9], [T_LEAP, 0.55, HOLD], [1.0, 0.9, 'out3'], [T_FALL, 0.93], [T_LAND, 0.55, HOLD], [2.45, 0.82, 'out3'], [3.0, 0.68], [3.18, 0, 'io']],
-    pool: [[0, 54], [0.3, 32], [0.72, 20, 'io'], [T_LEAP, 48, HOLD], [T_TOP, 30, 'io'], [T_FALL, 26], [T_LAND, 56, HOLD], [3.0, 40], [3.18, 80]],
+    dark: [[0, 0], [0.3, 0.38, 'out'], [0.45, 0.45], [0.62, 0.84, 'io'], [0.72, 0.9], [T_LEAP, 0.55, HOLD], [1.0, 0.9, 'out3'], [T_FALL, 0.93], [T_LAND, 0.62, HOLD], [2.45, 0.78, 'out3'], [2.95, 0.6], [3.18, 0, 'io']],
+    pool: [[0, 54], [0.45, 70], [0.62, 32, 'io'], [0.72, 20, 'io'], [T_LEAP, 48, HOLD], [T_TOP, 30, 'io'], [T_FALL, 26], [T_LAND, 56, HOLD], [3.0, 40], [3.18, 80]],
     bars: [[0, 0], [0.16, 0.11, 'out5'], [3.0, 0.11], [3.18, 0, 'io']],
     rimCol: P.hot, rim: [[0, 0], [0.5, 0.5], [0.72, 0.9], [T_LEAP, 1, HOLD], [1.6, 0.7], [T_LAND, 1, HOLD], [3.0, 0.5], [3.18, 0]],
     floorCol: P.mid, floor: [[0, 0], [0.4, 0.25], [0.72, 0.55], [T_LEAP, 0.9, HOLD], [T_TOP, 0.2], [T_FALL, 0.12], [T_LAND, 0.95, HOLD], [2.7, 0.45], [3.0, 0.25], [3.18, 0]],
     floorR: [[0, 2.5], [0.72, 4], [T_LEAP, 6.5, HOLD], [T_TOP, 3], [T_LAND, 8.5, HOLD], [3.18, 5]],
-    vignCol: '#050102', vign: [[0, 0], [0.2, 0.72], [3.0, 0.72], [3.18, 0]],
+    vignCol: '#050102', vign: [[0, 0], [0.45, 0.3], [0.65, 0.72], [3.0, 0.72], [3.18, 0]],
   },
   // fire: taller and slower than Ace's, hot and gold at the core
   aura: {
     k: [[0.3, 0], [0.72, 0.55, 'in'], [T_LEAP + 0.08, 1.35, 'snap'], [T_TOP, 1.0, 'out'], [T_FALL, 1.1], [T_LAND - 0.01, 0.5], [T_LAND, 1.65, HOLD], [2.6, 1.1, 'out'], [3.0, 0.8], [3.16, 0, 'io']],
     h: 30, amp: 3.4, speed: 1.4, side: 4, w: 3, alpha: 0.95, cols: [P.core, P.hot, P.hot, P.mid, P.deep, P.dark],
   },
-  flash: [{ t: T_LEAP + 0.02, d: 0.035, col: '#ffe8a0', a: 0.55 }, { t: T_LAND, d: 0.05, col: '#fff6d8', a: 1 }],
-  impact: [{ t: T_LAND + 0.05, d: 0.1, n: 32, frames: [{ bg: P.hot, sil: P.ink, lines: P.ink }, { bg: '#1c0500', sil: '#ffffff', lines: P.mid }] }],
-  lines: [{ t: T_LAND + 0.15, d: 0.34, col: P.hot, n: 32, inner: 0.44, a: 0.6 }],
+  // (q14) no flash, no flat-colour frame, no radial lines: the meteor and the fire on the floor are the climax
+  flash: [], impact: [], lines: [],
+  kick: [{ t: T_LEAP, amp: 3, dir: 'up', f: 11 }, { t: T_LAND, amp: 9, dir: 'down', f: 9, damp: 0.5, roll: 1.2 }],
 
   cues: [
     { t: 0.0, sfx: 'live.star.gather', v: 0.85 },
@@ -124,7 +185,9 @@ export default {
     // -- the leap (0.84): the floor throws him up
     { t: T_LEAP, d: 0.4, pass: 'split', tag: 'waves', fn: (g, lt, C) => g.wave({ x: C.x, y: C.y, lt, dur: 0.34, r0: 0.5, r1: 7.5, w0: 4, cols: [P.core, P.hot, P.mid, P.deep], kind: 'jagged', jag: 0.14, seed: C.seed + 4, split: true, glow: P.mid, glowA: 0.4 }) },
     { t: T_LEAP, d: 0.5, pass: 'back', tag: 'ground', fn: (g, lt, C) => g.fracture({ x: C.x, y: C.y, lt, dur: 0.14, r: 5.5, n: 9, seed: C.seed + 5, cols: [P.core, P.mid, P.ink], life: 1.6, hot: 0.3, glow: true }) },
-    { t: T_LEAP, d: 0.6, pass: 'split', tag: 'sparks', fn: (g, lt, C) => g.parts({ x: C.x, y: C.y, z: 0.2, lt, n: 40, seed: C.seed + 6, shape: 'streak', speed: [2, 12], up: [6, 24], grav: 38, drag: 1.8, life: [0.25, 0.6], len: 0.045, size: [1, 2], cols: [P.core, P.hot, P.mid, P.deep], core: P.core, glow: P.hot, split: true }) },
+    { t: T_LEAP, d: 0.6, pass: 'split', tag: 'sparks', fn: (g, lt, C) => g.parts({ x: C.x, y: C.y, z: 0.2, lt, n: 24, seed: C.seed + 6, shape: 'streak', speed: [2, 12], up: [6, 24], grav: 38, drag: 1.8, life: [0.25, 0.6], len: 0.045, size: [1, 2], cols: [P.core, P.hot, P.mid, P.deep], core: P.core, glow: P.hot, split: true }) },
+    // the thrust off the real feet: a short jet of fire down out of each sole as they leave the floor
+    ...['footS', 'footW'].map((ft, i) => ({ t: T_LEAP, d: 0.45, pass: 'split', tag: 'energy', fn: (g, lt, C) => { const f = C.joint ? C.joint(ft, J) : { x: C.hx, y: C.hy, z: C.hz }; g.parts({ x: f.x, y: f.y, z: f.z, lt, n: 14, seed: C.seed + 40 + i, shape: 'streak', radial: false, r: [0, 0.3], speed: [0, 1.5], up: [-14, -6], drag: 3, life: [0.12, 0.3], loop: 0.12, until: 0.3, len: 0.05, size: [1, 2], cols: FIRE, core: P.core, glow: P.hot, split: true }); } })),
     { t: T_LEAP, d: 1.0, pass: 'split', tag: 'dust', fn: (g, lt, C) => g.dust({ x: C.x, y: C.y, lt, n: 12, seed: C.seed + 7, r0: [0.5, 1.2], r1: [2.5, 6], life: [0.5, 1.0], size: [2, 5], cols: SMOKE, alpha: 0.6, rise: 1.4, split: true }) },
     { t: T_LEAP, d: 0.6, pass: 'back', tag: 'energy', fn: (g, lt, C) => g.column({ x: C.x, y: C.y, lt, r: 1.0, h: 10, n: 26, seed: C.seed + 8, speed: 26, len: 10, k: 1 - sat(lt / 0.55), cols: FIRE, core: P.core }) },
     { t: T_LEAP, d: 0.3, pass: 'front', tag: 'light', fn: (g, lt, C) => { const k = 1 - sat(lt / 0.3); g.glow(C.x, C.y, 0.5, 46 * (0.5 + 0.5 * k), P.mid, 0.8 * k, 0.8, 4); } },
@@ -150,7 +213,9 @@ export default {
     { t: T_TOP - 0.1, d: T_FALL - T_TOP + 0.2, pass: 'split', tag: 'sparks', fn: (g, lt, C) => g.parts({ x: C.hx, y: C.hy, z: [Math.max(0, C.hz - 0.8), C.hz + 3], lt, n: 20, seed: C.seed + 12, shape: 'ember', radial: false, r: [0.3, 2.2], up: [-3.4, -1.2], turb: 0.3, life: [0.7, 1.3], loop: 0.9, size: [1, 2], cols: [P.core, P.hot, P.mid, P.deep], glow: P.mid, split: true }) },
     { t: T_TOP, d: T_FALL - T_TOP + 0.1, pass: 'split', tag: 'props', fn: (g, lt, C) => starRing(g, lt, C, 10, 4.4, 3.6, 1.0, 4, P.hot) },
     { t: T_TOP + 0.04, d: 0.3, pass: 'front', tag: 'light', fn: (g, lt, C) => g.glint({ x: C.hx - C.s * 0.6, y: C.hy, z: C.hz + 7.2, lt, dur: 0.3, r: 6, col: P.core, glow: P.hot }) },
-    { t: T_TOP, d: T_FALL - T_TOP, pass: 'split', tag: 'lightning', fn: (g, lt, C) => g.arcs({ x: C.hx, y: C.hy, n: 3, seed: C.seed + 13, r: 1.3, z0: C.hz + 0.3, z1: C.hz + 6, reach: 3, regen: 0.06, chance: 0.6, cols: BOLT, split: true }) },
+    // -- THE METEOR (1.9 - 2.1): he comes down as the head of a burning wedge out of the sky
+    { t: T_FALL, d: T_LAND - T_FALL + 0.25, pass: 'back', tag: 'energy', fn: (g, lt, C) => meteor(g, lt, C) },
+    { t: T_FALL, d: T_LAND - T_FALL, pass: 'split', tag: 'energy', fn: (g, lt, C) => { const f = C.joint ? C.joint('base', J) : { x: C.hx, y: C.hy, z: C.hz }; g.flames({ x: f.x, y: f.y, z: f.z, r: 0.7, n: 5, h: 4, seed: C.seed + 50, lt, cols: FIRE, w: 3, amp: 1.6, speed: 2.4, k: sat(lt / 0.06), lean: 0.4, split: true }); } },
     // (the pull before the fall: everything leans toward the floor)
     { t: T_FALL - 0.1, d: 0.2, pass: 'split', tag: 'energy', fn: (g, lt, C) => g.gather({ x: C.x, y: C.y, z: 0.4, lt, n: 18, seed: C.seed + 14, dur: [0.12, 0.2], stagger: 0.06, r: [3, 7], z0: [0.1, 1], pow: 2.4, len: 0.06, cols: [P.deep, P.mid, P.hot], core: P.core, split: true }) },
 
@@ -161,7 +226,7 @@ export default {
       g.pool({ x: C.x, y: C.y, r: 1.8 * sat(lt / 0.08), col: '#ff6a14', alpha: 0.7 * (1 - sat(lt / 1.4)), dither: true });
       g.fracture({ x: C.x, y: C.y, lt, dur: 0.14, r: 8, n: 11, seed: C.seed + 20, cols: [P.core, P.mid, '#120402'], life: 3.0, hot: 0.6 });
     } },
-    { t: T_LAND, d: 0.5, pass: 'front', tag: 'light', fn: (g, lt, C) => { const k = 1 - sat(lt / 0.5); g.glow(C.x, C.y, 0.5, 84 * (0.4 + 0.6 * sat(lt / 0.06)) * (0.5 + 0.5 * k), P.mid, 0.85 * k, 0.8, 4); g.glow(C.x, C.y, 0.4, 26 * k + 4, P.core, k, 0.8); } },
+    { t: T_LAND, d: 0.5, pass: 'front', tag: 'light', fn: (g, lt, C) => { const k = 1 - sat(lt / 0.5); g.glow(C.x, C.y, 0.5, 60 * (0.4 + 0.6 * sat(lt / 0.06)) * (0.5 + 0.5 * k), P.mid, 0.7 * k, 0.8, 4); g.glow(C.x, C.y, 0.4, 16 * k + 4, P.core, 0.8 * k, 0.8); } },
     { t: T_LAND, d: 0.36, pass: 'split', tag: 'waves', fn: (g, lt, C) => g.wave({ x: C.x, y: C.y, lt, dur: 0.32, r0: 0.5, r1: 10, w0: 4, cols: [P.core, P.core, P.hot, P.mid, P.deep], kind: 'jagged', jag: 0.12, seed: C.seed + 21, split: true, glow: P.mid, glowA: 0.4 }) },
     { t: T_LAND + 0.06, d: 0.5, pass: 'split', tag: 'waves', fn: (g, lt, C) => g.wave({ x: C.x, y: C.y, lt, dur: 0.46, r0: 0.6, r1: 13.5, w0: 2, cols: [P.hot, P.mid, P.deep], kind: 'dash', n: 24, frac: 0.55, rot: lt * 2.4, split: true }) },
     // the ring of fire: runs outward, stands, burns down
@@ -176,7 +241,10 @@ export default {
     { t: T_LAND + 0.02, d: 1.9, pass: 'split', tag: 'dust', fn: (g, lt, C) => g.dust({ x: C.x, y: C.y, lt, n: 22, seed: C.seed + 27, r0: [0.8, 1.6], r1: [5, 11], life: [0.9, 1.8], size: [3, 7], cols: SMOKE, alpha: 0.7, rise: 1.9, split: true }) },
     // after: embers rain down from the dark (the sky he left) and settle; the aura smoulders
     { t: 2.3, d: 2.6, pass: 'split', tag: 'sparks', fn: (g, lt, C) => g.parts({ x: C.x, y: C.y, lt, n: 36, seed: C.seed + 28, shape: 'ember', radial: false, r: [0.5, 8], z: [5, 15], up: [-4.2, -2.2], turb: 0.35, life: [1.2, 2.4], loop: 1.6, until: 1.0, size: [1, 2], cols: [P.core, P.hot, P.mid, P.deep, P.dark], glow: P.mid, split: true }) },
-    { t: T_LAND + 0.12, d: 1.1, pass: 'split', tag: 'lightning', fn: (g, lt, C) => g.arcs({ x: C.hx, y: C.hy, n: 3, seed: C.seed + 29, r: 1.4, z0: 0.1, z1: 6, reach: 3, regen: 0.06, cols: BOLT, split: true, alpha: 1 - sat((lt - 0.7) / 0.4) }) },
+    // the scorch toward the rim: burnt along the floor where the fire ran, flames standing along it
+    { t: T_LAND, d: 3.2, pass: 'ground', tag: 'ground', fn: (g, lt, C) => scorch(g, lt, C, false) },
+    { t: T_LAND, d: 2.4, pass: 'back', tag: 'ground', fn: (g, lt, C) => groove(g, lt, C) },
+    { t: T_LAND + 0.02, d: 1.5, pass: 'split', tag: 'aura', fn: (g, lt, C) => scorch(g, lt, C, true) },
   ],
 
   sounds: {

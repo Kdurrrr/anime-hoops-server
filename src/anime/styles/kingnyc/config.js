@@ -31,8 +31,8 @@ export const GCD = {
 export const REDLINE = {
   cooldown: 60,          // community: 60 s (wiki)
   toast: 'Must be near the three-point line!',   // adaptation (the wiki: "near the 3-point line"; no toast seen)
-  minD: 18,              // estimate: ft from the rim - "near the three-point line" (the arc 23.75 ft)
-  maxD: 30,              // estimate: ft - a step and a half behind the arc
+  minD: 16,              // estimate: ft from the rim - "near the three-point line" (the arc 23.75 ft) (request 14: widened - an estimate band, not the reference)
+  maxD: 33,              // estimate: ft - a step and a half behind the arc (request 14: widened - an estimate band, not the reference)
   cross: 0.16,           // observed: s per crossover (JFGtqid3CUk 46-52 s: two quick hand changes in about a third of a second)
   setLen: 1.2,           // adaptation: ft of the first (setup) crossover, away from the final side
   crossLen: 2.0,         // adaptation: ft of the second crossover, back across
@@ -62,6 +62,8 @@ export const COUNTER = {
   stun: 1.2,             // community: "stunning only them" (length unknown; 1.2 s)
   speed: 1.25,           // unknown: "a short speed boost" -> run x1.25
   speedDur: 2.5,         // unknown: s
+  open: 8,               // adaptation (request 14 §16): ft - with nobody in front the step still goes this far along the
+                         //   aim (the stick, else the rim line); the first defender met on the way is the one stunned
 };
 
 // ---------------------------------------------------------------- V off ball: CLASH (a movement QTE)
@@ -99,8 +101,8 @@ export const AWAKEN = {
 export const DRIVE = {
   uses: 1,               // community: "One use"
   toast: 'Must be near the three-point line!',   // adaptation
-  minD: 17,              // estimate: ft (the wiki: "near the 3-point line")
-  maxD: 32,              // estimate: ft
+  minD: 15,              // estimate: ft (the wiki: "near the 3-point line") (request 14: widened - an estimate band, not the reference)
+  maxD: 34,              // estimate: ft (request 14: widened - an estimate band, not the reference)
   len: 9,                // estimate: ft forward (frames 146 s: about four body widths)
   dur: 0.3,              // adaptation: s
   window: 3,             // adaptation: s the floater stays offered
@@ -136,8 +138,8 @@ export const CLUTCH = {
   uses: 1,               // community: "One use"
   toastSpot: 'Must be near the three-point line!',   // adaptation
   toastNone: 'No opponent in front!',                // adaptation
-  minD: 19,              // estimate: ft (the wiki: "near the 3-point line")
-  maxD: 30,              // estimate: ft
+  minD: 16,              // estimate: ft (the wiki: "near the 3-point line") (request 14: widened - an estimate band, not the reference)
+  maxD: 33,              // estimate: ft (request 14: widened - an estimate band, not the reference)
   range: 11,             // estimate: ft - the defender in front (the standoff)
   cone: 0.9,             // adaptation: rad
   hesi: 0.35,            // adaptation: s - the hesitation

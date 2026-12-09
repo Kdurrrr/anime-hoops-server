@@ -27,10 +27,13 @@ import { faceBody } from '../../play/shoot.js';
 import { ID, PALETTE, PHANTOM, SOULWALK, SOULCATCH, STARE, AWAKEN, PAINT, SCREAM, DEADLY, DEATH, PLAY, STATUS } from './config.js';
 import { playOf, slotBusy, occupy, release } from './play.js';
 import { unit, D2, at, rimOfP, rimDist, toRim, opponentInFront, fwdOf } from './court.js';
-import { NEEDS_PLAY, notCleared, eidOf, ang, perp, leg, stopLeg, clampLeg, throwTo, holderNear, watchFinish, followShot, dunkNow, scriptedBasket } from './kit.js';
+import { NEEDS_PLAY, notCleared, eidOf, ang, perp, leg, stopLeg, clampLeg, throwTo, holderNear, watchFinish, followShot, dunkNow, scriptedBasket, stickDir } from './kit.js';
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
+import { moveBusy, dashPlan, dashInto } from '../../core/moves.js';
 
+// the way he means to go: the stick (intent / the gate), else his facing
+const aimOfCtx = (ctx) => { const d = ctx.intent?.dir; return d && (d.x || d.y) ? unit(d.x, d.y) : stickDir(ctx) || fwdOf(ctx.p.bodyFacing ?? ctx.p.facing ?? 0); };
 // the man in front: along his facing, else along the rim line
 function manInFront(p, E, r) {
   const f = fwdOf(p.bodyFacing ?? p.facing ?? 0);
@@ -62,7 +65,7 @@ function addStare(ctx) {
 registerAbility({
   id: 'tatlis.phantomStep', name: 'PHANTOM STEP', kind: 'base', cooldown: PHANTOM.cooldown, charges: PHANTOM.charges, icon: ICONS.phantomStep,
   ai: { cat: 'move', risk: 0.15, dist: PHANTOM.r },
-  desc: 'With or without the ball: a ghost-quick arc around the man in front of you, ending behind him. Two uses.',
+  desc: 'With or without the ball: a ghost-quick arc around the man in front of you, ending behind him (nobody there: the ghost step goes along your aim). Two uses.',
   requires: { ball: 'any', airborne: false },
   target: { kind: 'none' },
   phases: [['step', PHANTOM.dur], ['tail', 0.08]],
@@ -73,14 +76,20 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
-    if (!manInFront(p, ctx.engine, PHANTOM.r)) return PHANTOM.front;
+    if (moveBusy(p)) return 'busy';
+    // (request 14 §16 F-C: a directional move - nobody in front is no refusal; the ghost step goes into the open)
     return slotBusy(ctx);
   },
   start(ctx) {
     const p = ctx.p, D = ctx.data, E = ctx.engine, q = manInFront(p, E, PHANTOM.r);
     D.eid = eidOf(ctx, 'phantom');
     D.q = q;
+    if (!q) {
+      D.plan = dashPlan(p, E, { dir: aimOfCtx(ctx), dist: PHANTOM.open });
+      occupy(ctx, [['step', PHANTOM.dur]], { protect: PLAY.phantom, move: 'scripted' });
+      ctx.emit('tatlis:phantom', { stage: 'go', at: at(p), victim: null, eid: D.eid, open: true });
+      return;
+    }
     const u = unit(q.pos.x - p.pos.x, q.pos.y - p.pos.y), S = perp(u), F = toRim(p, E);
     // the side: the one toward the rim line's open side (deterministic); the arc bends out there and closes behind him
     const s = Math.sign(S.x * F.x + S.y * F.y) || 1;
@@ -92,6 +101,12 @@ registerAbility({
   resolve(ctx) {
     const p = ctx.p, D = ctx.data;
     shade(ctx, at(p));
+    if (D.plan) {
+      // (the open ghost step: straight along the aim; a man met on the way is the one stepped past)
+      D.dash = dashInto(ctx, D.plan, { dur: PHANTOM.dur, face: ang(D.plan.dir), onMeet: (m) => { D.q = m; } });
+      D.leg = D.dash.handle;
+      return { ok: true, result: { victim: null, open: true } };
+    }
     const u = unit(D.mid.x - p.pos.x, D.mid.y - p.pos.y);
     D.leg = leg(ctx, { dir: u, dist: Math.max(0.3, D2(D.mid, p.pos)), dur: PHANTOM.dur / 2, face: ang(u) });
     D.legN = 1;
@@ -99,6 +114,12 @@ registerAbility({
   },
   step(ctx) {
     const p = ctx.p, D = ctx.data;
+    if (D.plan) {
+      if (ctx.phase !== 'step' || !D.dash) return;
+      D.dash.step();
+      if (D.dash.done) { shade(ctx, at(p)); ctx.next(); }
+      return;
+    }
     if (ctx.phase !== 'step' || !D.leg?.done) return;
     if (D.legN === 1) {
       D.legN = 2;
@@ -111,14 +132,18 @@ registerAbility({
     ctx.next();
   },
   enter: { tail(ctx) { stopLeg(ctx); release(ctx, 'tail'); ctx.emit('tatlis:phantom', { stage: 'end', at: at(ctx.p), victim: ctx.data.q, eid: ctx.data.eid }); } },
-  end(ctx) { stopLeg(ctx); },
+  end(ctx, why) {
+    // (an open ghost step that stepped past nobody: the whiff rule)
+    if (ctx.data.plan && !ctx.data.q && why === 'done') ctx.whiff('nobody met');
+    stopLeg(ctx);
+  },
 });
 
 // ================================================================ V (ball): SOUL WALK
 registerAbility({
   id: 'tatlis.soulWalk', name: 'SOUL WALK', kind: 'base', cooldown: SOULWALK.cooldown, icon: ICONS.soulWalk,
   ai: { cat: 'move', risk: 0.25, dist: SOULWALK.r },
-  desc: 'With the ball: the defender in front of you is held a moment and you walk on as a shadow. No i-frames: you can still be stolen from.',
+  desc: 'With the ball: the defender in front of you is held a moment and you walk on as a shadow (nobody in front: you walk on all the same). No i-frames: you can still be stolen from.',
   requires: { ball: 'own', airborne: false },
   target: { kind: 'none' },
   phases: [['cast', 0.12], ['walk', SOULWALK.dur]],
@@ -128,7 +153,7 @@ registerAbility({
   copy: { ok: true, why: 'works alone', followups: 'none' },
   check(ctx) {
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (!manInFront(ctx.p, ctx.engine, SOULWALK.r)) return SOULWALK.front;
+    // (request 14 §16 F-C: the walk is the move; the hold applies only to a defender in front - none is no refusal)
     return slotBusy(ctx);
   },
   start(ctx) {
@@ -139,7 +164,10 @@ registerAbility({
     ctx.emit('tatlis:walk', { stage: 'cast', at: at(p), victim: D.q, eid: D.eid });
   },
   resolve(ctx) {
-    const p = ctx.p, D = ctx.data, E = ctx.engine, pl = playOf(ctx.layer), q = D.q;
+    const p = ctx.p, D = ctx.data, E = ctx.engine, pl = playOf(ctx.layer);
+    // (the cast is over: the defender in front now - the one picked at the press, else one who stepped in)
+    const q = D.q && E.inPlay(D.q) && !D.q.down ? D.q : manInFront(p, E, SOULWALK.r);
+    D.q = q;
     release(ctx, 'walk');
     if (q && E.inPlay(q) && !q.down) E.freeze(q, SOULWALK.hold, { by: p, source: ctx.ab.id, id: STATUS.held, name: 'SOUL WALK' });
     ctx.apply(p, { id: STATUS.walk, name: null, cat: 'buff', family: STATUS.walk, show: false, dur: SOULWALK.dur, caps: { 'pp.move.ballRun': { mul: SOULWALK.speed }, 'pp.move.run': { mul: SOULWALK.speed } } });
@@ -147,6 +175,7 @@ registerAbility({
     if (pl.forms?.set(p, { id: STATUS.walk, source: ctx.ab.id, by: p, dur: SOULWALK.dur, look: { tint: PALETTE.ink, tintA: 0.6, outline: PALETTE.main } })) ctx.onEnd(() => playOf(ctx.layer)?.forms?.end(p, STATUS.walk, 'move end'));
     D.next = ctx.layer.now();
     ctx.emit('tatlis:walk', { stage: 'walk', at: at(p), victim: q, eid: D.eid });
+    if (!q) ctx.whiff('nobody met');           // (the walk goes on; nobody held: the whiff rule)
     return { ok: true, result: { held: q?.name ?? null } };
   },
   step(ctx) {
@@ -225,7 +254,7 @@ registerAbility({
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
     if (stareOf(p) < SOULCATCH.need) return 'bar not full';
     if (p.ball) {
-      if (p.move && !p.move.dribble) return 'busy';
+      if (moveBusy(p)) return 'busy';
       if (!ownHalf(p, E)) return STARE.half;
       return notCleared(ctx) || slotBusy(ctx);
     }
@@ -445,7 +474,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (rimDist(p, ctx.engine) > DEADLY.maxD) return DEADLY.far;
     return notCleared(ctx) || slotBusy(ctx);
   },

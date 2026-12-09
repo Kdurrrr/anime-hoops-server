@@ -14,7 +14,7 @@
 //
 // Presentation only: nothing here writes game state, and nothing in the game reads it. In a room the timeline follows
 // the room's own hold counter (net/hold.js), so every client shows the same moment and a late joiner lands mid-way.
-import { definePose, pose as startPose, beginRenderFrame, H, F, B } from '../anim/pose.js';
+import { definePose, pose as startPose, beginRenderFrame, H, F, B, poseFoot, newParams } from '../anim/pose.js';
 import { createSilhouettes, SIL_W, SIL_H } from '../fx/afterimage.js';
 import { pixelText } from '../../render/pixelfont.js';
 import { Q, shakeScale } from '../fx/quality.js';
@@ -39,7 +39,7 @@ const vec = (keys, T, out, def) => { const v = ev(keys, T, def); for (let i = 0;
 // ---------------------------------------------------------------- the body: one pose that reads the script's tracks
 // Authoring frame: S = the strong (shooting) hand's side, W = the weak side; r is OUTWARD on that side. The stage frame
 // for slides is the screen: x toward the side the athlete was facing, y toward the camera.
-function evalBody(R, P, p) {
+function evalBody(R, P, p, lite = false) {
   const b = R.sc.body; if (!b) return;
   const T = Math.min(R.bodyT ?? R.T, R.dur), s = R.s, m = R.m;
   if (b.face) P.spin = wrapPi(Math.PI / 2 - m * ev(b.face, T, 0) - (p.bodyFacing ?? p.facing ?? 0));
@@ -49,6 +49,13 @@ function evalBody(R, P, p) {
   if (b.lr) P.lr = s * ev(b.lr, T, 0);
   if (b.twist) P.twist = s * ev(b.twist, T, 0);
   if (b.turn) P.turn = s * ev(b.turn, T, 0);
+  // (q14) the hips lead: `hip` turns the pelvis and knees over the feet; the shoulders take the same turn `hipLag` s
+  // later (times `hipFollow`), the head twice as late
+  if (b.hip) {
+    const lag = b.hipLag ?? 0.07, k = b.hipFollow ?? 1;
+    P.hip = s * ev(b.hip, T, 0);
+    if (k) { P.twist += s * k * ev(b.hip, Math.max(0, T - lag), 0); P.turn += s * k * 0.8 * ev(b.hip, Math.max(0, T - 2 * lag), 0); }
+  }
   if (b.nod) P.nod = ev(b.nod, T, 0);
   if (b.drop) P.drop = ev(b.drop, T, 0);
   if (b.lift) P.lift = ev(b.lift, T, 0);
@@ -61,10 +68,116 @@ function evalBody(R, P, p) {
   if (b.fW) { const v = vec(b.fW, T, V3); F(P, -s, v[0], -s * v[1], b.fWon ? ev(b.fWon, T, 1) : 1, v[2]); }
   if (b.wS) P.wrist[s > 0 ? 1 : 0] = ev(b.wS, T, 0);
   if (b.wW) P.wrist[s > 0 ? 0 : 1] = ev(b.wW, T, 0);
-  if (b.ball && p.ball) { const v = vec(b.ball, T, V4); if (v[3] > 0.001 || b.ballOn) { const hand = b.ballHand ? Math.round(ev(b.ballHand, T, 1)) : 1; B(P, v[0], s * hand * v[1], v[2], hand ? s * hand : 0, sat(v[3])); P.ball.on = b.ballOn ? sat(ev(b.ballOn, T, 1)) : 1; } }
+  if (b.ball && p.ball) {
+    const v = vec(b.ball, T, V4);
+    if (v[3] > 0.001 || b.ballOn) {
+      if (b.ballSide) {                                               // (q14) a hand-off: +1 strong hand .. -1 weak hand
+        B(P, v[0], s * v[1], v[2], 0, sat(v[3])); P.ball.xa = s; P.ball.xk = sat((ev(b.ballSide, T, 1) + 1) / 2);
+      } else { const hand = b.ballHand ? Math.round(ev(b.ballHand, T, 1)) : 1; B(P, v[0], s * hand * v[1], v[2], hand ? s * hand : 0, sat(v[3])); }
+      P.ball.on = b.ballOn ? sat(ev(b.ballOn, T, 1)) : 1;
+      if (b.ballRot) P.ball.rot = m * ev(b.ballRot, T, 0);           // (q14) the seams turn (rad)
+    }
+  }
   if (b.fn) b.fn(P, p, T, R, s, m);
+  if (!lite && R.sec && b.hair !== 0) hairLag(R, P, T);
+}
+
+// (q14) SECONDARY MOTION: hair and headwear tails (a durag's, a bandana's) follow the head with the engine's own lag
+// spring (rig.js secondary: k 90, damping 9 - a little overshoot, then it settles). Evaluated as a pure function of T:
+// the head's motion from the tracks, its velocity, run through the spring's impulse response over the last 0.67 s.
+// body.hair: 0 = off, a number or a track = the gain (default 1).
+const HAIR_W = Math.sqrt(90), HAIR_Z = 9 / (2 * HAIR_W), HAIR_WD = HAIR_W * Math.sqrt(1 - HAIR_Z * HAIR_Z), HAIR_DT = 1 / 60, HAIR_N = 40;
+const HAIR_G = Array.from({ length: HAIR_N }, (_, i) => ((HAIR_W * HAIR_W) / HAIR_WD) * Math.exp(-HAIR_Z * HAIR_W * (i + 0.5) * HAIR_DT) * Math.sin(HAIR_WD * (i + 0.5) * HAIR_DT) * HAIR_DT);
+const HD = [0, 0, 0], HD2 = [0, 0, 0];
+function headAt(R, t, out) {
+  const b = R.sc.body, s = R.s, m = R.m, d = R.who?.d || {}, kH = d.kH || 1;
+  t = clamp(t, 0, R.dur);
+  const a = (b.face ? Math.PI / 2 - m * ev(b.face, t, 0) : R.bf) + (b.spin ? m * ev(b.spin, t, 0) : 0), fx = Math.cos(a), fy = Math.sin(a);
+  const lf = b.lf ? ev(b.lf, t, 0) : 0, lr = b.lr ? s * ev(b.lr, t, 0) : 0;
+  let sx = 0, sy = 0;
+  if (b.slide) { const v = ev(b.slide, t, 0); sx = m * (v?.[0] ?? 0); sy = v?.[1] ?? 0; }
+  out[0] = sx + (fx * lf - fy * lr) * kH * 1.15;
+  out[1] = sy + (fy * lf + fx * lr) * kH * 1.15;
+  out[2] = (b.lift ? ev(b.lift, t, 0) : 0) - (b.drop ? ev(b.drop, t, 0) : 0) - 0.26 * (d.hipZ || 3.2) * (b.crouch ? ev(b.crouch, t, 0) : 0) - (b.nod ? 0.2 * ev(b.nod, t, 0) : 0);
+  return out;
+}
+function hairLag(R, P, T) {
+  const gk = typeof R.sc.body.hair === 'number' ? R.sc.body.hair : R.sc.body.hair ? ev(R.sc.body.hair, T, 1) : 1;
+  if (!(gk > 0)) return;
+  let x = 0, y = 0, z = 0;
+  headAt(R, T, HD);
+  for (let i = 0; i < HAIR_N; i++) {
+    const t1 = T - (i + 1) * HAIR_DT;
+    headAt(R, t1, HD2);
+    const g = HAIR_G[i] / HAIR_DT;                                    // (velocity = the difference / dt)
+    x -= g * (HD[0] - HD2[0]) * 0.05; y -= g * (HD[1] - HD2[1]) * 0.05; z -= g * (HD[2] - HD2[2]) * 0.04;
+    HD[0] = HD2[0]; HD[1] = HD2[1]; HD[2] = HD2[2];
+  }
+  x *= gk; y *= gk; z *= gk;
+  const L = Math.hypot(x, y, z), k = L > 0.65 ? 0.65 / L : 1;          // (never more than 0.65 ft: a snap cut is not a gale)
+  P.hair.on = 1; P.hair.x = x * k; P.hair.y = y * k; P.hair.z = z * k;
 }
 definePose('live.act', { in: 0.16, out: 0.3, dur: Infinity, at(p, u, t, o, P) { if (o.run) evalBody(o.run, P, p); } });
+export const _evalBody = evalBody;                                     // (tests: the body pose of a run at R.bodyT)
+
+// ---------------------------------------------------------------- (q14) what a script needs from the camera, once
+// zMin: its widest authored zoom; over: the overscan that needs (1 = none; 1.25 .. 2 in quarter steps); wideEnd: when
+// the last wide or two-subject beat is over; pin: the game camera is held (and moved to frame a subject). A run works
+// its own over / wideEnd out from the real places at its start (a two-subject frame pulls out only when it must).
+const PLANS = new WeakMap();
+const isPair = (n) => typeof n === 'string' && n.startsWith('pair:');
+function segOf(keys, t) {                                              // [a, b, k] of a named track (k = the eased blend)
+  const n = keys.length;
+  if (t <= keys[0][0]) return [keys[0], keys[0], 0];
+  if (t >= keys[n - 1][0]) return [keys[n - 1], keys[n - 1], 0];
+  let i = 1; while (i < n && keys[i][0] <= t) i++;
+  const a = keys[i - 1], b = keys[i], sp = b[0] - a[0];
+  return [a, b, (EASE[b[2]] || EASE.io)(sp > 0 ? (t - a[0]) / sp : 1)];
+}
+export function planOf(sc) {
+  let pl = PLANS.get(sc); if (pl) return pl;
+  const L = sc.lens || {}, dur = sc.dur || 0, tg = Array.isArray(L.target) && L.target.length ? L.target : null;
+  let zMin = 1, wideEnd = 0, pair = false;
+  for (let t = 0; t <= dur + 1e-6; t += 1 / 60) {
+    const z = ev(L.z, t, 1), sg = tg ? segOf(tg, t) : null, pr = !!sg && ((isPair(sg[0][1]) && sg[2] < 1) || (isPair(sg[1][1]) && sg[2] > 0));
+    if (z < 0.999 || pr) { wideEnd = t + 1 / 30; zMin = Math.min(zMin, z); pair = pair || pr; }
+  }
+  let over = Math.max(1 / Math.max(0.5, zMin), pair ? 1.5 : 1);
+  over = over > 1.001 ? Math.min(2, Math.ceil(over * 4 - 1e-6) / 4) : 1;
+  pl = { over, wideEnd: Math.min(dur, wideEnd), zMin, pin: !!tg || over > 1, target: tg };
+  PLANS.set(sc, pl);
+  return pl;
+}
+// FOOT PLANTS: the moments a foot comes down (it was up more than 0.12 ft - a lifted foot or the whole body - and is
+// down to 0.03 ft), dated from the script's own tracks, placed where the posed foot stands (pose.js poseFoot). Plus
+// the script's own `plants: [{ t, foot: 'S'|'W' }]`. A pure function of the script and the athlete (the sim is held).
+export function plantsOf(R) {
+  const b = R.sc.body, out = [], p = R.who;
+  if (!b || !p?.feet) return out;
+  const keep = R.bodyT, at = (t, foot, ws) => {
+    R.bodyT = t; const P = newParams();
+    try { evalBody(R, P, p, true); } catch { /* (a body fn that wants more than the tracks: the spot) */ }
+    const q = poseFoot(p, P, ws, { x: 0, y: 0, z: 0 });
+    out.push({ t: Math.round(t * 1000) / 1000, foot, side: ws, x: q ? q.x : R.x, y: q ? q.y : R.y });
+  };
+  if (b.fS || b.fW || b.lift) {
+    const air = { S: false, W: false }, last = { S: -9, W: -9 };
+    for (let i = 0, n = Math.ceil(R.dur * 120); i <= n; i++) {
+      const t = i / 120; R.bodyT = t; const P = newParams();
+      try { evalBody(R, P, p, true); } catch { break; }
+      for (const foot of ['S', 'W']) {
+        const ws = foot === 'S' ? R.s : -R.s, ft = P.foot[ws > 0 ? 1 : 0], h = (P.lift || 0) + (ft.on > 0 ? (ft.z || 0) * ft.on : 0);
+        if (h > 0.12) air[foot] = true;
+        else if (h <= 0.03 && air[foot]) { air[foot] = false; if (t - last[foot] > 0.08) { last[foot] = t; at(t, foot, ws); } }
+      }
+    }
+  }
+  for (const e of R.sc.plants || []) if (e.t >= 0 && e.t <= R.dur) at(e.t, e.foot === 'W' ? 'W' : 'S', e.foot === 'W' ? -R.s : R.s);
+  R.bodyT = keep;
+  out.sort((a, c) => a.t - c.t);
+  out.forEach((e, i) => { e.i = i; });
+  return out;
+}
 
 export function installLive(anime) {
   if (!anime) throw new Error('installLive: pass window.anime');
@@ -73,7 +186,7 @@ export function installLive(anime) {
   const g = createVfx(anime), lens = createLens(anime);
   const sil = createSilhouettes({ drawPlayers: anime.engine.drawPlayers, PPF });
   const silA = sil.mk(), silB = sil.mk(), so = { x: 0, y: 0 };
-  const opt = { enabled: true, camera: true, light: true, sound: true, craters: true, titles: true, particles: true, hero: true, quality: null };
+  const opt = { enabled: true, camera: true, light: true, sound: true, craters: true, titles: true, particles: true, hero: true, secondary: true, quality: null };
   const stats = { ms: 0, parts: 0, calls: 0, frames: 0, maxMs: 0, plays: 0, last: null };
   let R = null, top = null, hudBuf = null, hudK = 0;
   installLiveSfx();
@@ -102,7 +215,21 @@ export function installLive(anime) {
       seed: (o.seed ?? seedOf(who.name || 'p', sc.id, Math.round(who.pos.x * 4), Math.round(who.pos.y * 4))) | 0,
       ghosts: [], fired: new Set(), bind: o.bind || null, kind: o.kind || 'free', own: o.own ?? (who === anime.player || o.kind === 'lab'),
       act: null, actOff: false, aborted: false, abT: 0, abAge: 0, held: false, P: sc.pal || {}, hx: who.pos.x, hy: who.pos.y, hz: 0, K: 1, st: {},
+      plan: planOf(sc), sec: opt.secondary !== false, cam0: { x: anime.cam?.fx ?? anime.cam?.x ?? 0, y: anime.cam?.fy ?? anime.cam?.y ?? 0 }, camRef: null,
+      pfired: new Set(), hLeft: -1, hAge: 0,
     };
+    widePlan(R);
+    R.plants = plantsOf(R);
+    // the script's `plant` answer at every foot contact: { only: 'S'|'W', sfx, v, pitch, fx: [items, t relative] }
+    R.pfx = []; R.pcues = [];
+    const pa = sc.plant;
+    if (pa) for (const e of R.plants) {
+      if (pa.only && pa.only !== e.foot) continue;
+      if (pa.sfx) R.pcues.push({ t: e.t, sfx: pa.sfx, v: pa.v, pitch: pa.pitch });
+      for (const it of pa.fx || []) R.pfx.push({ ...it, t: e.t + (it.t || 0), x: e.x, y: e.y, foot: e.foot, plant: e });
+    }
+    R.pcues.forEach((cu, i) => { if (cu.t < R.T - 0.05) R.pfired.add('c' + i); });
+    R.plants.forEach((e, i) => { if (e.t < R.T - 0.05) R.pfired.add('p' + i); });
     (sc.cues || []).forEach((cu, i) => { if (cu.t < R.T - 0.05) R.fired.add(i); });
     try { R.act = startPose(who, 'live.act', Infinity, { clock: 'real', run: R }); } catch (e) { report(e); }
     try { sc.onStart?.(cx(R)); } catch (e) { report(e); }
@@ -117,8 +244,23 @@ export function installLive(anime) {
     for (const gh of r.ghosts) freeGhost(gh);
     r.ghosts.length = 0;
     lens.clear(); hudK = 0; hudClass(false);
+    viewStep(null);
     if (top) showTop(false);
+    emit('end', { id: r.id, who: r.who });
   }
+  // (q14) the overscan of a pull-out: on only for the activating player's own run, while its wide beats last
+  function viewStep(r) {
+    const V = anime.view; if (!V?.overscan) return;
+    let want = 1;
+    if (r && !r.ov && r.own && opt.camera && camK() > 0 && r.over > 1) {
+      const Tl = r.aborted ? r.abT : r.T;
+      if (Tl < r.wideEnd && r.K > 0.02 && r.T < r.dur + 0.3) want = r.over;
+    }
+    if ((V.want || 1) !== want) { try { V.overscan(want); } catch (e) { report(e); } }
+  }
+  // listeners (presentation only: nothing here reaches the game bus): 'plant' (a foot came down), 'end'
+  const LST = { plant: [], end: [] };
+  function emit(type, e) { for (const f of LST[type] || []) { try { f(e); } catch (err) { report(err); } } }
   function abort() { if (R?.ov) { endOv(0); return; } if (!R || R.aborted) return; R.aborted = true; R.abT = Math.min(R.T, R.dur); R.abAge = 0; R.T = Math.max(R.T, R.dur); }
   const report = (e) => { try { (globalThis.__reportError || console.error)(e, 'live'); } catch { /* (fine) */ } };
 
@@ -126,7 +268,120 @@ export function installLive(anime) {
   const CX = { g, live: null };
   function cx(r) {
     CX.R = r; CX.T = r.T; CX.x = r.x; CX.y = r.y; CX.hx = r.hx; CX.hy = r.hy; CX.hz = r.hz; CX.who = r.who; CX.s = r.s; CX.m = r.m; CX.P = r.P; CX.seed = r.seed; CX.own = r.own; CX.anime = anime; CX.env = r.env ?? 1; CX.spd = r.spd || 0; CX.pu = r.pu || 0;
+    CX.plants = r.plants || NOPLANTS; CX.phase = r.phase ?? null; CX.ok = r.ok ?? null;
     return CX;
+  }
+  const NOPLANTS = [];
+  // (q14) EMISSION ORIGINS: where the hero's body parts are THIS frame (the posed proxy the puppet is drawn from), in
+  // world feet { x, y, z } plus world pixels { px, py } (g.c draws in those under the camera transform). Names: hand,
+  // elbow, sh, knee, ankle, foot, hip + S (strong side) | W (weak) | L | R; head, neck, chest, body (= hip centre),
+  // base (the floor under him), ball (the ball he holds, else the strong hand), top (just over the head).
+  // fx/prims.js jointAt (anchorAt) names work too: hand, handL, handR, footL, footR, chest, head, body, ball, base.
+  const JRE = /^(hand|elbow|sh|knee|ankle|foot|hip)([SWLR])$/;
+  function joint(name, out = {}) {
+    const r = R;
+    if (!r) return null;
+    const rig = anime.anim?.rigFor ? anime.anim.rigFor(r.who) : r.who, J = rig?.J;
+    let j = null, dz = 0;
+    const mm = JRE.exec(name);
+    if (mm && J) {
+      const c = mm[2], sd = c === 'S' ? r.s : c === 'W' ? -r.s : c === 'L' ? -1 : 1;
+      j = mm[1] === 'foot' ? rig.feet?.find((f) => f.side === sd) || J.ankle?.[sd] : mm[1] === 'hip' ? J.hip?.[sd] : J[mm[1]]?.[sd];
+    } else if (J) switch (name) {
+      case 'head': j = J.head; break;
+      case 'top': j = J.head; dz = 0.7; break;
+      case 'neck': j = J.neck; break;
+      case 'chest': j = J.chest; break;
+      case 'body': case 'hip': j = J.hipC; break;
+      case 'hand': j = J.hand?.[r.s]; break;
+      case 'ball': j = rig.ball || J.hand?.[r.s]; break;
+      case 'base': j = { x: rig.pos?.x ?? r.hx, y: rig.pos?.y ?? r.hy, z: 0 }; break;
+      default: j = null;
+    }
+    if (j) { out.x = j.x; out.y = j.y; out.z = (j.z || 0) + dz; } else { out.x = r.hx; out.y = r.hy; out.z = r.hz + 3.2; }
+    out.px = out.x * PPF; out.py = (out.y - out.z * HZ) * PPF;
+    return out;
+  }
+  CX.joint = joint;
+  CX.subject = (name, out = {}) => (R ? subject(R, name, R.aborted ? R.abT : R.T, out) : null);
+  CX.plant = (i) => (R?.plants?.[i] ?? null);
+  // the last foot contact at or before t (seconds of the script), of one foot or either
+  CX.plantAt = (t, foot) => { let e = null; for (const q of R?.plants || NOPLANTS) { if (q.t > t + 1e-6) break; if (!foot || q.foot === foot) e = q; } return e; };
+
+  // ---------------------------------------------------------------- (q14) framing subjects, from the real world
+  // hero (the body now, at the lens's fz), spot (where he stood), rim (the rim of the hoop he attacks), ball (his ball,
+  // else the nearest loose one), defender | foe (the nearest other player), foe2, pair:<any of these> (the midpoint of
+  // the hero and it; out.ex / out.ey = the half-size in world pixels the frame must hold).
+  function heroPt(r, T, out) {
+    const L = r.sc.lens || {}, fk = L.follow ?? 1;
+    out.x = r.x + (r.hx - r.x) * fk; out.y = r.y + (r.hy - r.y) * fk; out.z = ev(L.fz, T, 3.3) + r.hz * (L.followZ ?? 0.6); out.ex = 0; out.ey = 0;
+    return out;
+  }
+  function hoopOf(r) {
+    let h = null;
+    try { h = anime.layer?.engine?.attackHoop?.(r.who) || null; } catch { h = null; }
+    if (!h) { try { h = anime.match?.hoopOf?.(r.who) || anime.match?.hoop || null; } catch { h = null; } }
+    if (!h) { const hs = anime.hoops || anime.world?.hoops || []; let best = Infinity; for (const q of hs) { const d = Math.hypot(q.x - r.x, q.y - r.y); if (d < best) { best = d; h = q; } } }
+    return h;
+  }
+  const SP2 = { x: 0, y: 0, z: 0, ex: 0, ey: 0 };
+  function subject(r, name, T, out) {
+    out.ex = 0; out.ey = 0;
+    if (isPair(name)) {
+      heroPt(r, T, out); const hx = out.x, hy = out.y, hz = out.z;
+      subject(r, name.slice(5), T, SP2);
+      out.x = (hx + SP2.x) / 2; out.y = (hy + SP2.y) / 2; out.z = (hz + SP2.z) / 2;
+      out.ex = (Math.abs(SP2.x - hx) * PPF) / 2; out.ey = (Math.abs((SP2.y - SP2.z * HZ) - (hy - hz * HZ)) * PPF) / 2;
+      return out;
+    }
+    switch (name) {
+      case 'spot': out.x = r.x; out.y = r.y; out.z = 3.3; return out;
+      case 'rim': { const h = hoopOf(r); if (h) { out.x = h.x; out.y = h.y; out.z = h.z ?? 10; return out; } break; }
+      case 'ball': {
+        let b = null;
+        if (r.who.ball) { const rig = anime.anim?.rigFor ? anime.anim.rigFor(r.who) : r.who; b = rig?.ball || r.who.ball; }
+        else { let best = Infinity; for (const q of anime.balls || anime.world?.balls || []) { const d = Math.hypot(q.x - r.x, q.y - r.y); if (d < best) { best = d; b = q; } } }
+        if (b) { out.x = b.x; out.y = b.y; out.z = b.z || 0; return out; }
+        break;
+      }
+      case 'defender': case 'foe': case 'foe2': {
+        const fs = foes(r).map((a) => [a, Math.hypot(a.pos.x - r.x, a.pos.y - r.y)]).sort((a, c) => a[1] - c[1]), a = fs[name === 'foe2' ? 1 : 0]?.[0];
+        if (a) { out.x = a.pos.x; out.y = a.pos.y; out.z = 3.3 + (a.z || 0); return out; }
+        break;
+      }
+      default: break;
+    }
+    return heroPt(r, T, out);
+  }
+  // the most zoom that holds both subjects of a pair (w0 x h0 = the gameplay view, logical px)
+  const zFit = (tg, w0, h0) => Math.min(tg.ex > 1 ? (w0 / 2 - 34) / tg.ex : 9, tg.ey > 1 ? (h0 / 2 - 40) / tg.ey : 9);
+  // this run's pull-out: the authored zoom, capped where a pair must fit, sampled with the real places at the start
+  const WT = { x: 0, y: 0, z: 0, ex: 0, ey: 0 };
+  function widePlan(r) {
+    const pl = r.plan, L = r.sc.lens || {}, b = r.sc.body || {}, w0 = anime.W || 480, h0 = anime.H || 270;
+    let zMin = 1, end = 0;
+    const keep = [r.hx, r.hy, r.hz];
+    for (let t = 0; t <= r.dur + 1e-6; t += 1 / 30) {
+      let z = ev(L.z, t, 1);
+      if (pl.target && L.fit !== 0) {
+        if (b.slide) { const v = vec(b.slide, t, V2); r.hx = r.x + r.m * v[0]; r.hy = r.y + v[1]; } else { r.hx = r.x; r.hy = r.y; }
+        r.hz = b.lift ? ev(b.lift, t, 0) : 0;
+        try { targetAt(r, pl.target, t, WT); if (WT.ex > 1 || WT.ey > 1) z = Math.min(z, zFit(WT, w0, h0)); } catch (e) { report(e); }
+      }
+      if (z < 0.999) { zMin = Math.min(zMin, z); end = t + 1 / 30; }
+    }
+    [r.hx, r.hy, r.hz] = keep;
+    r.over = zMin < 0.999 ? Math.min(2, Math.ceil((1 / Math.max(0.5, zMin)) * 4 - 1e-6) / 4) : 1;
+    r.wideEnd = Math.min(r.dur, end);
+  }
+  const SA = { x: 0, y: 0, z: 0, ex: 0, ey: 0 }, SB = { x: 0, y: 0, z: 0, ex: 0, ey: 0 };
+  function targetAt(r, keys, T, out) {
+    const [a, b, k] = segOf(keys, T);
+    subject(r, a[1], T, SA);
+    if (b === a || k <= 0) { out.x = SA.x; out.y = SA.y; out.z = SA.z; out.ex = SA.ex; out.ey = SA.ey; return out; }
+    subject(r, b[1], T, SB);
+    out.x = lerp(SA.x, SB.x, k); out.y = lerp(SA.y, SB.y, k); out.z = lerp(SA.z, SB.z, k); out.ex = lerp(SA.ex, SB.ex, k); out.ey = lerp(SA.ey, SB.ey, k);
+    return out;
   }
   const foes = (r) => anime.world.athletes.filter((a) => a !== r.who && a?.pos);
   CX.foes = () => (R ? foes(R) : []);
@@ -162,8 +417,10 @@ export function installLive(anime) {
     for (const it of list) r.fx.push({ ...it, t: r.T + (it.t || 0), x: at.x, y: at.y, z: at.z, x1: at.x1, y1: at.y1, seed: (r.seed + r.beats * 977) | 0, kind: at.kind });
     if (r.fx.length > 56) r.fx.splice(0, r.fx.length - 56);
   }
-  function beatOv(kind = 'hit', at = null) {
+  function beatOv(kind = 'hit', at = null, info = null) {
     const r = R; if (!r?.ov || !(kind in GAP)) return false;
+    // (q14) the move's own phase name and result reach the kit as C.phase / C.ok (Chuck's winning and losing beats)
+    if (info) { if (info.phase != null) r.phase = info.phase; if (info.ok != null) r.ok = !!info.ok; }
     if (r.left || (r.outT != null && r.T > r.outT + (kind === 'finish' ? 0.45 : 0.1))) return false;   // (it is going out: nothing new)
     if (r.T - r.lastT[kind] < GAP[kind]) return false;
     if (kind !== 'finish' && r.T - r.lastT.finish < 0.25) return false; // (a finish covers the small beats beside it)
@@ -276,10 +533,15 @@ export function installLive(anime) {
   function bindTime(b, r) { const t = b.t ?? b.T ?? 0, d = b.dur || r.dur; return d > 0 ? (t * r.dur) / d : t; }
   function tick(dt) {
     autoJoin();
-    const r = R; if (!r) { if (lens.on) lens.clear(); return; }
+    const r = R;
+    // (q14) GUARANTEED RESTORATION: with no run nothing of the camera stays - this lens's zoom, a transform another lens
+    // left on the canvas (a room left mid-cinematic), the overscan of a pull-out
+    if (!r) { if (lens.on || lens.stale()) lens.clear(); viewStep(null); return; }
     if (anime.match !== r.match || !anime.world.athletes.includes(r.who)) { stop(true); return; }
-    if (r.ov) { tickOv(r, dt); return; }
+    if (r.ov) { if (lens.on || lens.stale()) lens.clear(); viewStep(null); tickOv(r, dt); return; }
     const h = anime.room?.sim?.hold, holdOn = !!(h && h.left > 0 && h.kind === 'awaken' && h.who === r.who && r.kind !== 'lab');
+    // a room hold that stopped counting (the connection dropped mid-cinematic): let the camera go after 1 s
+    if (holdOn && !r.aborted) { if (h.left !== r.hLeft) { r.hLeft = h.left; r.hAge = 0; } else if ((r.hAge += dt) > 1) abort(); }
     if (r.aborted) { r.abAge += dt; r.T += dt; }
     else if (holdOn) { const Th = ((h.total - h.left) / 60) * (r.dur / Math.max(0.1, h.total / 60)); r.T += dt; if (Math.abs(r.T - Th) > 0.12) r.T = Th; r.held = true; }
     else if (r.bind && !r.bind.ended && !r.held) r.T = bindTime(r.bind, r);
@@ -295,7 +557,9 @@ export function installLive(anime) {
     const b = r.sc.body || {}, Tb = Math.min(r.T, r.dur), kb = r.T >= r.dur ? 0 : 1;
     if (b.slide) { const v = vec(b.slide, Tb, V2); r.hx = r.x + r.m * v[0] * kb; r.hy = r.y + v[1] * kb; } else { r.hx = r.x; r.hy = r.y; }
     r.hz = (b.lift ? ev(b.lift, Tb, 0) : 0) * kb;
+    viewStep(r);
     fireCues(r);
+    firePlants(r);
     for (let i = r.ghosts.length - 1; i >= 0; i--) { const gh = r.ghosts[i]; if (r.T < gh.T0 - 0.001 || r.T > gh.T0 + gh.life) { freeGhost(gh); r.ghosts.splice(i, 1); } }
     if (r.T >= r.end) stop();
   }
@@ -322,6 +586,24 @@ export function installLive(anime) {
         if (cu.fn) cu.fn(cx(r));
       } catch (e) { report(e); }
     }
+  }
+  // (q14) the foot contacts: the script's `plant` sounds and the 'plant' listeners, at the moment (not when sought past)
+  function firePlants(r) {
+    const late = (t) => r.T - t > 0.3 || r.paused || r.aborted;
+    r.pcues.forEach((cu, i) => {
+      const id = 'c' + i;
+      if (cu.t > r.T) { if (cu.t > r.T + 0.02) r.pfired.delete(id); return; }
+      if (r.pfired.has(id)) return;
+      r.pfired.add(id);
+      if (!late(cu.t) && opt.sound) sfx(r, cu.sfx, cu);
+    });
+    r.plants.forEach((e, i) => {
+      const id = 'p' + i;
+      if (e.t > r.T) { if (e.t > r.T + 0.02) r.pfired.delete(id); return; }
+      if (r.pfired.has(id)) return;
+      r.pfired.add(id);
+      if (!late(e.t)) { try { r.sc.onPlant?.(cx(r), e); } catch (err) { report(err); } emit('plant', { ...e, id: r.id, who: r.who }); }
+    });
   }
   function sfx(r, name, o) {
     const f = anime.fx?.sfx; if (!f) return;
@@ -484,6 +766,7 @@ export function installLive(anime) {
   // ---------------------------------------------------------------- the effect passes
   function items(ctx, cam, r, pass) {
     if (r.sc.fx?.length) itemList(ctx, cam, r, pass, r.sc.fx);
+    if (r.pfx?.length) itemList(ctx, cam, r, pass, r.pfx);
     if (r.fx?.length) itemList(ctx, cam, r, pass, r.fx);
   }
   function itemList(ctx, cam, r, pass, list) {
@@ -556,15 +839,70 @@ export function installLive(anime) {
   };
 
   // ---------------------------------------------------------------- the camera (applied to the finished frame)
-  const LN = { z: 1, ox: 0, oy: 0, roll: 0, fx: 0, fy: 0, sx: 0, sy: 0 };
+  // (q14) MULTIPLAYER CAMERA OWNERSHIP: the player who awakened (or a spectator following him) gets the full camera:
+  // zoom, pull-out, framing, shake. Another player who can see him gets half the zoom and half the shake, no pull-out
+  // and no moved camera; one who cannot see him (he is off this screen) keeps his own camera untouched.
+  function roleOf(r) {
+    if (r.own) return 1;
+    const cam = anime.cam, px = r.hx * PPF - cam.x, py = (r.hy - 3 * HZ) * PPF - cam.y;
+    return px > -16 && px < anime.W + 16 && py > -24 && py < anime.H + 24 ? 0.5 : 0;
+  }
+  const VIEW1 = { k: 1, W0: 0, H0: 0 };
+  const viewOf = (r) => { const V = anime.view; if (V && r.own && V.k > 1) return V; VIEW1.W0 = anime.W; VIEW1.H0 = anime.H; return VIEW1; };
+  const HP = { x: 0, y: 0, z: 0, ex: 0, ey: 0 }, TG = { x: 0, y: 0, z: 0, ex: 0, ey: 0 }, CREF = { x: 0, y: 0 };
+  // the camera hook: a script that frames a subject (lens.target) or pulls out (z < 1) holds the game camera where it was
+  // when the run started, moved by how far the framed point is from the hero; given back (the game eases it home) at the end
+  function camHook(f) {
+    const r = R;
+    if (!r || r.ov || !r.own || !r.plan.pin || !opt.camera || !(r.aborted ? r.K > 0.01 : r.T < r.dur)) { if (r) r.camRef = null; return f; }
+    const cam = anime.cam, W = anime.W, Hh = anime.H, V = anime.view, W0 = V?.k > 1 ? V.W0 : W, H0 = V?.k > 1 ? V.H0 : Hh;
+    const T = r.aborted ? r.abT : r.T, kk = camK() * r.K;
+    let dx = 0, dy = 0;
+    if (r.plan.target) { heroPt(r, T, HP); targetAt(r, r.plan.target, T, TG); dx = (TG.x - HP.x) * PPF * kk; dy = ((TG.y - TG.z * HZ) - (HP.y - HP.z * HZ)) * PPF * kk; }
+    CREF.x = r.cam0.x + dx; CREF.y = r.cam0.y + dy; r.camRef = CREF;
+    const fx = CREF.x - (W - W0) / 2, fy = CREF.y - (Hh - H0) / 2;
+    cam.fx = fx; cam.fy = fy; f.x = (fx + W / 2) / PPF; f.y = (fy + Hh / 2 + 22) / PPF;
+    return f;
+  }
+  const KDIR = { side: 0, back: Math.PI, down: Math.PI / 2, up: -Math.PI / 2 };
+  const LN = { z: 1, ox: 0, oy: 0, roll: 0, fx: 0, fy: 0, sx: 0, sy: 0, region: null }, RG = [0, 0, 0, 0];
   function lensOf(r) {
-    const L = r.sc.lens || {}, T = r.aborted ? r.abT : r.T, k = camK() * r.K * (r.own ? 1 : 0.5), cam = anime.cam;
-    const z = ev(L.z, T, 1), fz = ev(L.fz, T, 3.3);
-    LN.z = 1 + (z - 1) * k; LN.ox = r.m * ev(L.ox, T, 0) * k; LN.oy = ev(L.oy, T, 0) * k; LN.roll = Q.reducedMotion ? 0 : r.m * ev(L.roll, T, 0) * k;
-    const fk = L.follow ?? 1;
-    LN.fx = (r.x + (r.hx - r.x) * fk) * PPF - cam.x; LN.fy = (r.y + (r.hy - r.y) * fk - (fz + r.hz * (L.followZ ?? 0.6)) * HZ) * PPF - cam.y;
+    const L = r.sc.lens || {}, T = r.aborted ? r.abT : r.T, gain = roleOf(r), k = camK() * r.K * gain, cam = anime.cam, V = viewOf(r);
+    let z = ev(L.z, T, 1);
+    heroPt(r, T, HP);
+    let fx = HP.x, fy = HP.y, fz = HP.z;
+    if (r.own && r.plan.target) {
+      targetAt(r, r.plan.target, T, TG);
+      const kk = camK() * r.K;
+      fx = lerp(HP.x, TG.x, kk); fy = lerp(HP.y, TG.y, kk); fz = lerp(HP.z, TG.z, kk);
+      // a two-subject frame holds both: never more zoom than fits them (lens.fit: 0 lets the script crop)
+      if (L.fit !== 0 && (TG.ex > 1 || TG.ey > 1)) z = Math.min(z, Math.max(1 / V.k, zFit(TG, V.W0, V.H0)));
+    }
+    let Z = 1 + (z - 1) * k;
+    if (V.k <= 1) Z = Math.max(1, Z);                                   // (a pull-out needs the overscan: the owner's only)
+    else Z = Math.max(1 / V.k, Z);
+    LN.ox = r.m * ev(L.ox, T, 0) * k; LN.oy = ev(L.oy, T, 0) * k; LN.roll = Q.reducedMotion ? 0 : r.m * ev(L.roll, T, 0) * k;
+    LN.fx = fx * PPF - cam.x; LN.fy = (fy - fz * HZ) * PPF - cam.y;
+    if (V.k > 1) {
+      // the overscanned canvas: the gameplay-size view sits where the held camera put it; a pull-out widens it
+      const gx = (r.camRef ? r.camRef.x : cam.x + (anime.W - V.W0) / 2) - cam.x, gy = (r.camRef ? r.camRef.y : cam.y + (anime.H - V.H0) / 2) - cam.y;
+      const w = Z < 1 ? V.W0 / Z : V.W0, h = Z < 1 ? V.H0 / Z : V.H0, c0 = gx + V.W0 / 2, c1 = gy + V.H0 / 2;
+      RG[0] = c0 - w / 2; RG[1] = c1 - h / 2; RG[2] = c0 + w / 2; RG[3] = c1 + h / 2;
+      LN.region = RG; LN.z = Z * V.k;
+    } else { LN.region = null; LN.z = Z; }
     let sx = 0, sy = 0, sr = 0;
-    const sk = shakeScale() * r.K * (r.own ? 1 : 0.5) * (opt.camera ? 1 : 0);
+    const sk = shakeScale() * r.K * gain * (opt.camera ? 1 : 0);
+    // (q14) a KICK: one directional impulse (a hit from the side shakes sideways, a dunk down), over in about 0.15 s:
+    // kick: [{ t, amp (px), dir ('side' | 'back' | 'down' | 'up' | 'foe' | radians, stage frame), f (Hz, 9), damp (0.55), roll }]
+    if (sk > 0 && r.sc.kick) for (const kc of r.sc.kick) {
+      const tau = r.T - kc.t; if (tau < 0 || tau > 0.6) continue;
+      const zt = clamp(kc.damp ?? 0.55, 0.2, 0.95), w = TAU * (kc.f ?? 9), wd = w * Math.sqrt(1 - zt * zt), tp = Math.atan2(Math.sqrt(1 - zt * zt), zt) / wd;
+      const e = (kc.amp * Math.exp(-zt * w * tau) * Math.sin(wd * tau)) / (Math.exp(-zt * w * tp) * Math.sin(wd * tp));
+      let ang = typeof kc.dir === 'number' ? kc.dir : KDIR[kc.dir] ?? Math.PI / 2, wm = r.m;
+      if (kc.dir === 'foe') { subject(r, 'defender', T, TG); ang = Math.atan2((TG.y - TG.z * HZ) - (r.hy - 3.3 * HZ), TG.x - r.hx); wm = 1; }
+      sx += e * Math.cos(ang) * wm; sy += e * Math.sin(ang);
+      if (kc.roll) sr += (kc.roll * e) / kc.amp * r.m;
+    }
     if (sk > 0 && r.sc.shake) for (const im of r.sc.shake) {
       const tau = r.T - im.t; if (tau < 0 || tau > 2.5) continue;
       const e = im.amp * Math.exp(-im.d * tau), w = Math.sin(TAU * im.f * tau + (im.ph || 0)), ang = im.ang ?? Math.PI / 2;
@@ -643,7 +981,7 @@ export function installLive(anime) {
     if (st.bars > 0.004) { const bh = Math.round(st.bars * Hh); c.fillStyle = '#000000'; c.fillRect(0, 0, W, bh); c.fillRect(0, Hh - bh, W, bh); }
     if (ti) {
       const lt = T - ti.t, out = ti.d - lt, img = pixelText(ti.text, ti.pal || ['#ffffff', r.P.bright || '#ffd23a'], { bold: true });
-      let k = ti.scale ?? 3; k = Math.max(1, Math.min(k, Math.floor((W - 16) / img.width)));
+      let k = Math.round((ti.scale ?? 3) * (anime.view?.k > 1 ? anime.view.k : 1)); k = Math.max(1, Math.min(k, Math.floor((W - 16) / img.width)));
       const e = Q.reducedMotion ? 1 : EASE.back(sat(lt / 0.16)), slide = Math.round((1 - e) * 40) * (ti.from ?? -1);
       const x = Math.round(W * (ti.x ?? 0.5) - (img.width * k) / 2) + slide, y = Math.round(Hh * (ti.y ?? 0.78) - (img.height * k) / 2);
       c.globalAlpha = qa(Math.min(1, lt / 0.08, out / 0.2));
@@ -671,6 +1009,7 @@ export function installLive(anime) {
     if (!r) { hudClass(false); return; }
     const z = r.sc.lens ? ev(r.sc.lens.z, r.aborted ? r.abT : r.T, 1) : 1;
     hudK = sat(Math.max((z - 1) / 0.12, r.st.bars / 0.03)) * r.K;
+    if (!r.ov && anime.view?.k > 1) hudK = 1;                          // (an overscanned frame: the HUD would sit off screen)
     hudClass(hudK > 0.02);
     if (hudK <= 0.02) return;
     if (!hudBuf) { hudBuf = document.createElement('canvas'); }
@@ -682,7 +1021,7 @@ export function installLive(anime) {
     if (hudK > 0.02 && hudBuf) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = hudK; ctx.drawImage(hudBuf, 0, 0); ctx.globalAlpha = 1; }
   };
   const postLast = () => {
-    const r = R; if (!r) return;
+    const r = R; if (!r) { if (lens.on || lens.stale()) lens.clear(); return; }
     if (r.ov) { if (lens.on) lens.clear(); if (top) showTop(false); return; }
     try { lens.apply(lensOf(r)); drawTop(r); } catch (e) { report(e); }
   };
@@ -692,6 +1031,7 @@ export function installLive(anime) {
   HK.draw.screen.unshift(screen0);
   HK.post.unshift(post0);
   HK.post.push(postLast);
+  if (HK.camera) HK.camera.push(camHook);
   if (typeof addEventListener === 'function') addEventListener('resize', () => { if (!R) lens.clear(); });
 
   // ---------------------------------------------------------------- the Styles' own awakening cinematics hand over
@@ -730,8 +1070,14 @@ export function installLive(anime) {
     pause(on = true) { if (R) R.paused = !!on; },
     speed(k) { if (R) R.speed = Math.max(0, +k || 0); },
     hudOff: () => hudOffNow, addScript,
+    // (q14) is a live run (an Awakening or an ult overlay) playing for this athlete now: its climax is the Style's own
+    staging: (who) => !!(R && who && R.who === who && !R.aborted && R.match === anime.match),
     ult: { start: playOv, beat: beatOv, end: endOv, soft: softOv },
-    state: () => (R ? { ov: !!R.ov, beats: R.beats || 0, items: R.fx?.length || 0, env: R.env ?? 1, vis: R.vis ?? 1, outT: R.outT ?? null, tag: R.tag || null, id: R.id, T: R.T, dur: R.dur, end: R.end, paused: R.paused, speed: R.speed, own: R.own, kind: R.kind, aborted: R.aborted, ghosts: R.ghosts.length, lens: { ...lens.state }, stage: { ...R.st } } : null),
+    state: () => (R ? { ov: !!R.ov, beats: R.beats || 0, items: R.fx?.length || 0, env: R.env ?? 1, vis: R.vis ?? 1, outT: R.outT ?? null, tag: R.tag || null, id: R.id, T: R.T, dur: R.dur, end: R.end, paused: R.paused, speed: R.speed, own: R.own, kind: R.kind, aborted: R.aborted, ghosts: R.ghosts.length, lens: { ...lens.state }, stage: { ...R.st }, view: anime.view?.k ?? 1, over: R.over ?? 1, wideEnd: R.wideEnd ?? 0, plants: (R.plants || []).map((e) => ({ t: e.t, foot: e.foot })) } : null),
+    // (q14) the camera as the page has it now: identity = no lens transform, no overscan, the camera not held
+    camera: () => ({ lens: !!lens.on, transform: anime.ctx?.canvas?.style?.transform || '', view: anime.view?.k ?? 1, held: !!R?.camRef }),
+    on(type, fn) { (LST[type] || (LST[type] = [])).push(fn); return () => { const L2 = LST[type]; const i = L2.indexOf(fn); if (i >= 0) L2.splice(i, 1); }; },
+    joint: (name, out) => joint(name, out),
     owns: (styleId) => !!(opt.enabled && SCRIPTS[styleId]),
     get run() { return R; }, scripts: SCRIPTS, layers: g.layers, opt, stats, g, lens,
   };

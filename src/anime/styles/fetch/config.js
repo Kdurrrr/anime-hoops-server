@@ -82,6 +82,7 @@ export const AWAKEN = {
 
 // ---------------------------------------------------------------- awakened C: CATCH (no ball)
 export const CATCH = {
+  openWindow: 1,             // adaptation (request 14 §16 F-D): s - pressed before the shot: the catch waits for it; it expires by the whiff rule
   uses: 1,                // community: "One use"
   noShot: 'Ball must have been just shot by enemy player',   // observed: the toast as read aloud (36OohJUiGvA 22:33-22:39)
   // what it takes: an opponent's shot still in its flight (unjudged) or a pass in the air, met on its path within the

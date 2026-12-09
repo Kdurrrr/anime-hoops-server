@@ -27,7 +27,7 @@ import { registerStyle, registerZone } from '../../core/style.js';
 import { registerAbility } from '../../core/ability.js';
 import { ACT, EV, PROT, PROT_KIND, PASS_CAT } from '../../play/contracts.js';
 import { faceBody, airborne } from '../../play/shoot.js';
-import { FINISH_EV } from '../../play/finish.js';
+import { FINISH_EV, protectFinish } from '../../play/finish.js';
 import { G } from '../../../mathx.js';
 import { ppMods } from '../../parity/index.js';
 import { ID, PALETTE, DRIB, MOVE, SLAM, SHOT, GRAB, DEF, AWAKEN, UNW, ALLEY, EVOLVED, PLAY, STATUS } from './config.js';
@@ -36,6 +36,7 @@ import { unit, D2, at, r2, rimOfP, rimDist, toRim, opponentInFront, nearestOppon
 import { NEEDS_PLAY, notCleared, eidOf, ang, perp, lookDir, leg, stopLeg, stickDir, clampLeg, throwTo, holderNear, watchFinish, followShot, scoreBound, sayScore, dunkNow } from './kit.js';
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
+import { moveBusy } from '../../core/moves.js';
 
 // the direction that takes him past the nearest defender: toward the rim, bent to the side away from him
 function pastDir(p, E, bend = 0.8) {
@@ -66,7 +67,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     return slotBusy(ctx);
   },
   start(ctx) {
@@ -177,7 +178,8 @@ registerAbility({
       const p = ctx.p, D = ctx.data, E = ctx.engine, pl = playOf(ctx.layer);
       stopLeg(ctx); release(ctx, 'finish');
       if (!p.ball) { ctx.emit('perfection:slam', { stage: 'lost', at: at(p), eid: D.eid }); D.launched = false; return; }
-      if (D.mode === 'dunk') { const r = dunkNow(ctx); D.launched = r.ok; ctx.emit('perfection:slam', { stage: 'launch', at: at(p), ok: r.ok, why: r.why, eid: D.eid }); return; }
+      // (request 14: the drive's steal frames go on through the dunk's gather on the ground - no gap after the slot)
+      if (D.mode === 'dunk') { const r = dunkNow(ctx, { protect: protectFinish(PLAY.slam.filter((w) => w[2] === 'drive'), { phases: ['gather'] }) }); D.launched = r.ok; ctx.emit('perfection:slam', { stage: 'launch', at: at(p), ok: r.ok, why: r.why, eid: D.eid }); return; }
       const c = rimOfP(p, E);
       const r = pl.shoot.begin(p, { aim: Math.atan2(c.y - p.pos.y, c.x - p.pos.x), hold: true });
       D.launched = !!(r?.ok || r?.buffered);
@@ -207,7 +209,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (rimDist(p, ctx.engine) > SHOT.maxD) return SHOT.far;
     return slotBusy(ctx);
   },
@@ -259,6 +261,7 @@ registerAbility({
   phases: [['wind', GRAB.wind], ['pull', GRAB.maxT], ['tail', 0.1]],
   commitAt: 'wind', resolveAt: { phase: 'pull', at: 0 },
   cancelOn: ['stun', 'dead'],
+  window: { dur: GRAB.openWindow, reasons: [GRAB.none] },   // (request 14 F-D: a reactive window - core/ability.js stepWatch)
   copy: { ok: true, why: 'works alone off the ball', followups: 'none' },
   check(ctx) {
     const pl = playOf(ctx.layer);
@@ -530,7 +533,7 @@ registerAbility({
   check(ctx) {
     const p = ctx.p;
     if (!playOf(ctx.layer)) return NEEDS_PLAY;
-    if (p.move && !p.move.dribble) return 'busy';
+    if (moveBusy(p)) return 'busy';
     if (rimDist(p, ctx.engine) > ALLEY.maxD) return ALLEY.far;
     return notCleared(ctx) || slotBusy(ctx);
   },

@@ -39,6 +39,7 @@ import { playOf, slotId, slotBusy, occupy, release } from './play.js';
 import { unit, D2, fwdOf, rot, angleBetween, at, aimOf, stickOf, moveDir, seen, aimedOpps, frontOpp } from './court.js';
 import { ICONS } from './icons.js';
 import { AI } from './ai.js';
+import { moveBusy } from '../../core/moves.js';
 
 const tick = (L) => Math.round(L.now() * 60);
 const evId = (p, name, run) => `${ID}.${name}:${p.anime?.key ?? p.name}:${run?.id ?? 0}`;
@@ -356,7 +357,7 @@ registerAbility({
   cancelOn: ['stun', 'ballLost', 'dead'],
   followups: { ok: IDS.stolenDrive }, followupWindow: DRIBBLE.window,
   copy: { ok: true, why: 'works alone: two carried dribbles; STOLEN DRIVE comes with it (followups own)', followups: 'own' },
-  check(ctx) { const p = ctx.p; if (p.move && !p.move.dribble) return 'busy'; return slotBusy(ctx); },
+  check(ctx) { const p = ctx.p; if (moveBusy(p)) return 'busy'; return slotBusy(ctx); },
   start(ctx) {
     installThiefPick(ctx.layer);
     const p = ctx.p, D = ctx.data;
@@ -408,7 +409,7 @@ registerAbility({
   phases: [['spin', DRIVE.spin], ['nutmeg', DRIVE.nutmeg], ['recover', DRIVE.recover]],
   commitAt: 'spin', resolveAt: { phase: 'nutmeg', at: 0 },
   cancelOn: ['stun', 'ballLost', 'dead'],
-  check(ctx) { const p = ctx.p; if (p.move && !p.move.dribble) return 'busy'; return slotBusy(ctx); },
+  check(ctx) { const p = ctx.p; if (moveBusy(p)) return 'busy'; return slotBusy(ctx); },
   start(ctx) {
     const p = ctx.p, D = ctx.data, pl = playOf(ctx.layer);
     D.fwd = chargeDir(ctx); D.from = at(p);

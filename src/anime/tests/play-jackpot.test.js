@@ -263,7 +263,8 @@ export const tests = {
       await awaken(c); run(0.2);
       L.dev.force(you, IDS.dice, 'pull'); L.activate(you, 'a1', {}); run(DICE.roll + 0.1);
       // (ALL IN needs the ball: the shooter gets it back now)
-      play.ball.transfer(you, q, 'handoff', { force: true }); run(0.3);
+      // (staging past his dribble's ability-steal frames, a decided move - q14-protect3 n13)
+      play.ball.transfer(you, q, 'handoff', { force: true, contest: { out: 'open' } }); run(0.3);
       const slot = slotOf(L, you, 'a1');
       const { launch, rimOf, flightTime } = await import('../play/shoot.js');
       const c0 = rimOf(h), R = { x: q.pos.x, y: q.pos.y, z: 8 };
