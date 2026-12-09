@@ -59,8 +59,8 @@ export function createLocalMenu({ settings, bindings, pads = () => [], apply, sa
     const d = draft, pi = PLAYERS.findIndex((p) => p.players === d.players && p.team === d.team);
     return [
       { id: 'resume', label: 'RESUME' },
-      ...(servers ? [{ id: 'servers', label: 'PLAY ONLINE - SERVERS', value: serversSummary() }] : []),
       ...(nearby() ? [{ id: 'nearby', label: 'PLAY WITH SOMEONE NEARBY' }] : []),
+      ...(servers ? [{ id: 'servers', label: 'PLAY ONLINE - SERVERS', value: serversSummary() }] : []),
       { id: 'players', label: 'PLAYERS', value: PLAYERS[Math.max(0, pi)].label, cycle: (k) => { const i = (Math.max(0, pi) + k + PLAYERS.length) % PLAYERS.length; draft = cleanSettings({ ...d, players: PLAYERS[i].players, team: PLAYERS[i].team }); if (PLAYERS[i].team === 'coop' && d.mode === '1v1') draft.mode = '2v2', draft.team = 'coop'; } },
       { id: 'mode', label: 'MATCH', value: d.mode.toUpperCase(), cycle: (k) => { const i = (MODES.indexOf(d.mode) + k + MODES.length) % MODES.length; draft = cleanSettings({ ...d, mode: MODES[i] }); } },
       { id: 'ai', label: 'AI', value: d.ai.toUpperCase(), cycle: (k) => { const i = (AIS.indexOf(d.ai) + k + AIS.length) % AIS.length; draft = cleanSettings({ ...d, ai: AIS[i] }); } },
@@ -186,7 +186,7 @@ export function createLocalMenu({ settings, bindings, pads = () => [], apply, sa
     get screen() { return screen; },
     get capturing() { return !!capture; },
     get draft() { return draft; },
-    open() { open = true; screen = 'main'; sel = 0; capture = null; draft = cleanSettings(settings()); ask(true); },
+    open() { open = true; screen = 'main'; sel = 0; capture = null; draft = cleanSettings(settings()); },
     close() { open = false; capture = null; },
     toggle() { if (open) api.close(); else api.open(); },
     key(code, down = true) {

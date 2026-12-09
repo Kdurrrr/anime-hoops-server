@@ -139,9 +139,10 @@ export const tests = {
     const menu = createLocalMenu({ ...base, servers: { snapshot: () => seen, refresh: async () => { asks++; return seen; }, go: (u, r) => went.push([u, r]) } });
     menu.open();
     await new Promise((r) => setTimeout(r, 0));
-    out.push(asks === 1);
+    out.push(asks === 0);                                                                // (nobody is asked until someone looks)
     menu.key('ArrowDown'); menu.key('Enter');                                            // RESUME -> PLAY ONLINE - SERVERS
-    out.push(menu.screen === 'servers');
+    await new Promise((r) => setTimeout(r, 0));
+    out.push(menu.screen === 'servers' && asks === 1);
     const cv = new SoftCanvas(320, 180).record(); menu.draw(cv, 320, 180);
     out.push(cv.log.length > 0);
     menu.key('Enter');                                                                   // MAIN: down -> stays, no go
