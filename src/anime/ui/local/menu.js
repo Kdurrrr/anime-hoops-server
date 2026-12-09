@@ -124,7 +124,8 @@ export function createLocalMenu({ settings, bindings, pads = () => [], apply, sa
     const up = list.filter((s) => s.up), on = up.reduce((n, s) => n + (s.players || 0), 0);
     return `${up.length}/${list.length} UP - ${on} ON`;
   }
-  const serverState = (s) => (s.up ? `${s.players || 0} ON - ${Math.round(s.ms)} MS` : s.wake ? 'ASLEEP - WAKING' : 'DOWN');
+  const wakingOf = (s) => { const w = servers?.waking?.(); return w && w.url === s.url ? w : null; };
+  const serverState = (s) => { const w = wakingOf(s); return s.up ? `${s.players || 0} ON - ${Math.round(s.ms)} MS` : w ? `WAKING ${w.secs} S` : s.wake ? 'ASLEEP' : 'DOWN'; };
   function serversKey(code) {
     if (code === 'Escape') { screen = 'main'; return true; }
     const list = serverList(), n = list.length + 1;            // + BACK
@@ -133,7 +134,9 @@ export function createLocalMenu({ settings, bindings, pads = () => [], apply, sa
     if (OK.has(code)) {
       if (srow >= list.length) { screen = 'main'; return true; }
       const s = list[srow];
-      if (!s.up) { say(s.wake ? `${s.name} IS WAKING UP - TRY AGAIN IN A MINUTE` : `${s.name} IS DOWN`, true); ask(true); return true; }
+      if (!s.up && wakingOf(s)) { servers.stopWake?.(); say(`STOPPED WAKING ${s.name}`); return true; }
+      if (!s.up && s.wake && servers.wake) { if (servers.waking?.()) { say('ALREADY WAKING ONE', true); return true; } servers.wake(s); say(`WAKING ${s.name} - YOU JOIN WHEN IT IS UP`); return true; }
+      if (!s.up) { say(`${s.name} IS DOWN`, true); ask(true); return true; }
       say(`GOING TO ${s.name}...`); servers.go(s.url, null);
       return true;
     }
@@ -297,7 +300,8 @@ export function createLocalMenu({ settings, bindings, pads = () => [], apply, sa
       text(ctx, serverState(s), x + pw - 10, ry + 1, s.up ? TXT.green : on ? TXT.gold : TXT.faint, 'right');
     });
     const s = list[srow];
-    const foot = !s ? 'ENTER ON A SERVER THAT IS UP: PLAY ONLINE THERE' : s.up ? `ENTER: PLAY ONLINE ON ${s.name}` : 'THAT ONE CANNOT TAKE YOU NOW';
+    const wn = servers?.wakeNote?.() || '';
+    const foot = wn || (!s ? 'ENTER ON A SERVER THAT IS UP: PLAY ONLINE THERE' : s.up ? `ENTER: PLAY ONLINE ON ${s.name}` : wakingOf(s) ? 'WAKING - YOU JOIN WHEN IT IS UP (ENTER: STOP)' : s.wake ? `ENTER: WAKE ${s.name} AND JOIN IT` : 'THAT ONE CANNOT TAKE YOU NOW');
     text(ctx, fit(foot, pw - 16), x + 8, y + ph - 14, TXT.faint);
   }
 

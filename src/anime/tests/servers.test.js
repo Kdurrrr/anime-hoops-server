@@ -2,7 +2,7 @@
 // and the who-is-where view. Pure logic with a fake fetch, plus the Node server's /__servers and /__presence answers and
 // its EXTRA_ORIGINS rule (server/main.mjs, server/game.mjs) on a real server on a free port.
 
-import { parseServers, candidates, probe, rank, wsUrlOf, wakeSleepers, presenceAll } from '../net/servers.js';
+import { parseServers, candidates, probe, rank, wsUrlOf, wakeSleepers, wakeAndWait, presenceAll } from '../net/servers.js';
 
 const B = (build, ms) => ({ info: { ws: '/ws', build }, ms });
 const fakeFetch = (table, log = []) => async (u) => {
@@ -106,7 +106,8 @@ export const tests = {
       { name: 'ORACLE', url: 'https://o.test', up: true, here: false, ms: 45, players: 2, plazas: [{ room: 'p1', members: ['BOB', 'CAT'] }], rooms: [{ id: 'r9', name: 'RUN IT', members: 2, max: 6 }] },
       { name: 'RENDER', url: 'https://r.test', up: false, wake: true, here: false, players: 0, plazas: [], rooms: [] },
     ];
-    const phone = createPhone({ client: createWorldMock(), servers: { snapshot: () => seen, refresh: async () => seen, go: (u, r) => went.push([u, r]) } });
+    const woke = [];
+    const phone = createPhone({ client: createWorldMock(), servers: { snapshot: () => seen, refresh: async () => seen, go: (u, r) => went.push([u, r]), wake: (x) => woke.push(x.name), waking: () => null, wakeNote: () => '', stopWake: () => {} } });
     out.push(phone.el.querySelectorAll('.ph-app').some((a) => a.dataset.app === 'servers'));
     phone.open(); phone.show('servers');
     await new Promise((r) => setTimeout(r, 0));
@@ -120,7 +121,32 @@ export const tests = {
     out.push(sum?.dataset.summary === '2/3/3');                                       // 2 of 3 up, 3 playing
     const sw = phone.el.querySelectorAll('.pk-btn').map((b) => b.dataset.label || '');
     out.push(sw.includes('switch to oracle') && !sw.includes('switch to main') && !sw.includes('switch to render'));
+    phone.el.querySelectorAll('.pk-btn').find((b) => b.dataset.label === 'wake render and join')?.click();
+    out.push(woke.join() === 'RENDER');                                                  // asleep: a wake button, nowhere else
+    out.push(!sw.some((l) => /^wake (main|oracle)/.test(l)));
     phone.dispose();
+    return { ok: out.every(Boolean), out };
+  },
+
+  // the wake button's logic: one request starts it, then it is timed until it answers (asleep twice, then up); a server
+  // on another build is reported, not joined; stop() ends the wait
+  async wakeWait() {
+    const out = [];
+    let t = 0, calls = 0;
+    const now = () => t, sleep = async (ms) => { t += ms; };
+    const S = { name: 'RENDER', url: 'https://r.test', wake: true };
+    const f = async () => { calls++; if (calls <= 3) throw new Error('asleep'); return { ok: true, json: async () => ({ ws: '/ws', build: 'b1' }) }; };
+    const r = await wakeAndWait(S, { fetch: f, now, sleep, build: 'b1', everyMs: 4000 });
+    out.push(!!r && r.info.build === 'b1' && !r.wrongBuild && calls === 4 && t === 8000);
+    t = 0;
+    const other = await wakeAndWait(S, { fetch: async () => ({ ok: true, json: async () => ({ ws: '/ws', build: 'OLD' }) }), now, sleep, build: 'b1' });
+    out.push(!!other && other.wrongBuild === true);
+    t = 0;
+    const never = await wakeAndWait(S, { fetch: async () => { throw new Error('asleep'); }, now, sleep, limitMs: 20000, everyMs: 4000 });
+    out.push(never === null && t >= 20000);
+    t = 0; let stop = false, n = 0;
+    const stopped = await wakeAndWait(S, { fetch: async () => { if (++n === 2) stop = true; throw new Error('asleep'); }, now, sleep, stopped: () => stop });
+    out.push(stopped === null && t <= 4000);
     return { ok: out.every(Boolean), out };
   },
 
@@ -140,7 +166,9 @@ export const tests = {
       { name: 'RENDER', url: 'https://r.test', up: false, wake: true, players: 0 },
     ];
     let asks = 0; const went = [];
-    const menu = createLocalMenu({ ...base, servers: { snapshot: () => seen, refresh: async () => { asks++; return seen; }, go: (u, r) => went.push([u, r]) } });
+    let waking = null; const woke = [];
+    const menu = createLocalMenu({ ...base, servers: { snapshot: () => seen, refresh: async () => { asks++; return seen; }, go: (u, r) => went.push([u, r]),
+      wake: (x) => { woke.push(x.name); waking = { name: x.name, url: x.url, secs: 3 }; }, waking: () => waking, wakeNote: () => '', stopWake: () => { waking = null; } } });
     menu.open();
     await new Promise((r) => setTimeout(r, 0));
     out.push(asks === 0);                                                                // (nobody is asked until someone looks)
@@ -153,8 +181,11 @@ export const tests = {
     out.push(went.length === 0 && menu.screen === 'servers');
     menu.key('ArrowDown'); menu.key('Enter');                                            // PC: up -> go
     out.push(went.length === 1 && went[0][0] === 'https://pc.test');
-    menu.key('ArrowDown'); menu.key('Enter');                                            // RENDER: asleep -> no go
-    out.push(went.length === 1);
+    menu.key('ArrowDown'); menu.key('Enter');                                            // RENDER: asleep -> wake it, no go yet
+    out.push(went.length === 1 && woke.join() === 'RENDER' && !!waking);
+    const cv2 = new SoftCanvas(320, 180).record(); menu.draw(cv2, 320, 180);
+    menu.key('Enter');                                                                   // Enter again: stop waking
+    out.push(waking === null && woke.length === 1);
     menu.key('Escape'); out.push(menu.screen === 'main');
     return { ok: out.every(Boolean), out };
   },

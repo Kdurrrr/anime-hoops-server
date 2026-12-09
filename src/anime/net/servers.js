@@ -79,6 +79,24 @@ export function wsUrlOf(server, loc) {
 }
 
 /** Wake every sleeping (wake: true) server: one GET each, answers ignored. Returns how many were poked. */
+/**
+ * Wake ONE sleeping server and wait for it (the "wake" button): one long-lived request starts it (free hosts take
+ * 30-60 s), then it is timed every `everyMs` until it answers, `limitMs` passes or `stopped()`. Resolves to the probe
+ * result when it is up (and on `build`, when one is given), else null; `{ ..., wrongBuild: true }` when it is up on
+ * another build (it can't be joined: say so rather than wait).
+ */
+export async function wakeAndWait(server, { fetch, now, sleep, build = null, limitMs = 120000, everyMs = 4000, stopped = () => false }) {
+  const t0 = now();
+  try { Promise.resolve(fetch(`${server.url}/__build`, { cache: 'no-store' })).catch(() => {}); } catch { /* (fine) */ }
+  while (!stopped() && now() - t0 < limitMs) {
+    const r = await probe(server, { fetch, now, timeoutMs: 8000 });
+    if (stopped()) return null;
+    if (r.info) return build && r.info.build !== build ? { ...r, wrongBuild: true } : r;
+    await sleep(everyMs);
+  }
+  return null;
+}
+
 export function wakeSleepers(list, { fetch }) {
   let n = 0;
   for (const s of list) {

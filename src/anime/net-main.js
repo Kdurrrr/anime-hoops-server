@@ -41,7 +41,7 @@ import { install as installPlayView } from './play/view/index.js';
 import { loadRoomAssets, createRoom, inputPolicy, encodeInput, STYLE_IDS, DT } from './net/room.js';
 import { createInputEncoder } from './net/input.js';
 import { createClient, memoryStorage } from './net/client.js';
-import { candidates, parseServers, probe, rank, wsUrlOf, wakeSleepers, presenceAll } from './net/servers.js';
+import { candidates, parseServers, probe, rank, wsUrlOf, wakeSleepers, wakeAndWait, presenceAll } from './net/servers.js';
 import { installNetUI } from './ui/net/index.js';
 import { Player } from '../rig.js';
 import { createPhone } from './ui/phone/index.js';
@@ -132,7 +132,7 @@ const menu = createLocalMenu({
   nearby: () => nearbyOffered,
   openNearby: () => nearby.open(),
   // go online from here: every game server, who plays there, Enter to go (never in the offline-by-design file)
-  servers: window.__ANIME_PORTABLE__ && !SERVER ? null : { snapshot: () => serversFacade.snapshot(), refresh: () => serversFacade.refresh(), go: (u, r) => serversFacade.go(u, r) },
+  servers: window.__ANIME_PORTABLE__ && !SERVER ? null : { snapshot: () => serversFacade.snapshot(), refresh: () => serversFacade.refresh(), go: (u, r) => serversFacade.go(u, r), wake: (s) => serversFacade.wake(s), waking: () => serversFacade.waking(), wakeNote: () => serversFacade.wakeNote(), stopWake: () => serversFacade.stopWake() },
 });
 // the key labels the ability bar shows for a local player (the game's own C V B / G / T online)
 const barKeys = (layout, i) => { const m = binds[layout]?.[i]; return m ? { a1: keyLabel(m.a1[0]), a2: keyLabel(m.a2[0]), a3: keyLabel(m.a3[0]), awaken: keyLabel(m.awaken[0]), zone: keyLabel(m.zone[0]) } : null; };
@@ -836,7 +836,7 @@ const playerName = () => {
 // the page times them all and joins the best (the main one while its ping is fine); if the connection stays down a few
 // seconds it moves to the next; whenever a player can't stay on the main server the sleeping free hosts are woken.
 // With one server nothing here changes anything.
-const servers = { list: [], ranked: [], current: null, seen: null, seenAt: 0 };
+const servers = { list: [], ranked: [], current: null, seen: null, seenAt: 0, waking: null, wakeNote: '' };
 const pageFetch = (u, o) => window.fetch(u, o);
 async function fetchServers(base = '') {
   let listed = [];
@@ -891,6 +891,22 @@ const serversFacade = {
     servers.seenAt = performance.now();
     return servers.seen;
   },
+  // the "wake" button: wake that sleeping server, count the seconds, and join it the moment it is up
+  wake: (s) => {
+    if (!s || servers.waking) return;
+    const w = { name: s.name, url: s.url, since: performance.now(), stop: false };
+    servers.waking = w; servers.wakeNote = '';
+    wakeAndWait(s, { fetch: pageFetch, now: () => performance.now(), sleep: (ms) => new Promise((r) => setTimeout(r, ms)), build: client ? servers.current?.info?.build || null : null, stopped: () => w.stop })
+      .then((r) => {
+        if (w.stop || servers.waking !== w) return;
+        servers.waking = null; servers.seenAt = 0;
+        if (r && r.info && !r.wrongBuild) { ui?.notify?.(`${s.name} IS UP - JOINING`, 'info'); serversFacade.go(s.url, null); return; }
+        servers.wakeNote = r && r.wrongBuild ? `${s.name} IS ON ANOTHER VERSION` : `${s.name} DID NOT WAKE UP - TRY AGAIN`;
+      }, () => { if (servers.waking === w) { servers.waking = null; servers.wakeNote = `${s.name} DID NOT WAKE UP - TRY AGAIN`; } });
+  },
+  waking: () => (servers.waking ? { name: servers.waking.name, url: servers.waking.url, secs: Math.floor((performance.now() - servers.waking.since) / 1000) } : null),
+  wakeNote: () => servers.wakeNote,
+  stopWake: () => { if (servers.waking) servers.waking.stop = true; servers.waking = null; },
   go: (url, room) => {
     const q = new URLSearchParams(location.search);
     q.set('server', url || ''); if (room) q.set('room', room); else q.delete('room');

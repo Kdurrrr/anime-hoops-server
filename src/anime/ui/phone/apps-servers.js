@@ -28,6 +28,13 @@ export function serversApp(ctx) {
       head.dataset.server = s.name; head.dataset.state = s.up ? 'up' : s.wake ? 'asleep' : 'down';   // (for tests: the text is pixels)
       parts.push(head);
       const rows = [info('players', () => state, s.up ? TXT.green : TXT.faint)];
+      if (!s.up && s.wake && S.wake) {                    // asleep: a button wakes it, and you join it when it is up
+        const w = S.waking?.();
+        if (w && w.url === s.url) {
+          rows.push(info('waking', () => { const x = S.waking?.(); return x ? `${x.secs} s - you join when it is up` : 'up - joining'; }, TXT.gold));
+          rows.push(btn('stop waking', () => { S.stopWake(); paint(); }));
+        } else if (!w) rows.push(btn(`wake ${s.name.toLowerCase()} and join`, () => { S.wake(s); paint(); }, { pal: TXT.gold }));
+      }
       if (s.up) {
         const people = s.plazas.flatMap((p) => p.members || []);
         if (people.length) { const n = note(nameList(people), TXT.white); n.dataset.people = people.join(','); rows.push(n); }
@@ -39,6 +46,7 @@ export function serversApp(ctx) {
       }
       parts.push(group(...rows));
     }
+    const wn = S.wakeNote?.(); if (wn) parts.push(note(wn.toLowerCase(), TXT.red));
     parts.push(note('rooms are per server: going reloads the page onto that server', TXT.faint));
     box.replaceChildren(...parts);
   };
