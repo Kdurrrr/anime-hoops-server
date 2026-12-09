@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Anime Court</title>
+  <!-- the anime game (src/anime/net-main.js, multiplayer; src/anime/main.js behind ?play): its own page; the street game is index.html -->
+  <style>
+    html, body { margin: 0; height: 100%; background: #0e0c18; overflow: hidden; }
+    body { font: 12px/1.45 ui-monospace, Consolas, monospace; color: #fff7e6; }
+    #game { image-rendering: pixelated; image-rendering: crisp-edges; display: block; position: fixed; left: 0; top: 0; }
+    #err { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); max-width: 80vw; padding: 8px 12px; background: #2a0d14f0; border: 2px solid #ff5d73; border-radius: 4px; color: #ffd6dc; white-space: pre-wrap; display: none; z-index: 10; }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="err"></div>
+  <script>
+    // dev: any script error shows here (instead of a silent blank screen); repeats are counted
+    (function () {
+      const box = document.getElementById('err'), seen = new Map(), NL = String.fromCharCode(10);
+      window.__reportError = function (e, where) {
+        const msg = String((e && (e.stack || e.message)) || e), key = msg.split(NL)[0];
+        seen.set(key, (seen.get(key) || 0) + 1);
+        if (seen.get(key) === 1) console.error('[' + (where || 'error') + ']', e);
+        box.style.display = 'block';
+        box.textContent = [...seen].map(([k, n]) => (n > 1 ? '(' + n + 'x) ' : '') + k).join(NL) + NL + msg.split(NL).slice(1, 4).join(NL);
+      };
+      window.addEventListener('error', (ev) => window.__reportError(ev.error || ev.message, 'error'));
+      window.addEventListener('unhandledrejection', (ev) => window.__reportError(ev.reason, 'promise'));
+    })();
+  </script>
+  <script type="module">
+    // multiplayer by default (src/anime/net-main.js: the game server's rooms, or a local room with no server);
+    // the single-player page and its labs (src/anime/main.js) stay behind ?play, ?lab and ?solo
+    const q = new URLSearchParams(location.search);
+    const solo = q.has('play') || q.has('lab') || q.has('solo') || [...q.keys()].some((k) => k.endsWith('lab'));
+    import(solo ? './src/anime/main.js' : './src/anime/net-main.js').catch((e) => window.__reportError(e, 'load'));
+  </script>
+</body>
+</html>

@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Beach Court</title>
+  <style>
+    :root { --bg: #12202a; --ink: #fff7e6; --dim: #9fc3c9; --accent: #ff7aa2; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
+    body { font: 12px/1.45 ui-monospace, Consolas, monospace; color: var(--ink); }
+    /* the game fills the window (main.js resize: whole pixels, as wide as the window); the test gate's fixed view is centred */
+    #game { image-rendering: pixelated; image-rendering: crisp-edges; display: block; position: fixed; left: 0; top: 0; }
+    #game.fixed-view { left: 50%; top: 50%; transform: translate(-50%, -50%); box-shadow: 0 10px 40px #0008; }
+    #hud { position: fixed; left: 12px; top: 12px; padding: 8px 10px; z-index: 6; transition: opacity .2s; background: #0b151cd0; border: 2px solid #2d4a55; border-radius: 4px; max-width: 290px; }
+    #hud b { color: var(--accent); }
+    #hud .k { display: inline-block; min-width: 46px; color: var(--dim); }
+    #err { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); max-width: 80vw; padding: 8px 12px; background: #2a0d14f0; border: 2px solid #ff5d73; border-radius: 4px; color: #ffd6dc; white-space: pre-wrap; display: none; z-index: 10; }
+    /* ---------------------------------------------------------------- call-outs (src/render/callout-fx.js, pixel font: src/render/pixelfont.js) */
+    /* every letter, chip, tag and badge is a pixel-art image on the court's own grid (--gpx = one court pixel, --bpx = one banner-letter pixel) */
+    #co-layer { position: fixed; left: 0; top: 0; pointer-events: none; overflow: hidden; z-index: 5; font-size: var(--fs, 34px); --gpx: 2px; }
+    #co-layer canvas.px { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+    #co-flash { position: absolute; inset: 0; opacity: 0; }
+    #co-flash.on { animation: co-flash .4s steps(4) forwards; }
+    #co-flash.side-you { background: #fff3b066; } #co-flash.side-ai { background: #c9e6ff66; }
+    @keyframes co-flash { 0% { opacity: 1; } 100% { opacity: 0; } }
+    #co-banner { position: absolute; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; white-space: nowrap; --bpx: 6px; }
+    #co-banner .co-word { position: relative; display: flex; align-items: flex-end; animation: co-fly .45s cubic-bezier(.2, 1.35, .4, 1) both; }
+    @keyframes co-fly { 0% { transform: translate(var(--fx), var(--fy)) scale(.2); opacity: 0; } 25% { opacity: 1; } 100% { transform: none; opacity: 1; } }
+    .co-bump { animation: co-bump .28s steps(4) !important; }
+    @keyframes co-bump { 40% { transform: scale(1.15); } }
+    .co-l { display: block; animation: co-in-pop .45s cubic-bezier(.2, 1.7, .4, 1) both; animation-delay: calc(var(--i) * 32ms + .12s); }
+    .co-l b { display: block; }
+    .co-sub { margin-top: calc(var(--bpx) * 1); animation: co-sub .4s .35s both; }
+    @keyframes co-sub { from { opacity: 0; transform: translateY(calc(var(--gpx) * -6)); } to { opacity: 1; transform: none; } }
+    .co-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--gpx) * 2); margin-top: calc(var(--gpx) * 2); }
+    .co-chip { display: block; padding: var(--gpx) calc(var(--gpx) * 2); background: #0b151c; border: var(--gpx) solid #ffb627; box-shadow: var(--gpx) var(--gpx) 0 #000; animation: co-chip .32s cubic-bezier(.2, 1.8, .4, 1) both; }
+    .side-ai .co-chip { border-color: #7fb2ff; }
+    @keyframes co-chip { from { transform: scale(0); opacity: 0; } to { transform: none; opacity: 1; } }
+    .co-chain { position: absolute; right: calc(var(--bpx) * -8); top: calc(var(--bpx) * -4); padding: var(--gpx); background: #e02f2f; box-shadow: var(--gpx) var(--gpx) 0 #1b0f0a; transform: rotate(12deg); animation: co-chain .5s .4s cubic-bezier(.2, 2, .4, 1) both; }
+    .side-ai .co-chain { background: #2f6fe0; }
+    @keyframes co-chain { from { transform: rotate(12deg) scale(0); } to { transform: rotate(12deg) scale(1); } }
+    /* the way out */
+    #co-banner.co-out .co-word { animation: co-out .4s ease-in forwards; }
+    #co-banner.co-out .co-sub, #co-banner.co-out .co-chips { animation: co-fade .3s steps(3) forwards; }
+    @keyframes co-out { to { transform: translateY(-.5em) scale(1.25); opacity: 0; } }
+    @keyframes co-fade { to { opacity: 0; } }
+    /* letters coming in */
+    @keyframes co-in-pop { 0% { transform: translateY(-.5em) scale(0); opacity: 0; } 70% { transform: scale(1.3); opacity: 1; } 100% { transform: none; opacity: 1; } }
+    @keyframes co-in-slam { 0% { transform: translateY(-2.4em) scale(1.6); opacity: 0; } 55% { transform: translateY(0) scale(1.35, .55); opacity: 1; } 75% { transform: scale(.9, 1.15); } 100% { transform: none; opacity: 1; } }
+    @keyframes co-in-rise { 0% { transform: translateY(1.4em); opacity: 0; } 100% { transform: none; opacity: 1; } }
+    @keyframes co-in-spin { 0% { transform: rotate(-540deg) scale(0); opacity: 0; } 100% { transform: none; opacity: 1; } }
+    @keyframes co-in-zip { 0% { transform: translateX(6em) skewX(-30deg); opacity: 0; } 70% { transform: translateX(-.15em) skewX(12deg); opacity: 1; } 100% { transform: none; opacity: 1; } }
+    @keyframes co-in-left { 0% { transform: translateX(-4em); opacity: 0; } 80% { transform: translateX(.1em); opacity: 1; } 100% { transform: none; opacity: 1; } }
+    @keyframes co-in-right { 0% { transform: translateX(4em); opacity: 0; } 80% { transform: translateX(-.1em); opacity: 1; } 100% { transform: none; opacity: 1; } }
+    @keyframes co-in-ice { 0% { transform: scale(1.8); opacity: 0; } 100% { transform: none; opacity: 1; } }
+    /* letters that keep moving (on the inner <b>: individual transform properties, so they add to the entrance) */
+    @keyframes co-wave { from { translate: 0 calc(var(--bpx) * -1); } to { translate: 0 var(--bpx); } }
+    @keyframes co-bob { from { translate: 0 0; } to { translate: 0 calc(var(--bpx) * -1); } }
+    @keyframes co-jelly { from { rotate: -9deg; } to { rotate: 9deg; } }
+    @keyframes co-shiver { 0%, 100% { translate: 0 0; } 25% { translate: calc(var(--gpx) * -1) 0; } 75% { translate: var(--gpx) 0; } }
+    @keyframes co-jitter { 0%, 100% { translate: 0 0; } 25% { translate: var(--bpx) calc(var(--bpx) * -1); } 50% { translate: calc(var(--bpx) * -1) var(--bpx); } 75% { translate: var(--bpx) var(--bpx); } }
+    @keyframes co-stretch { from { scale: 1 1; } to { scale: 1.25 .85; } }
+    @keyframes co-flicker { 0%, 100% { filter: brightness(1); translate: 0 0; } 33% { filter: brightness(1.25) saturate(1.3); translate: 0 calc(var(--gpx) * -1); } 66% { filter: brightness(.85); translate: 0 0; } }
+    @keyframes co-glow { from { filter: brightness(1); } to { filter: brightness(1.35); } }
+    @keyframes co-hop { 0%, 100% { translate: 0 0; } 50% { translate: 0 calc(var(--bpx) * -3); } }
+    .co-stretch b { animation: co-stretch .32s steps(3) infinite alternate, co-wave .45s steps(3) infinite alternate; animation-delay: calc(var(--i) * 60ms); }
+    /* the styles (the colours are in the letter images: render/pixelfont.js PAL) */
+    .co-slam .co-l { animation-name: co-in-slam; animation-duration: .5s; animation-timing-function: ease-out; animation-delay: calc(var(--i) * 45ms + .1s); }
+    .co-splash .co-l b { animation: co-wave .55s steps(3) infinite alternate; animation-delay: calc(var(--i) * 70ms); }
+    .co-splash .co-l { animation-name: co-in-rise; }
+    .co-fire .co-l b { animation: co-flicker .35s steps(3) infinite; animation-delay: calc(var(--i) * 40ms); }
+    .co-fire .co-l { animation-name: co-in-rise; }
+    .co-ice .co-l b { animation: co-shiver .12s steps(2) infinite; }
+    .co-ice .co-l { animation-name: co-in-ice; animation-duration: .55s; }
+    .co-shake .co-word { animation: co-fly .45s cubic-bezier(.2, 1.35, .4, 1) both, co-jitter .07s steps(2) .5s 10; }
+    .co-shake .co-l { animation-name: co-in-slam; }
+    .co-topple .co-l b { animation: co-topple 1s steps(6) forwards; animation-delay: calc(.75s + var(--i) * 50ms); transform-origin: 50% 100%; }
+    @keyframes co-topple { 0% { rotate: 0deg; } 60% { rotate: calc(var(--r) * 25deg + 20deg); } 75% { rotate: calc(var(--r) * 18deg + 14deg); } 100% { rotate: calc(var(--r) * 22deg + 18deg); translate: 0 var(--bpx); } }
+    .co-droop .co-l b { animation: co-sag 1.1s steps(5) forwards; animation-delay: calc(.6s + var(--i) * 40ms); }
+    @keyframes co-sag { to { translate: 0 calc(var(--bpx) * 3); rotate: calc(var(--r) * 14deg); } }
+    .co-droop.co-out .co-l b, .co-topple.co-out .co-l b { animation: co-fall .55s ease-in forwards; animation-delay: calc(var(--i) * 25ms); }
+    .co-droop.co-out .co-word, .co-topple.co-out .co-word { animation: none; }
+    @keyframes co-fall { to { translate: 0 3em; rotate: calc(var(--r) * 90deg); opacity: 0; } }
+    .co-lock .co-l:nth-child(odd) { animation-name: co-in-left; } .co-lock .co-l:nth-child(even) { animation-name: co-in-right; }
+    .co-lock .co-l { animation-duration: .4s; animation-delay: .1s; }
+    .co-lock .co-word::before, .co-lock .co-word::after { content: ''; position: absolute; top: 45%; width: calc(var(--bpx) * 6); height: calc(var(--bpx) * 2); background: #f4f6f9; box-shadow: inset 0 calc(var(--bpx) * -1) 0 #9aa8bb, var(--bpx) var(--bpx) 0 #1b0f0a; animation: co-bar .4s .45s steps(3) both; }
+    .co-lock .co-word::before { right: 100%; margin-right: calc(var(--bpx) * 2); } .co-lock .co-word::after { left: 100%; margin-left: calc(var(--bpx) * 2); }
+    @keyframes co-bar { from { transform: scaleX(0); } to { transform: none; } }
+    .co-lock.co-out .co-word { animation: co-squeeze .35s steps(4) forwards; }
+    @keyframes co-squeeze { to { transform: scaleX(0); opacity: 0; } }
+    .co-stamp .co-word { padding: var(--bpx) calc(var(--bpx) * 2); border: var(--bpx) solid #e02f2f; box-shadow: var(--bpx) var(--bpx) 0 #1b0f0a, inset var(--bpx) var(--bpx) 0 #1b0f0a; animation: co-stamp .38s cubic-bezier(.3, 1.5, .5, 1) both; }
+    .co-stamp .co-l { animation: none; }
+    @keyframes co-stamp { 0% { transform: scale(3.2) rotate(-24deg); opacity: 0; } 100% { transform: rotate(-6deg); opacity: 1; } }
+    .co-stamp.co-out .co-word { animation: co-out .4s ease-in forwards; }
+    .co-spin .co-l { animation-name: co-in-spin; animation-duration: .6s; animation-timing-function: cubic-bezier(.2, 1.2, .4, 1); animation-delay: calc(var(--i) * 40ms + .1s); }
+    .co-green .co-l b { animation: co-glow .4s steps(2) infinite alternate; }
+    .co-green .co-l { animation-name: co-in-rise; animation-duration: .35s; }
+    /* the release meter under GREEN: a pixel bar, red / yellow / a green sweet spot in the middle */
+    .co-green .co-word::after { content: ''; position: absolute; left: 0; right: 0; bottom: calc(var(--bpx) * -3); height: calc(var(--bpx) * 2);
+      background: linear-gradient(90deg, #e02f2f 0 30%, #ffb000 30% 44%, #22e05a 44% 56%, #ffb000 56% 70%, #e02f2f 70%); box-shadow: 0 0 0 var(--gpx) #1b0f0a, var(--bpx) var(--bpx) 0 #1b0f0a; transform-origin: left; animation: co-meter .35s .2s steps(8) both; }
+    @keyframes co-meter { from { transform: scaleX(0); } to { transform: none; } }
+    .co-green .co-sub { margin-top: calc(var(--bpx) * 4); }
+    .co-zip .co-l { animation-name: co-in-zip; animation-duration: .35s; animation-delay: calc(var(--i) * 22ms + .05s); }
+    .co-zip.co-out .co-word { animation: co-zipout .3s ease-in forwards; }
+    @keyframes co-zipout { to { transform: translateX(-8em) skewX(30deg); opacity: 0; } }
+    .co-rise .co-l { animation-name: co-in-rise; animation-duration: .6s; animation-timing-function: cubic-bezier(.2, .9, .3, 1); }
+    .co-rise .co-l b { animation: co-bob .6s steps(2) infinite alternate; animation-delay: calc(var(--i) * 80ms); }
+    .co-wobble .co-l b { animation: co-jelly .22s steps(2) infinite alternate; animation-delay: calc(var(--i) * -70ms); }
+    .co-confetti .co-l b { animation: co-hop .5s steps(4) infinite; animation-delay: calc(var(--i) * 60ms); }
+    .co-confetti .co-l { animation-name: co-in-slam; }
+    /* particles: square pixels on the court grid, no blur */
+    .pt { position: absolute; display: block; width: calc(var(--gpx) * 2); height: calc(var(--gpx) * 2); animation: co-pt var(--d) cubic-bezier(.15, .6, .4, 1) forwards; }
+    @keyframes co-pt { from { transform: translate(-50%, -50%); opacity: 1; } 80% { opacity: 1; } to { transform: translate(calc(var(--dx) - 50%), calc(var(--dy) - 50%)); opacity: 0; } }
+    .pt-drop { background: #2fb8ff; box-shadow: 0 calc(var(--gpx) * -1) 0 #c8f6ff; height: calc(var(--gpx) * 3); }
+    .pt-ember { background: #ffb000; box-shadow: 0 var(--gpx) 0 #ff5a1f; }
+    .pt-ice { background: #ffffff; box-shadow: var(--gpx) 0 0 #9be7ff, calc(var(--gpx) * -1) 0 0 #9be7ff, 0 var(--gpx) 0 #9be7ff, 0 calc(var(--gpx) * -1) 0 #9be7ff; }
+    .pt-conf { background: var(--c); height: calc(var(--gpx) * 3); }
+    .pt-dust { background: #9a9a9a; width: calc(var(--gpx) * 3); height: calc(var(--gpx) * 3); }
+    .pt-green { background: #22e05a; box-shadow: 0 0 0 var(--gpx) #b6ffc8; }
+    .pt-spark { background: #fff1a8; width: var(--gpx); height: calc(var(--gpx) * 4); }
+    /* tags over an athlete, badges */
+    .co-tag { position: absolute; left: 0; top: 0; animation: co-tagpop .35s cubic-bezier(.2, 1.9, .4, 1) both; }
+    @keyframes co-tagpop { from { scale: 0; } to { scale: 1; } }
+    .co-badge { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: var(--gpx); padding: var(--gpx); background: #0b151cc0; }
+    .co-badge.hot { box-shadow: 0 0 0 var(--gpx) #ff5a1f; } .co-badge.cold { box-shadow: 0 0 0 var(--gpx) #9be7ff; }
+    .co-badge-pop { animation: co-tagpop .4s cubic-bezier(.2, 2, .4, 1); }
+    /* ---------------------------------------------------------------- talk bubbles (src/render/talk-fx.js) */
+    #tk-layer { position: absolute; inset: 0; }
+    .tk { position: absolute; left: 0; top: 0; display: flex; align-items: flex-end; gap: var(--gpx); }
+    .tk:not(.tk-right) { flex-direction: row-reverse; }
+    .tk-emo { animation: tk-pop .35s cubic-bezier(.2, 2, .4, 1) both; }
+    .tk-bub:not(:empty) { animation: tk-in .18s steps(3) both; }
+    @keyframes tk-pop { from { scale: 0; } 60% { scale: 1.3; } to { scale: 1; } }
+    @keyframes tk-in { from { scale: .6; opacity: 0; } to { scale: 1; opacity: 1; } }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <!-- the key hint (src/ui/menu.js draws it in pixels): the controls and every setting live in the menu (Esc) -->
+  <div id="hud"><b>BEACH COURT</b> &middot; <span class="k">Esc</span>menu &middot; <span class="k">=</span>dev</div>
+  <div id="err"></div>
+  <script>
+    // dev: any script error shows here (instead of a silent blank screen); repeats are counted
+    (function () {
+      const box = document.getElementById('err'), seen = new Map(), NL = String.fromCharCode(10);
+      window.__reportError = function (e, where) {
+        const msg = String((e && (e.stack || e.message)) || e), key = msg.split(NL)[0];
+        seen.set(key, (seen.get(key) || 0) + 1);
+        if (seen.get(key) === 1) console.error('[' + (where || 'error') + ']', e);
+        box.style.display = 'block';
+        box.textContent = [...seen].map(([k, n]) => (n > 1 ? '(' + n + 'x) ' : '') + k).join(NL) + NL + msg.split(NL).slice(1, 4).join(NL);
+      };
+      window.addEventListener('error', (ev) => window.__reportError(ev.error || ev.message, 'error'));
+      window.addEventListener('unhandledrejection', (ev) => window.__reportError(ev.reason, 'promise'));
+    })();
+  </script>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

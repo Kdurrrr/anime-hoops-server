@@ -1,0 +1,21 @@
+{
+  "id": "def-long-slow-react",
+  "name": "TEST D: long arms, slow reactions",
+  "notes": "Temporary dev configuration (provisional numbers). Long reach covers mistakes, but reads plays late.",
+  "attrs": {
+    "heightIn": 79,
+    "weightLb": 205,
+    "wingspanIn": 89,
+    "lateral": 55,
+    "agility": 52,
+    "reactionMs": 330,
+    "anticipation": 32,
+    "defIQ": 45,
+    "onBallD": 55,
+    "discipline": 55,
+    "steal": 55,
+    "block": 66,
+    "contest": 62,
+    "interiorD": 55
+  }
+}

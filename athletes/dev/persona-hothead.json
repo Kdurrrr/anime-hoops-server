@@ -1,0 +1,12 @@
+{
+  "id": "persona-hothead",
+  "name": "TEST P: hothead",
+  "notes": "Temporary dev configuration (provisional). Average abilities; low composure and a short fuse: gets embarrassed, gets frustrated, forces it, reaches.",
+  "attrs": {
+    "ego": 0.3,
+    "expressive": 0.7,
+    "temper": 0.95,
+    "selfBelief": -0.2,
+    "composure": 30
+  }
+}

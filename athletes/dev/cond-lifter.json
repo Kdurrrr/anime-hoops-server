@@ -1,0 +1,8 @@
+{
+  "id": "cond-lifter",
+  "name": "TEST COND: weightlifter",
+  "notes": "Tremendous strength, an ordinary engine, a heavy body.",
+  "attrs": {
+    "background": "strength"
+  }
+}

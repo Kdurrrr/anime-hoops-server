@@ -1,0 +1,25 @@
+{
+  "id": "cond-soccer",
+  "name": "TEST COND: pro soccer player, no basketball",
+  "notes": "Big engine and repeat sprints; can't shoot, can't dribble, doesn't know the game.",
+  "attrs": {
+    "background": "soccer",
+    "ballHandle": 25,
+    "dribbleSpeed": 30,
+    "dribbleAccuracy": 25,
+    "weakHand": 35,
+    "shotClose": 25,
+    "shotMid": 20,
+    "shotThree": 15,
+    "layup": 30,
+    "offIQ": 20,
+    "defIQ": 30,
+    "onBallD": 35,
+    "dunk": 20,
+    "highSpeedHandling": 20,
+    "transfer": 25,
+    "protection": 30,
+    "ballRecovery": 30,
+    "combo": 20
+  }
+}

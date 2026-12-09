@@ -1,0 +1,31 @@
+{
+  "id": "def-weak-technical",
+  "name": "TEST D: unathletic, technically sound",
+  "notes": "Temporary dev configuration (provisional numbers). Below-average athlete with excellent technique, positioning and discipline.",
+  "attrs": {
+    "heightIn": 75,
+    "weightLb": 195,
+    "speed": 42,
+    "accel": 42,
+    "decel": 45,
+    "lateral": 42,
+    "agility": 45,
+    "footSpeed": 44,
+    "explosiveness": 40,
+    "vertical": 40,
+    "strength": 50,
+    "reactionMs": 230,
+    "anticipation": 86,
+    "onBallD": 88,
+    "defIQ": 90,
+    "discipline": 92,
+    "steal": 68,
+    "block": 45,
+    "contest": 84,
+    "interiorD": 60,
+    "hustle": 75,
+    "rebound": 60,
+    "boxOut": 78,
+    "defPressure": -0.3
+  }
+}

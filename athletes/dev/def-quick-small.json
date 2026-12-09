@@ -1,0 +1,33 @@
+{
+  "id": "def-quick-small",
+  "name": "TEST D: quick, small on-ball pest",
+  "notes": "Temporary dev configuration (provisional numbers). Small, very quick, great hands; can not contest size or block.",
+  "attrs": {
+    "heightIn": 70,
+    "weightLb": 165,
+    "wingspanIn": 72,
+    "speed": 86,
+    "accel": 90,
+    "decel": 82,
+    "lateral": 92,
+    "agility": 88,
+    "footSpeed": 90,
+    "explosiveness": 82,
+    "strength": 38,
+    "vertical": 62,
+    "reactionMs": 160,
+    "anticipation": 78,
+    "onBallD": 84,
+    "defIQ": 72,
+    "discipline": 66,
+    "steal": 84,
+    "block": 22,
+    "contest": 58,
+    "interiorD": 25,
+    "hustle": 85,
+    "rebound": 30,
+    "boxOut": 30,
+    "defPressure": 0.7,
+    "defStance": 0.6
+  }
+}

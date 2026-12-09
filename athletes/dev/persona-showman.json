@@ -1,0 +1,14 @@
+{
+  "id": "persona-showman",
+  "name": "TEST P: showman (plays to embarrass)",
+  "notes": "Temporary dev configuration (provisional). Average abilities; only the personality differs: arrogant, flashy, expressive, takes things personally. Personality changes what is tried, never how well.",
+  "attrs": {
+    "ego": 0.85,
+    "flair": 0.8,
+    "expressive": 0.9,
+    "temper": 0.6,
+    "selfBelief": 0.5,
+    "dunkFlash": 0.6,
+    "risk": 0.4
+  }
+}

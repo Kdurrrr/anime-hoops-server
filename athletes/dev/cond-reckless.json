@@ -1,0 +1,13 @@
+{
+  "id": "cond-reckless",
+  "name": "TEST COND: reckless energy waster",
+  "notes": "Same body as the smart one; sprints everywhere, never saves anything.",
+  "attrs": {
+    "energyIQ": 15,
+    "pacing": 12,
+    "bodyAwareness": 30,
+    "experience": 30,
+    "reckless": 0.95,
+    "motor": 0.9
+  }
+}

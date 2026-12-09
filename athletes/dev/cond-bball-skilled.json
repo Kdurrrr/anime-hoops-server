@@ -1,0 +1,14 @@
+{
+  "id": "cond-bball-skilled",
+  "name": "TEST COND: skilled basketball player, average engine",
+  "notes": "Every basketball skill high; conditioning a little below NBA average.",
+  "attrs": {
+    "background": "nba",
+    "cardio": 55,
+    "ballHandle": 80,
+    "shotThree": 80,
+    "shotMid": 80,
+    "layup": 80,
+    "offIQ": 80
+  }
+}

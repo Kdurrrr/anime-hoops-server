@@ -1,0 +1,11 @@
+{
+  "id": "cond-untrained",
+  "name": "TEST COND: untrained person",
+  "notes": "Gets tired quickly, recovers slowly, moves inefficiently.",
+  "attrs": {
+    "background": "untrained",
+    "ballHandle": 30,
+    "shotMid": 30,
+    "layup": 35
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "id": "power-dunker",
+  "name": "TEST: two-foot power dunker",
+  "notes": "Temporary dev configuration. Big, strong, jumps off two, dunks everything with two hands and hangs on it.",
+  "attrs": {
+    "heightIn": 81,
+    "weightLb": 260,
+    "wingspanIn": 87,
+    "handSpanIn": 10,
+    "strength": 94,
+    "vertical": 80,
+    "explosiveness": 84,
+    "speed": 62,
+    "accel": 60,
+    "agility": 50,
+    "dunk": 88,
+    "dunkTomahawk": 70,
+    "dunkWindmill": 35,
+    "dunkRotate": 30,
+    "dunkBetweenLegs": 20,
+    "dunkBehindBack": 25,
+    "dunkTendency": 1,
+    "dunkPower": 1,
+    "dunkFlash": -0.4,
+    "dunkHands": 0.9,
+    "rimHang": 0.8,
+    "takeoffPref": -0.9,
+    "risk": -0.2,
+    "layup": 70
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "id": "cond-college",
+  "name": "TEST COND: Division I college player",
+  "notes": "Strong athlete, less experience with pacing than a pro.",
+  "attrs": {
+    "background": "college"
+  }
+}

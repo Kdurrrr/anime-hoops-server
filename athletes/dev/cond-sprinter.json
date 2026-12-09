@@ -1,0 +1,8 @@
+{
+  "id": "cond-sprinter",
+  "name": "TEST COND: sprinter",
+  "notes": "Top speed and acceleration; fades in sustained work.",
+  "attrs": {
+    "background": "sprinter"
+  }
+}

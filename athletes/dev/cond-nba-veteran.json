@@ -1,0 +1,19 @@
+{
+  "id": "cond-nba-veteran",
+  "name": "TEST COND: NBA veteran (smart, older engine)",
+  "notes": "Lower engine than he used to have, but paces himself and moves efficiently.",
+  "attrs": {
+    "background": "nba",
+    "age": 35,
+    "cardio": 50,
+    "repeatSprint": 48,
+    "recovery": 48,
+    "longRecovery": 45,
+    "efficiency": 76,
+    "energyIQ": 92,
+    "pacing": 88,
+    "experience": 95,
+    "bodyAwareness": 90,
+    "motor": 0.35
+  }
+}

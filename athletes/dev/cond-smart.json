@@ -1,0 +1,13 @@
+{
+  "id": "cond-smart",
+  "name": "TEST COND: intelligent energy manager",
+  "notes": "Same body as the reckless one; knows when effort pays.",
+  "attrs": {
+    "energyIQ": 90,
+    "pacing": 88,
+    "bodyAwareness": 85,
+    "experience": 80,
+    "reckless": 0.0,
+    "motor": 0.45
+  }
+}

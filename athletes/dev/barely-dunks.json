@@ -1,0 +1,18 @@
+{
+  "id": "barely-dunks",
+  "name": "TEST: 6'2\" who barely dunks",
+  "notes": "Temporary dev configuration. Can just get one down on a good run-up; never standing.",
+  "attrs": {
+    "heightIn": 74,
+    "weightLb": 185,
+    "vertical": 64,
+    "explosiveness": 62,
+    "speed": 70,
+    "accel": 68,
+    "dunk": 50,
+    "dunkTendency": 0.3,
+    "dunkFlash": -0.2,
+    "rimHang": 0.2,
+    "layup": 65
+  }
+}

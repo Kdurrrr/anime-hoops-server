@@ -1,0 +1,32 @@
+{
+  "id": "def-elite",
+  "name": "TEST D: elite defender",
+  "notes": "Temporary dev configuration (provisional numbers). Elite athlete and technician at both ends of defense.",
+  "attrs": {
+    "heightIn": 79,
+    "weightLb": 215,
+    "wingspanIn": 86,
+    "speed": 84,
+    "accel": 86,
+    "decel": 86,
+    "lateral": 94,
+    "agility": 90,
+    "footSpeed": 88,
+    "explosiveness": 86,
+    "strength": 80,
+    "balance": 88,
+    "vertical": 80,
+    "reactionMs": 150,
+    "anticipation": 92,
+    "onBallD": 95,
+    "defIQ": 94,
+    "discipline": 90,
+    "steal": 88,
+    "block": 82,
+    "contest": 92,
+    "interiorD": 80,
+    "hustle": 92,
+    "rebound": 80,
+    "boxOut": 84
+  }
+}

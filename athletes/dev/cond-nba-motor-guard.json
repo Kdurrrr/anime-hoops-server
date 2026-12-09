@@ -1,0 +1,18 @@
+{
+  "id": "cond-nba-motor-guard",
+  "name": "TEST COND: NBA high-motor defensive guard",
+  "notes": "Relentless activity backed by a big engine: chases everything.",
+  "attrs": {
+    "background": "nba",
+    "heightIn": 75,
+    "weightLb": 190,
+    "speed": 72,
+    "lateral": 75,
+    "cardio": 78,
+    "repeatSprint": 80,
+    "sprintEndurance": 70,
+    "motor": 0.95,
+    "onBallD": 78,
+    "hustle": 85
+  }
+}

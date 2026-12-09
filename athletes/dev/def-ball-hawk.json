@@ -1,0 +1,19 @@
+{
+  "id": "def-ball-hawk",
+  "name": "TEST D: aggressive ball hawk",
+  "notes": "Temporary dev configuration (provisional numbers). Quick hands, reads the dribble, constantly hunting steals; average discipline.",
+  "attrs": {
+    "lateral": 78,
+    "agility": 80,
+    "reactionMs": 160,
+    "anticipation": 86,
+    "onBallD": 66,
+    "defIQ": 70,
+    "discipline": 50,
+    "steal": 93,
+    "contest": 60,
+    "gamble": 0.85,
+    "defPressure": 0.85,
+    "dirty": 0
+  }
+}

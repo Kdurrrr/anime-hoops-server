@@ -1,0 +1,24 @@
+{
+  "id": "def-conservative-rim",
+  "name": "TEST D: conservative rim protector",
+  "notes": "Temporary dev configuration (provisional numbers). Tall, stays home, contests straight up, keeps blocks in play; never chases.",
+  "attrs": {
+    "heightIn": 84,
+    "weightLb": 245,
+    "wingspanIn": 90,
+    "lateral": 40,
+    "speed": 42,
+    "vertical": 58,
+    "reactionMs": 230,
+    "anticipation": 74,
+    "block": 86,
+    "interiorD": 86,
+    "contest": 84,
+    "discipline": 90,
+    "defIQ": 82,
+    "gamble": -0.7,
+    "blockStyle": -0.8,
+    "defPressure": -0.9,
+    "dirty": -0.6
+  }
+}

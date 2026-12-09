@@ -1,0 +1,15 @@
+{
+  "id": "cond-short-dunker",
+  "name": "TEST COND: 6'0\" guard who barely dunks",
+  "notes": "Needs nearly everything for an ordinary dunk.",
+  "attrs": {
+    "background": "nba",
+    "heightIn": 72,
+    "weightLb": 180,
+    "wingspanIn": 76,
+    "vertical": 86,
+    "explosiveness": 84,
+    "speed": 72,
+    "dunk": 60
+  }
+}

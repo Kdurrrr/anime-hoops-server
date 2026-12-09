@@ -1,0 +1,148 @@
+// NINJA HUD icons: 9x9 pixel art, '.' transparent. Palette: chakra orange, gold, white core, crimson, charcoal, blue.
+// Lines, smoke, swirls and tails only (no faces, no creatures, no fox, no logo-like marks).
+const PAL = { o: '#ff9c2e', g: '#ffd85a', w: '#fff8dc', r: '#c83132', k: '#24201f', b: '#7fc8ff', s: '#e8e4dc' };
+
+export const ICONS = {
+  // a row of five bars, the middle one bright: the copies in a line
+  cloneBlitz: { pal: PAL, px: [
+    '.........',
+    's.s.w.s.s',
+    's.s.w.s.s',
+    'o.o.w.o.o',
+    'o.o.w.o.o',
+    'o.o.g.o.o',
+    '.........',
+    'ooooooooo',
+    '.........',
+  ] },
+  // a blue swirl and an arrow back
+  ninjaStep: { pal: PAL, px: [
+    '...bbb...',
+    '..b...b..',
+    '.b..w..b.',
+    '.b.w.b.b.',
+    '.b..bb.b.',
+    '..b...b..',
+    '...bbb...',
+    'w........',
+    'wwwwwww..',
+  ] },
+  // a smoke vortex and a hand line knocking a dot away
+  shadowBlock: { pal: PAL, px: [
+    '......w.o',
+    '.....w.o.',
+    '.kkk.....',
+    'k.s.k....',
+    'k.ss.k...',
+    'k.s..k...',
+    '.k..k....',
+    '..kk.....',
+    '.........',
+  ] },
+  // an arc over a gap, a burst at the far end
+  shadowRelay: { pal: PAL, px: [
+    '...ooo...',
+    '..o...o..',
+    '.o.....b.',
+    '.o....bwb',
+    'o......b.',
+    'o........',
+    'w........',
+    '.........',
+    'ggggggggg',
+  ] },
+  ninjaFade: { pal: PAL, px: [
+    '.......w.',
+    '......w..',
+    '.....w...',
+    '..o.w....',
+    '.ooo.....',
+    'o.o......',
+    '..o......',
+    '.o.o.....',
+    'o...o....',
+  ] },
+  shadowLaunch: { pal: PAL, px: [
+    '..wwwww..',
+    '....w....',
+    '...ooo...',
+    '..o.o.o..',
+    '....o....',
+    '...o.o...',
+    '..o...o..',
+    '.b.....b.',
+    'bbb...bbb',
+  ] },
+  // speed lines behind a leaning bar
+  ninjaRun: { pal: PAL, px: [
+    '......oo.',
+    '.....oo..',
+    'gg..oo...',
+    '...oo....',
+    'gg.oo....',
+    '..oo.....',
+    'g.o.o....',
+    '..o..o...',
+    '.o....o..',
+  ] },
+  // a red slash across a ring
+  stealCutscene: { pal: PAL, px: [
+    '........r',
+    '..ooo..r.',
+    '.o...or..',
+    '.o...r...',
+    '.o..r..o.',
+    '.o.r...o.',
+    '..r.ooo..',
+    '.r.......',
+    'r........',
+  ] },
+  // three curved tails
+  tailDribble: { pal: PAL, px: [
+    'g..g..g..',
+    '.o..o..o.',
+    '.o..o..o.',
+    '..o..o.o.',
+    '..o..o.o.',
+    '...o.oo..',
+    '....ooo..',
+    '.....w...',
+    '.........',
+  ] },
+  // nine thin lines fanning from one point
+  nineTails: { pal: PAL, px: [
+    'o.o.g.o.o',
+    '.o.ogo.o.',
+    'o.oogoo.o',
+    '.ooogooo.',
+    '..ooooo..',
+    '...ooo...',
+    '....w....',
+    '.........',
+    'rrrrrrrrr',
+  ] },
+  // a dark sphere with an orange rim
+  tailBomb: { pal: PAL, px: [
+    '...ooo...',
+    '..okkko..',
+    '.okrrrko.',
+    '.okrwrko.',
+    '.okrrrko.',
+    '..okkko..',
+    '...ooo...',
+    '.........',
+    '.........',
+  ] },
+  // two matching bars side by side, one solid one pale: the zone's copy
+  clone: { pal: PAL, px: [
+    '.........',
+    '.oo...ss.',
+    '.oo...ss.',
+    '.oo...ss.',
+    '.oo...ss.',
+    '.oo...ss.',
+    '.........',
+    'ggggggggg',
+    '.........',
+  ] },
+};

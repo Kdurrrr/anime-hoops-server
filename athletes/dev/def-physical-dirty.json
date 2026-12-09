@@ -1,0 +1,22 @@
+{
+  "id": "def-physical-dirty",
+  "name": "TEST D: physical, plays on the edge",
+  "notes": "Temporary dev configuration (provisional numbers). Strong, puts a body and a hand on you, reaches through arms; low discipline.",
+  "attrs": {
+    "heightIn": 78,
+    "weightLb": 240,
+    "strength": 88,
+    "balance": 75,
+    "lateral": 58,
+    "onBallD": 64,
+    "interiorD": 70,
+    "defIQ": 60,
+    "discipline": 32,
+    "steal": 64,
+    "contest": 60,
+    "dirty": 0.85,
+    "physicality": 0.9,
+    "defPressure": 0.6,
+    "gamble": 0.3
+  }
+}

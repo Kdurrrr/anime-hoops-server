@@ -1,0 +1,22 @@
+{
+  "id": "def-lockdown",
+  "name": "TEST D: disciplined perimeter lockdown",
+  "notes": "Temporary dev configuration (provisional numbers). Elite on-ball technique and feet, rarely gambles, plays clean.",
+  "attrs": {
+    "lateral": 88,
+    "agility": 84,
+    "speed": 78,
+    "accel": 80,
+    "reactionMs": 170,
+    "anticipation": 82,
+    "onBallD": 92,
+    "defIQ": 88,
+    "discipline": 86,
+    "steal": 70,
+    "contest": 82,
+    "block": 50,
+    "gamble": -0.3,
+    "defPressure": 0.5,
+    "dirty": -0.7
+  }
+}

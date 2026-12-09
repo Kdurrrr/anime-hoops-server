@@ -1,0 +1,27 @@
+{
+  "id": "def-gambler",
+  "name": "TEST D: aggressive, undisciplined",
+  "notes": "Temporary dev configuration (provisional numbers). Athletic ball-hawk who reaches, bites on fakes and leaves the floor early.",
+  "attrs": {
+    "heightIn": 77,
+    "weightLb": 200,
+    "speed": 72,
+    "accel": 74,
+    "lateral": 70,
+    "agility": 70,
+    "explosiveness": 75,
+    "vertical": 72,
+    "reactionMs": 190,
+    "anticipation": 50,
+    "onBallD": 55,
+    "defIQ": 42,
+    "discipline": 18,
+    "steal": 74,
+    "block": 62,
+    "contest": 50,
+    "hustle": 80,
+    "gamble": 0.9,
+    "defPressure": 0.9,
+    "blockStyle": 0.9
+  }
+}

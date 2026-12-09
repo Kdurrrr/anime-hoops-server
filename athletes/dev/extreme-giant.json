@@ -1,0 +1,10 @@
+{
+  "id": "extreme-giant",
+  "name": "TEST EXTREME: giant (7'6\", 330 lb)",
+  "notes": "Edge case for proportions and mass.",
+  "attrs": {
+    "heightIn": 90,
+    "weightLb": 330,
+    "wingspanIn": 97
+  }
+}

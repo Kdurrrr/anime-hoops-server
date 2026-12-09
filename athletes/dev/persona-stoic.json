@@ -1,0 +1,15 @@
+{
+  "id": "persona-stoic",
+  "name": "TEST P: stoic professional",
+  "notes": "Temporary dev configuration (provisional). Average abilities; humble, efficient, unflappable: nothing shows, nothing gets to it.",
+  "attrs": {
+    "ego": -0.7,
+    "flair": 0,
+    "expressive": 0.08,
+    "temper": 0.05,
+    "selfBelief": 0.3,
+    "composure": 85,
+    "dunkFlash": -0.5,
+    "risk": -0.4
+  }
+}

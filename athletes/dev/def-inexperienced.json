@@ -1,0 +1,21 @@
+{
+  "id": "def-inexperienced",
+  "name": "TEST D: inexperienced defender",
+  "notes": "Temporary dev configuration (provisional numbers). Average body, no defensive training: stands upright, bites, reaches, late on everything.",
+  "attrs": {
+    "reactionMs": 290,
+    "anticipation": 28,
+    "onBallD": 26,
+    "defIQ": 24,
+    "discipline": 28,
+    "steal": 32,
+    "block": 30,
+    "contest": 26,
+    "interiorD": 30,
+    "hustle": 45,
+    "rebound": 35,
+    "boxOut": 20,
+    "defStance": -0.8,
+    "gamble": 0.3
+  }
+}

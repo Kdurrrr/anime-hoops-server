@@ -1,0 +1,17 @@
+{
+  "id": "cond-nba-big",
+  "name": "TEST COND: NBA physical center",
+  "notes": "7'0\", 260 lb: contact and mass make everything cost more; an ordinary engine.",
+  "attrs": {
+    "background": "nba",
+    "heightIn": 84,
+    "weightLb": 260,
+    "wingspanIn": 89,
+    "strength": 82,
+    "speed": 45,
+    "cardio": 52,
+    "sprintEndurance": 50,
+    "physicality": 0.7,
+    "interiorD": 75
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "id": "reluctant-dunker",
+  "name": "TEST: finisher who rarely dunks",
+  "notes": "Temporary dev configuration. Can dunk, but prefers finesse: lays it in unless it's a free dunk he's asked for.",
+  "attrs": {
+    "heightIn": 79,
+    "weightLb": 205,
+    "vertical": 74,
+    "explosiveness": 70,
+    "dunk": 62,
+    "dunkTendency": -0.8,
+    "dunkFlash": -0.8,
+    "dunkPower": -0.6,
+    "rimHang": -1,
+    "risk": -0.5,
+    "layup": 92,
+    "finishWeak": 85,
+    "fingerRoll": 90,
+    "scoop": 88,
+    "floater": 85,
+    "finishConsistency": 90
+  }
+}

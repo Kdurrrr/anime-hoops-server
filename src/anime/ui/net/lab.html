@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>net ui lab</title>
+<style>
+  body { margin: 0; background: #07060d; color: #c4bfe4; font: 12px monospace; display: flex; height: 100vh; }
+  #side { width: 210px; padding: 8px; overflow: auto; border-right: 1px solid #2a2646; }
+  #side button { display: block; width: 100%; margin: 0 0 3px; padding: 3px 5px; text-align: left; background: #191630; color: #c4bfe4; border: 1px solid #3a3658; font: inherit; cursor: pointer; }
+  #side button.on { border-color: #ffb627; color: #fff1a8; }
+  #stage { flex: 1; display: flex; align-items: center; justify-content: center; }
+  canvas { image-rendering: pixelated; image-rendering: crisp-edges; background: #000; }
+  #info { margin: 6px 0; color: #8f89b8; }
+</style>
+<div id="side"></div>
+<div id="stage"><canvas id="c" tabindex="0"></canvas></div>
+<script type="module" src="./lab.js"></script>

@@ -1,0 +1,10 @@
+{
+  "id": "cond-casual",
+  "name": "TEST COND: casual player",
+  "notes": "Plays now and then.",
+  "attrs": {
+    "background": "casual",
+    "ballHandle": 40,
+    "shotMid": 40
+  }
+}

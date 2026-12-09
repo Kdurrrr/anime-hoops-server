@@ -1,0 +1,9 @@
+{
+  "id": "extreme-tiny",
+  "name": "TEST EXTREME: tiny (4'10\")",
+  "notes": "Edge case for proportions.",
+  "attrs": {
+    "heightIn": 58,
+    "weightLb": 95
+  }
+}

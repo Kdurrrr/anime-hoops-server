@@ -1,0 +1,230 @@
+{
+  "default": "baseline",
+  "play": "you",
+  "profiles": [
+    {
+      "file": "baseline.json",
+      "dev": false
+    },
+    {
+      "file": "you.json",
+      "dev": false
+    },
+    {
+      "file": "dev/inexperienced.json",
+      "dev": true
+    },
+    {
+      "file": "dev/recreational.json",
+      "dev": true
+    },
+    {
+      "file": "dev/explosive-limited.json",
+      "dev": true
+    },
+    {
+      "file": "dev/skilled-slow.json",
+      "dev": true
+    },
+    {
+      "file": "dev/tall-coordinated.json",
+      "dev": true
+    },
+    {
+      "file": "dev/strong-less-agile.json",
+      "dev": true
+    },
+    {
+      "file": "dev/elite-handler.json",
+      "dev": true
+    },
+    {
+      "file": "dev/extreme-tiny.json",
+      "dev": true
+    },
+    {
+      "file": "dev/extreme-giant.json",
+      "dev": true
+    },
+    {
+      "file": "dev/extreme-min.json",
+      "dev": true
+    },
+    {
+      "file": "dev/extreme-max.json",
+      "dev": true
+    },
+    {
+      "file": "dev/shooter-specialist.json",
+      "dev": true
+    },
+    {
+      "file": "dev/rim-finisher.json",
+      "dev": true
+    },
+    {
+      "file": "dev/rotational-finisher.json",
+      "dev": true
+    },
+    {
+      "file": "dev/tall-long-limited.json",
+      "dev": true
+    },
+    {
+      "file": "dev/explosive-inconsistent.json",
+      "dev": true
+    },
+    {
+      "file": "dev/all-rounder-elite.json",
+      "dev": true
+    },
+    {
+      "file": "dev/dunk-contest.json",
+      "dev": true
+    },
+    {
+      "file": "dev/barely-dunks.json",
+      "dev": true
+    },
+    {
+      "file": "dev/power-dunker.json",
+      "dev": true
+    },
+    {
+      "file": "dev/reluctant-dunker.json",
+      "dev": true
+    },
+    {
+      "file": "dev/def-quick-small.json",
+      "dev": true
+    },
+    {
+      "file": "dev/def-rim-protector.json",
+      "dev": true
+    },
+    {
+      "file": "dev/def-strong-interior.json",
+      "dev": true
+    },
+    {
+      "file": "dev/def-long-slow-react.json",
+      "dev": true
+    },
+    {
+      "file": "dev/def-weak-technical.json",
+      "dev": true
+    },
+    {
+      "file": "dev/def-gambler.json",
+      "dev": true
+    },
+    {
+      "file": "dev/def-elite.json",
+      "dev": true
+    },
+    {
+      "file": "dev/def-inexperienced.json",
+      "dev": true
+    },
+    {
+      "file": "dev/def-lockdown.json",
+      "dev": true
+    },
+    {
+      "file": "dev/def-ball-hawk.json",
+      "dev": true
+    },
+    {
+      "file": "dev/def-reckless-blocker.json",
+      "dev": true
+    },
+    {
+      "file": "dev/def-conservative-rim.json",
+      "dev": true
+    },
+    {
+      "file": "dev/def-physical-dirty.json",
+      "dev": true
+    },
+    {
+      "file": "dev/persona-showman.json",
+      "dev": true
+    },
+    {
+      "file": "dev/persona-stoic.json",
+      "dev": true
+    },
+    {
+      "file": "dev/persona-hothead.json",
+      "dev": true
+    },
+    {
+      "file": "dev/cond-nba-motor-guard.json",
+      "dev": true
+    },
+    {
+      "file": "dev/cond-nba-big.json",
+      "dev": true
+    },
+    {
+      "file": "dev/cond-nba-veteran.json",
+      "dev": true
+    },
+    {
+      "file": "dev/cond-young-athlete.json",
+      "dev": true
+    },
+    {
+      "file": "dev/cond-college.json",
+      "dev": true
+    },
+    {
+      "file": "dev/cond-soccer.json",
+      "dev": true
+    },
+    {
+      "file": "dev/cond-bball-skilled.json",
+      "dev": true
+    },
+    {
+      "file": "dev/cond-distance.json",
+      "dev": true
+    },
+    {
+      "file": "dev/cond-sprinter.json",
+      "dev": true
+    },
+    {
+      "file": "dev/cond-lifter.json",
+      "dev": true
+    },
+    {
+      "file": "dev/cond-hooper.json",
+      "dev": true
+    },
+    {
+      "file": "dev/cond-casual.json",
+      "dev": true
+    },
+    {
+      "file": "dev/cond-untrained.json",
+      "dev": true
+    },
+    {
+      "file": "dev/cond-short-dunker.json",
+      "dev": true
+    },
+    {
+      "file": "dev/cond-tall-center.json",
+      "dev": true
+    },
+    {
+      "file": "dev/cond-smart.json",
+      "dev": true
+    },
+    {
+      "file": "dev/cond-reckless.json",
+      "dev": true
+    }
+  ]
+}

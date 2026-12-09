@@ -1,0 +1,29 @@
+{
+  "id": "def-strong-interior",
+  "name": "TEST D: strong interior defender",
+  "notes": "Temporary dev configuration (provisional numbers). Heavy and strong: wins position battles, boxes out, average athlete.",
+  "attrs": {
+    "heightIn": 80,
+    "weightLb": 265,
+    "wingspanIn": 84,
+    "speed": 48,
+    "accel": 46,
+    "lateral": 44,
+    "agility": 42,
+    "strength": 93,
+    "balance": 80,
+    "vertical": 50,
+    "reactionMs": 230,
+    "onBallD": 50,
+    "defIQ": 70,
+    "discipline": 70,
+    "steal": 40,
+    "block": 58,
+    "contest": 66,
+    "interiorD": 88,
+    "hustle": 70,
+    "rebound": 82,
+    "boxOut": 92,
+    "defPressure": -0.2
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "id": "cond-young-athlete",
+  "name": "TEST COND: explosive young athlete (inefficient)",
+  "notes": "Incredible athletic tools, wasteful movement, no idea how to pace a game.",
+  "attrs": {
+    "background": "college",
+    "age": 20,
+    "speed": 82,
+    "accel": 84,
+    "explosiveness": 88,
+    "vertical": 85,
+    "cardio": 62,
+    "efficiency": 38,
+    "energyIQ": 25,
+    "pacing": 25,
+    "experience": 25,
+    "reckless": 0.7,
+    "motor": 0.8
+  }
+}

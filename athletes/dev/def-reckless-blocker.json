@@ -1,0 +1,20 @@
+{
+  "id": "def-reckless-blocker",
+  "name": "TEST D: reckless shot-blocker",
+  "notes": "Temporary dev configuration (provisional numbers). Springy and long, goes for every block (and every pump fake), swats them into the stands.",
+  "attrs": {
+    "heightIn": 81,
+    "wingspanIn": 88,
+    "vertical": 88,
+    "explosiveness": 86,
+    "reactionMs": 200,
+    "anticipation": 50,
+    "block": 80,
+    "contest": 62,
+    "discipline": 25,
+    "gamble": 0.8,
+    "blockStyle": 1,
+    "dirty": 0.3,
+    "defPressure": 0.2
+  }
+}

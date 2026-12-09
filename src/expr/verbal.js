@@ -1,0 +1,65 @@
+// The verbal library, in two layers:
+//   1. scenario lines (src/talk/lines/*): written for one moment in one voice and tone ("LOOK AT HIM" -
+//      the trash talker, after an ankle-breaker). Most specific, used first.
+//   2. intent lines (here): what each intent sounds like in general, per voice where the voice changes
+//      it, with an `any` fallback. Any scenario can speak through these the moment it's mapped to
+//      intents - a new scenario never needs new lines to work (it gets better when it has them).
+// Lowercase, the way people talk; swears written in full (bleeped on screen: talk/bleep.js).
+const L = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v.split('|').map((s) => s.trim()).filter(Boolean)]));
+export const INTENT_LINES = {
+  celebrate: L({ any: `let's go|yes!|there it is|that's what i'm talking about|uh huh`, hype: `LET'S GOOO|YESSIR|THAT'S IT THAT'S IT`, stoic: `mm.|good.`, oldhead: `still got it|that's how it's done`, young: `yesss!|did you see that?!`, goof: `woo! i guess|lol it worked`, shy: `oh! nice` }),
+  hypeSelf: L({ any: `come on, me|let's go, let's go|wake up|here we go`, hothead: `LET'S GO|COME ON!`, tryhard: `lock in. let's go|again. better`, hype: `I'M READY I'M READY` }),
+  hypeCrowd: L({ any: `y'all see that?|make some noise|somebody film this`, hype: `LET ME HEAR YOU|THE BEACH IS LOUD TODAY`, joker: `tips accepted|thank you, thank you, i'm here all week` }),
+  gratitude: L({ any: `thank you|i'll take it|bless`, oldhead: `the basketball gods remember me|thank you, lord`, joker: `i owe the rim dinner`, wildcard: `the universe said yes` }),
+  cool: L({ any: `easy|smooth|light work|no sweat|that's nothing`, trash: `didn't even try|too smooth`, stoic: `...`, oldhead: `nice and easy` }),
+  brag: L({ any: `too easy|you can't stop that|i do that in my sleep|that's my spot`, trash: `you can't guard me|i'm him|i'm in your head|cooking you`, oldhead: `forty years of that|that's grown man ball`, young: `i'm so good|i'm like a pro`, goof: `i'm basically famous` }),
+  dominate: L({ any: `my court|move|not here`, trash: `you're too small|get out my way|this is my house`, hothead: `MOVE!|get out of here!` }),
+  mock: L({ any: `oof|yikes|what was that|brick`, trash: `you're trash|that was embarrassing|my grandma shoots better|clank`, joker: `that was a pass, right?|the seagulls are laughing`, young: `haha you missed!`, wildcard: `the rim hates you specifically` }),
+  rubIn: L({ any: `stay down|get up|you good down there?`, trash: `sit down|night night|somebody call his mom|you're cooked`, hype: `OHHHH HE'S DONE`, oldhead: `stay low, son` }),
+  silence: L({ any: `shh|quiet|zip it`, trash: `shut up and check it|talk less|nobody asked`, stoic: `...` }),
+  dismiss: L({ any: `whatever|ok|sure|not worried`, trash: `you're not on my level|boring|wake me up when you score`, oldhead: `cute`, stoic: `...` }),
+  challenge: L({ any: `come on|try me|bring it|watch this|let's see it`, trash: `guard me then|try that again, i dare you`, tryhard: `again. let's go`, hothead: `come ON then!`, oldhead: `show me something, youngin` }),
+  sarcasm: L({ any: `wow. great shot|amazing|beautiful|so good`, trash: `clap clap clap|you're a pro, really`, joker: `ten out of ten, no notes` }),
+  tease: L({ any: `oh you think you nice?|careful now|look at you`, joker: `easy, superstar|who taught you that, your cousin?`, oldhead: `slow down, youngblood`, young: `ooh you're trying now` }),
+  respect: L({ any: `respect|good play|that's nice|you got that`, fair: `well played|credit to you|that was clean`, oldhead: `respect, young man|that's real basketball`, stoic: `respect.`, trash: `ok, that was decent. once` }),
+  compliment: L({ any: `nice shot|good move|that was nasty|you can hoop`, hype: `THAT WAS CRAZY|SHEESH`, fair: `great shot|you got game`, young: `teach me that!`, oldhead: `nice footwork, son` }),
+  apologize: L({ any: `my bad|sorry|my fault`, fair: `my bad, that's on me|sorry, you good?`, shy: `sorry sorry!|oh no, sorry`, oldhead: `my bad, young fella`, hothead: `my bad. whatever` }),
+  ownCall: L({ any: `that's on me|my foul|that's out on me|your ball`, fair: `my foul, take it|i was out, your ball`, tryhard: `my foul. rules are rules`, clueless: `was that me? ok, my bad` }),
+  greet: L({ any: `what's up|yo|you running?|let's run`, fair: `good luck|have a good one`, oldhead: `afternoon, youngin`, young: `hi! can i play?`, trash: `you sure about this?` }),
+  farewell: L({ any: `good game|gg|good run|see you around`, fair: `good game, appreciate it|good run, see you next time`, trash: `next|go home`, oldhead: `come back when you're ready`, goof: `bye! that was fun` }),
+  helpUp: L({ any: `you good? here|up you go|i got you`, fair: `you alright? here, grab my hand`, oldhead: `up you go, son`, joker: `need a hand? literally` }),
+  encourage: L({ any: `shake it off|next one|you got it|happens to everybody`, fair: `keep shooting, it'll fall|good look though`, oldhead: `keep your head up, son`, hype: `NEXT ONE IS YOURS` }),
+  acknowledge: L({ any: `yeah|ok|bet|fair|word`, stoic: `mm.`, fair: `fair enough`, young: `ok ok` }),
+  negotiate: L({ any: `ones and twos?|to 11?|make it take it?|win by one or two?|check at the top?`, oldhead: `we playing to 11, ones and twos, like it should be`, clueless: `what are we playing to?`, trash: `first to 11, i'll let you have the ball first`, tryhard: `11, win by one, call your own fouls` }),
+  embarrassed: L({ any: `ugh|oh no|don't look at me|that was bad`, shy: `oh no, everyone saw|please don't look`, joker: `delete that from your memory|that never happened` }),
+  dejected: L({ any: `man...|ugh|can't believe it`, hothead: `this is so bad|i hate this`, shy: `i'm just bad|sorry` }),
+  selfBlame: L({ any: `my fault|stupid|that's on me|come on, me`, tryhard: `terrible. i gotta be better|sloppy, me|bad decision` }),
+  vow: L({ any: `won't happen again|watch, next one|ok, i see you|that's the last one`, hothead: `NOT AGAIN. never again`, tryhard: `adjusting. not again`, trash: `enjoy that, it's the last one` }),
+  frustrated: L({ any: `come on|ugh|seriously?|not again`, hothead: `ARE YOU KIDDING ME|this is ridiculous|come ON man`, oldhead: `ugh, these knees`, tryhard: `sloppy. so sloppy` }),
+  angry: L({ any: `AAARGH|unbelievable|i'm so mad`, hothead: `I'M SO MAD RIGHT NOW|this is bullshit|i can't stand this` }),
+  protest: L({ any: `foul!|that's a foul|come on, call it|that's a travel|you pushed me`, hothead: `THAT'S A FOUL|are you blind?!`, trash: `you hacked me and you know it`, oldhead: `that's a carry in any decade` }),
+  excuse: L({ any: `the wind|rim's crooked|the ball's slippery|sun in my eyes`, hothead: `this court is garbage|the rim is bent, i swear`, wildcard: `the rim moved, i saw it|a seagull distracted me`, oldhead: `my knee locked up` }),
+  disbelief: L({ any: `no way|what?|how?|are you serious`, hype: `NO WAY|THAT'S CRAZY`, wildcard: `that's not physically possible` }),
+  sore: L({ any: `lucky|that don't count|whatever|cap`, trash: `lucky ass shot|you know that was luck`, hothead: `that's luck and you know it` }),
+  joke: L({ any: `that was art|somebody put that on tv|i'm a natural`, joker: `i'm basically a highlight reel. a bad one|my coach would cry`, goof: `i'm here for the vibes|anybody got snacks?`, wildcard: `the seagulls want a rematch` }),
+  laughOff: L({ any: `lol|haha ok|i'll take the L on that one|whatever, that was funny`, joker: `that's going in my blooper reel|i'm my own worst defender`, goof: `lmao that was terrible` }),
+  selfDeprecate: L({ any: `i'm so bad|i can't shoot|i'm washed`, joker: `my jumper is a rumor|i'm the reason they invented the bench`, oldhead: `i used to be good, i promise`, shy: `i'm just not good` }),
+  playful: L({ any: `wheee|watch this. nope|just vibing`, goof: `trick shot time|i'm practicing my dance`, young: `look what i can do!`, joker: `ladies and gentlemen... nothing` }),
+  lockIn: L({ any: `focus|lock in|let's go|serious now`, tryhard: `lock in. execute|one possession at a time`, hothead: `LOCK IN|come on, focus` }),
+  ritual: L({ any: `ok|deep breath|alright|here we go` }),
+  stoic: L({ any: `...|mm.|ok.` }),
+  coachSelf: L({ any: `stay low|elbow in|follow through|use your legs`, tryhard: `stance. feet. hands|bend your knees, me|box out first`, oldhead: `fundamentals, fundamentals` }),
+  watch: L({ any: `i see you|i'm watching|go ahead` }),
+  confused: L({ any: `wait what?|what happened?|huh?|whose ball?`, clueless: `is that a point?|what are the rules again?|was that good or bad?` }),
+  question: L({ any: `what's the score?|whose ball?|was that in?|we checking?`, clueless: `how many do we need?|do we switch sides?`, oldhead: `what's the score, son?` }),
+  tired: L({ any: `whew|i'm dying|need water|my legs`, oldhead: `my knees are talking|i'm too old for this`, joker: `cardio is not my friend`, young: `can we take a break?` }),
+  idle: L({ any: `nice day|it's hot|hmm|anybody got water?`, joker: `i should've brought sunscreen|that dog wants next`, oldhead: `beautiful day for it`, wildcard: `do you hear that? me neither` }),
+  impatient: L({ any: `check it|let's go|any day now|ball`, trash: `you scared?|it's a check, not a proposal`, oldhead: `i don't have all day, son` }),
+  retort: L({ any: `say that again|ok and?|look who's talking|talk is cheap`, trash: `you talking? with that jumper?|scoreboard`, hothead: `keep talking!|you got one bucket`, joker: `bold words from somebody who just bricked`, oldhead: `i was talking trash before you were born`, young: `you're mean!` }),
+  escalate: L({ any: `oh you wanna go?|it's on now|bring it then`, trash: `you're done now|i'm not playing nice anymore`, hothead: `OH IT'S ON|you're gonna regret that` }),
+  deescalate: L({ any: `easy, easy|just playing|all good|relax`, fair: `it's all love, just playing|we good, we good`, oldhead: `calm down, young man`, joker: `chill, it's beach ball` }),
+  ignore: L({ any: `...` }),
+  mirror: L({ any: `how's that feel?|right back at you|you like that?`, trash: `copy that|do it again, i'll do it back`, joker: `i saw that, i liked it, i'm stealing it` }),
+};
+// which voice families each intent pool has its own lines for (docs)
+export const intentVoices = (intent) => Object.keys(INTENT_LINES[intent] || {});

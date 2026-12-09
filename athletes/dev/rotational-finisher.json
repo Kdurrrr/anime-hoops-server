@@ -1,0 +1,26 @@
+{
+  "id": "rotational-finisher",
+  "name": "TEST: highly coordinated rotational finisher",
+  "notes": "Temporary dev configuration. Spins, reverses and 360s are natural.",
+  "attrs": {
+    "layup": 82,
+    "finishWeak": 82,
+    "reverse": 90,
+    "fingerRoll": 82,
+    "scoop": 82,
+    "floater": 82,
+    "euroStep": 82,
+    "hopStep": 82,
+    "spinFinish": 95,
+    "rotFinish": 95,
+    "aerial": 92,
+    "finishConsistency": 82,
+    "rotation": 95,
+    "bodyControl": 95,
+    "coordination": 92,
+    "balance": 85,
+    "turnaround": 85,
+    "dunkRotate": 80,
+    "dunkReverse": 78
+  }
+}

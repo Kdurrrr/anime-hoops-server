@@ -1,0 +1,15 @@
+{
+  "id": "cond-tall-center",
+  "name": "TEST COND: 7'1\" center (easy dunks)",
+  "notes": "Standing reach does most of the work; a heavier body.",
+  "attrs": {
+    "background": "nba",
+    "heightIn": 85,
+    "weightLb": 265,
+    "wingspanIn": 90,
+    "vertical": 42,
+    "explosiveness": 45,
+    "speed": 45,
+    "dunk": 65
+  }
+}

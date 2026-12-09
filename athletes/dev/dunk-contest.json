@@ -1,0 +1,42 @@
+{
+  "id": "dunk-contest",
+  "name": "TEST: dunk-contest flyer",
+  "notes": "Temporary dev configuration. Elite bounce and air control, loves the spectacular, plays to the crowd.",
+  "attrs": {
+    "heightIn": 77,
+    "weightLb": 200,
+    "wingspanIn": 82,
+    "handSpanIn": 9.75,
+    "vertical": 98,
+    "explosiveness": 96,
+    "speed": 88,
+    "accel": 88,
+    "bodyControl": 94,
+    "coordination": 92,
+    "balance": 85,
+    "dunk": 96,
+    "dunkTomahawk": 95,
+    "dunkWindmill": 97,
+    "dunkReverse": 94,
+    "dunkRotate": 95,
+    "dunkBetweenLegs": 92,
+    "dunkBehindBack": 90,
+    "dunkCradle": 92,
+    "dunkClutch": 93,
+    "dunkTendency": 1,
+    "dunkPower": 0.2,
+    "dunkFlash": 1,
+    "dunkHands": -0.3,
+    "rimHang": 0.4,
+    "favoredDunk": {
+      "windmill": 0.8,
+      "d360": 0.6
+    },
+    "flair": 0.9,
+    "risk": 0.6,
+    "takeoffPref": 0.7,
+    "layup": 80,
+    "aerial": 92,
+    "rotation": 94
+  }
+}

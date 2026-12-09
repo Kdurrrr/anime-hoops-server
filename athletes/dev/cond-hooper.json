@@ -1,0 +1,10 @@
+{
+  "id": "cond-hooper",
+  "name": "TEST COND: pickup regular",
+  "notes": "Plays most days: practical basketball conditioning.",
+  "attrs": {
+    "background": "hooper",
+    "ballHandle": 55,
+    "shotMid": 55
+  }
+}

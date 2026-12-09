@@ -1,0 +1,8 @@
+{
+  "id": "cond-distance",
+  "name": "TEST COND: distance runner",
+  "notes": "Extraordinary sustained endurance; little power or top speed.",
+  "attrs": {
+    "background": "distance"
+  }
+}
