@@ -12,6 +12,6 @@ COPY athletes ./athletes
 COPY deploy/cloudflare/origins.js ./deploy/cloudflare/origins.js
 # PORT comes from the host (Render 10000, Koyeb 8000). Behind their proxy every player arrives from the proxy, so the
 # per-address limit is raised; the pages that may play here are the same as on every other server.
-ENV NODE_ENV=production HOST=0.0.0.0 PUBLIC=1 MAX_PER_ADDRESS=64 \
+ENV NODE_ENV=production HOST=0.0.0.0 PUBLIC=1 MAX_PER_ADDRESS=64 SERVER_NAME="FREE SERVER" \
     EXTRA_ORIGINS="https://anime-hoops.gigosmud1.workers.dev, https://kdurrrr.github.io, https://*.googleusercontent.com, https://script.google.com, null"
 CMD ["node", "server.js"]
