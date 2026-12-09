@@ -69,7 +69,8 @@ export function createPhone(opts = {}) {
   for (const [id, name, ic] of APPS) { if (id === 'servers' && !opts.servers) continue;   // (only with more than one server)
     const a = tap(el('div', 'ph-app', worldIcon(ic), T(name)), () => openApp(id)); a.dataset.app = id; appEls[id] = a; grid.append(a); }
   const quick = el('div', 'pp-quick'), notesBox = el('div', 'pp-list');
-  const home = el('div', 'ph-home', el('div', 'ph-clock', bigTime, el('div', 'pp-line c', who, where)), grid, el('div', 'pp-notes', quick, notesBox));
+  // (a third row of apps - Servers, with several servers - moves the quick tiles and notes down below it)
+  const home = el('div', grid.children.length > 8 ? 'ph-home rows3' : 'ph-home', el('div', 'ph-clock', bigTime, el('div', 'pp-line c', who, where)), grid, el('div', 'pp-notes', quick, notesBox));
   const appBg = show(screenFill(PW, PH, scr, body.inScreen, { head: HEAD }));
   const title = el('div', 'ph-title'), backLabel = el('div', 'pp-line');
   const back = tap(el('div', 'ph-back', backLabel), () => goBack());

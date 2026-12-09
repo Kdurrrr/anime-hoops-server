@@ -75,6 +75,7 @@ ${panelCss('#menu .pk-chip.gold', { r: 2, out: '#3a1d08', fill: '#ff9a3d', hi: '
 #menu .pp-line{display:flex;align-items:center;gap:${px(3)};flex-wrap:wrap}
 #menu .pp-line.c{justify-content:center}
 #menu .pp-notes{position:absolute;left:${px(8)};right:${px(8)};top:${px(170)};bottom:${px(14)};display:flex;flex-direction:column;gap:${px(3)};overflow:hidden}
+#menu .ph-home.rows3 .pp-notes{top:${px(214)}}
 #menu .pp-note{display:flex;align-items:center;gap:${px(3)};min-height:${px(11)}}
 #menu .pp-quick{display:grid;grid-template-columns:1fr 1fr;gap:${px(3)}}
 #menu .pp-quick .pk-btn{min-height:${px(13)}}

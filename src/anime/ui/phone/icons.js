@@ -56,6 +56,10 @@ export function worldIcon(kind, k = U) {
     for (let j = 0; j < 14; j++) for (let i = 0; i < 10; i++) if (rounded(i, j, 10, 14, 2) && (i === 0 || j === 0 || i === 9 || j === 13)) dot(5 + i, 5 + j);
     rect(11, 8, 10, 14);
     cut.push([14, 11], [15, 11], [16, 11], [17, 11], [14, 13], [15, 13], [16, 13]);
+  } else if (kind === 'servers') {
+    // two servers in a rack: lights on the left, a vent on the right, joined to one line below
+    rect(5, 5, 16, 6); rect(5, 13, 16, 6); rect(12, 19, 2, 2); rect(7, 21, 12, 1);
+    for (const y of [7, 15]) cut.push([7, y], [7, y + 1], [9, y], [9, y + 1], [13, y], [14, y], [15, y], [16, y], [17, y], [18, y], [13, y + 2], [14, y + 2], [15, y + 2], [16, y + 2], [17, y + 2], [18, y + 2]);
   }
   const on = new Set(g.map(([i, j]) => i + ',' + j));
   for (const [i, j] of g) if (inT(i, j + 1) && !on.has(i + ',' + (j + 1))) put(i, j + 1, 'rgba(6,5,16,.35)');
