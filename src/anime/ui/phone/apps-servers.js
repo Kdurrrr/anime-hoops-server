@@ -3,7 +3,8 @@
 // room, when one was picked). A sleeping free server shows ASLEEP; opening the app wakes it.
 //
 // opts.servers = { snapshot(): [{ name, url, ms, up, here, wake, players, plazas, rooms }] | null, refresh(): Promise,
-//                  go(url, roomId|null) }  (net-main.js; null = only one server here, the app says so)
+//                  go(url, roomId|null), players() (leave for the PLAYER SERVERS list) }  (net-main.js; null = only one
+//                  server here, the app says so)
 import { TXT } from '../../../ui/pixkit.js';
 
 const nameList = (names, max = 10) => {
@@ -47,6 +48,8 @@ export function serversApp(ctx) {
       parts.push(group(...rows));
     }
     const wn = S.wakeNote?.(); if (wn) parts.push(note(wn.toLowerCase(), TXT.red));
+    // player servers (docs/anime/SERVERS.md): games hosted in players' own browsers - the page leaves this server for the list
+    if (S.players) { parts.push(sec('player servers')); parts.push(group(note('games players host on their own computers - or host yours', TXT.dim), btn('player servers: host or join', () => S.players(), { pal: TXT.gold }))); }
     parts.push(note('rooms are per server: going reloads the page onto that server', TXT.faint));
     box.replaceChildren(...parts);
   };

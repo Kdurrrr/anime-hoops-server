@@ -14,6 +14,8 @@
 //   menu.draw(ctx, W, H)
 //   nearby() -> true: the game server is out of reach and the page offers PLAY WITH SOMEONE NEARBY (ui/local/nearby.js),
 //   openNearby() opens it (both optional: without them the menu is as it was)
+//   playerServers() -> true: a PLAYER SERVERS row (host a game in this browser, or join one: ui/local/pservers.js,
+//   docs/anime/SERVERS.md); openPlayerServers() opens it
 //   servers: { snapshot(), refresh(), go(url) } (net-main.js serversFacade, docs/anime/SERVERS.md) -> a SERVERS row:
 //   every game server, up / asleep / down and how many play there; Enter on one that is up goes online there
 import { C, TXT, text, tw, rect, frame, fit, dither, bitmap, GLYPH } from '../net/gfx.js';
@@ -49,7 +51,7 @@ export function cleanSettings(s = {}) {
 const UP = new Set(['ArrowUp', 'KeyW']), DOWN = new Set(['ArrowDown', 'KeyS']), LEFT = new Set(['ArrowLeft', 'KeyA']), RIGHT = new Set(['ArrowRight', 'KeyD']);
 const OK = new Set(['Enter', 'NumpadEnter', 'Space']);
 
-export function createLocalMenu({ settings, bindings, pads = () => [], apply, saveBindings, replays = () => [], playReplay = () => {}, nearby = () => false, openNearby = () => {}, servers = null, now = () => Date.now() }) {
+export function createLocalMenu({ settings, bindings, pads = () => [], apply, saveBindings, replays = () => [], playReplay = () => {}, nearby = () => false, openNearby = () => {}, playerServers = () => false, openPlayerServers = () => {}, servers = null, now = () => Date.now() }) {
   let open = false, screen = 'main', sel = 0, draft = null, tab = 0, row = 0, col = 0, scroll = 0, capture = null, note = null, trow = 0, rrow = 0, srow = 0, asked = -1e9;
   const zones = [];                         // [x, y, w, h, fn] hit zones of the last draw
   const say = (s, bad = false) => { note = { s, bad, at: now() }; };
@@ -60,6 +62,7 @@ export function createLocalMenu({ settings, bindings, pads = () => [], apply, sa
     return [
       { id: 'resume', label: 'RESUME' },
       ...(nearby() ? [{ id: 'nearby', label: 'PLAY WITH SOMEONE NEARBY' }] : []),
+      ...(playerServers() ? [{ id: 'pservers', label: 'PLAYER SERVERS - HOST OR JOIN' }] : []),
       ...(servers ? [{ id: 'servers', label: 'PLAY ONLINE - SERVERS', value: serversSummary() }] : []),
       { id: 'players', label: 'PLAYERS', value: PLAYERS[Math.max(0, pi)].label, cycle: (k) => { const i = (Math.max(0, pi) + k + PLAYERS.length) % PLAYERS.length; draft = cleanSettings({ ...d, players: PLAYERS[i].players, team: PLAYERS[i].team }); if (PLAYERS[i].team === 'coop' && d.mode === '1v1') draft.mode = '2v2', draft.team = 'coop'; } },
       { id: 'mode', label: 'MATCH', value: d.mode.toUpperCase(), cycle: (k) => { const i = (MODES.indexOf(d.mode) + k + MODES.length) % MODES.length; draft = cleanSettings({ ...d, mode: MODES[i] }); } },
@@ -75,6 +78,7 @@ export function createLocalMenu({ settings, bindings, pads = () => [], apply, sa
     if (!it) return;
     if (it.id === 'resume') { api.close(); return; }
     if (it.id === 'nearby') { api.close(); openNearby(); return; }
+    if (it.id === 'pservers') { api.close(); openPlayerServers(); return; }
     if (it.id === 'controls') { screen = 'controls'; tab = draft.players === 2 ? 1 : 0; row = 0; col = 0; scroll = 0; return; }
     if (it.id === 'training') { screen = 'training'; trow = 0; return; }
     if (it.id === 'replays') { screen = 'replays'; rrow = 0; return; }

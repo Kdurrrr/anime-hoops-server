@@ -22,7 +22,8 @@ const CHOICES = [
   { id: 'back', label: 'BACK', hint: '' },
 ];
 
-export function createNearbyScreen({ pair, copy = async () => false, scanner = null, now = () => Date.now() }) {
+// (player servers, net-main.js: the same screen invites one more player to a server you host - its own choices and title)
+export function createNearbyScreen({ pair, copy = async () => false, scanner = null, now = () => Date.now(), choices: CH = CHOICES, title = 'PLAY WITH SOMEONE NEARBY', foot = 'BOTH DEVICES ON THE SAME WI-FI (OR ONE\'S HOTSPOT)' }) {
   let open = false, sel = 0, note = null, scanning = false, showQr = false;
   const zones = [];
   const say = (s, bad = false) => { note = { s, bad, at: now() }; };
@@ -52,6 +53,8 @@ export function createNearbyScreen({ pair, copy = async () => false, scanner = n
     get isOpen() { return open; },
     get scanning() { return scanning; },
     open() { open = true; sel = 0; note = null; showQr = false; if (pair.state.step !== 'idle') pair.cancel(); },
+    /** open straight into one of the choices ('host', 'hostHand' ...) */
+    start(id) { api.open(); choose(id); },
     close() { stopScan(); open = false; if (pair.state.step !== 'connected' && pair.state.step !== 'idle') pair.cancel(); },
     paste(t) { if (!open) return false; pair.paste(t); return true; },
     key(e) {
@@ -61,9 +64,9 @@ export function createNearbyScreen({ pair, copy = async () => false, scanner = n
       if (scanning) { if (code === 'Escape') stopScan(); return true; }
       if (code === 'Escape') { if (s.step === 'idle') api.close(); else { pair.cancel(); note = null; } return true; }
       if (s.step === 'idle') {
-        if (UP.has(code)) sel = (sel - 1 + CHOICES.length) % CHOICES.length;
-        else if (DOWN.has(code)) sel = (sel + 1) % CHOICES.length;
-        else if (OK.has(code)) choose(CHOICES[sel].id);
+        if (UP.has(code)) sel = (sel - 1 + CH.length) % CH.length;
+        else if (DOWN.has(code)) sel = (sel + 1) % CH.length;
+        else if (OK.has(code)) choose(CH[sel].id);
         return true;
       }
       if (s.step === 'enter') {
@@ -121,15 +124,15 @@ export function createNearbyScreen({ pair, copy = async () => false, scanner = n
     return { x, y, pw, ph };
   }
   function drawChooser(ctx, W, H) {
-    const rh = 20, { x, y, pw, ph } = panel(ctx, W, H, 272, 30 + CHOICES.length * rh + 14, 'PLAY WITH SOMEONE NEARBY', 'ESC CLOSES');
-    CHOICES.forEach((c, i) => {
+    const rh = 20, { x, y, pw, ph } = panel(ctx, W, H, 272, 30 + CH.length * rh + 14, title, 'ESC CLOSES');
+    CH.forEach((c, i) => {
       const ry = y + 24 + i * rh, on = i === sel;
       if (on) rect(ctx, C.sel, x + 3, ry - 2, pw - 6, rh - 2);
       zones.push([x + 3, ry - 2, pw - 6, rh - 2, (kind) => { sel = i; if (kind === 'down') choose(c.id); }]);
       text(ctx, c.label, x + 10, ry + 1, on ? TXT.white : TXT.dim);
       if (c.hint) text(ctx, fit(c.hint, pw - 20), x + 10, ry + 10, on ? TXT.gold : TXT.faint);
     });
-    text(ctx, fit('BOTH DEVICES ON THE SAME WI-FI (OR ONE\'S HOTSPOT)', pw - 16), x + 8, y + ph - 12, TXT.faint);
+    text(ctx, fit(foot, pw - 16), x + 8, y + ph - 12, TXT.faint);
   }
   function bigText(ctx, s, cx, cy, k, pal) {
     // the pixel font at k x: drawn once small, then copied up pixel for pixel

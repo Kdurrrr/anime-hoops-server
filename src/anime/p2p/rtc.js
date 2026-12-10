@@ -7,6 +7,9 @@
 // The browser hides a device's local address behind an mDNS name (xxxx.local); devices on one network resolve those.
 
 export const STUN = 'stun:stun.cloudflare.com:3478';
+// player servers (p2p/lobby.js) reach across the internet: a second STUN server, so a host can still be found when
+// Cloudflare's is down (a STUN server only tells a page its own public address; no game traffic goes through it)
+export const STUN2 = 'stun:stun.l.google.com:19302';
 const GATHER_MS = 4000;                     // gathering stops here at the latest (a STUN server that never answers)
 
 function gathered(pc, ms = GATHER_MS) {
@@ -21,7 +24,7 @@ function gathered(pc, ms = GATHER_MS) {
     t = setTimeout(done, ms);
   });
 }
-const config = (online) => ({ iceServers: online ? [{ urls: STUN }] : [], iceCandidatePoolSize: 0 });
+const config = (online) => ({ iceServers: online === 'internet' ? [{ urls: [STUN, STUN2] }] : online ? [{ urls: STUN }] : [], iceCandidatePoolSize: 0 });
 export const rtcAvailable = () => typeof globalThis.RTCPeerConnection === 'function';
 
 /** The host: -> { pc, dc, sdp (the complete offer), accept(answerSdp), close() } */

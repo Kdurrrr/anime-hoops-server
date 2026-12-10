@@ -155,7 +155,9 @@ export const tests = {
   async offlineMenu() {
     const out = [];
     const { createLocalMenu } = await import('../ui/local/menu.js');
-    const { SoftCanvas } = await import('../ui/net/softcanvas.js');
+    const { SoftCanvas, installSoftDocument } = await import('../ui/net/softcanvas.js');
+    const undo = installSoftDocument();                // (the menu's dither makes canvases: a fake document, so the test stands alone)
+    try {
     const base = { settings: () => ({}), bindings: () => null, apply: () => {}, saveBindings: () => {} };
     const plain = createLocalMenu(base);
     plain.open(); plain.key('ArrowDown'); plain.key('Enter');
@@ -187,6 +189,7 @@ export const tests = {
     menu.key('Enter');                                                                   // Enter again: stop waking
     out.push(waking === null && woke.length === 1);
     menu.key('Escape'); out.push(menu.screen === 'main');
+    } finally { undo(); }
     return { ok: out.every(Boolean), out };
   },
 };

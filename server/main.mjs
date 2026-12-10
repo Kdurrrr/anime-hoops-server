@@ -14,6 +14,7 @@ import { spawnThread, spawnInline } from './room-node.mjs';
 import { PROTOCOL_VERSION, fnv1a } from '../src/anime/net/protocol.js';
 import { parseServers } from '../src/anime/net/servers.js';
 import { pathToFileURL } from 'node:url';
+import { createNodeLobby } from './lobby-node.mjs';
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -88,6 +89,8 @@ function makeHandler(cfg, info) {
   const pub = cfg.http.public;
   const notFound = (res) => { res.writeHead(404, pub ? { ...PUBLIC_HEADERS, 'Content-Type': 'text/plain' } : undefined); res.end('not found'); };
   return (req, res) => {
+    // player servers (docs/anime/SERVERS.md): the list of games hosted in players' browsers; POST is allowed here
+    if (info.lobby && req.url.startsWith('/lobby/')) return info.lobby.http(req, res, cors(req));
     if (pub && req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { ...PUBLIC_HEADERS, Allow: 'GET, HEAD' }); req.resume(); return res.end(); }
     // dev only: save a canvas snapshot (base64 PNG body) to .shots/<name>.png
     if (req.method === 'POST' && req.url.startsWith('/__shot')) return devWrite(req, res, 'shot');
@@ -147,13 +150,15 @@ export async function startServer(overrides = {}, env = process.env) {
 
   const game = new GameServer(cfg, { build, simKind, roomModulePath, preloadPaths, auth, spawnRoom: cfg.sim.inline ? spawnInline() : spawnThread });
   const info = { build, simKind, realRoot: fs.realpathSync.native(ROOT), presence: () => game.presence(), originOk: (o) => game.originOk(o) };
+  const lobby = createNodeLobby(cfg, { originOk: (o) => game.originOk(o) });
+  info.lobby = lobby;
   const handler = makeHandler(cfg, info);
   const servers = [];
   let port = cfg.port;
   for (let i = 0; i < cfg.hosts.length; i++) {
     const host = cfg.hosts[i];
     const srv = http.createServer(handler);
-    srv.on('upgrade', (req, socket, head) => game.handleUpgrade(req, socket, head));
+    srv.on('upgrade', (req, socket, head) => ((req.url || '').split('?')[0] === '/lobby/host' ? lobby.upgrade(req, socket, head) : game.handleUpgrade(req, socket, head)));
     try {
       port = await listen(srv, port, host);
       servers.push(srv);
@@ -173,6 +178,7 @@ export async function startServer(overrides = {}, env = process.env) {
 
   return {
     port, cfg, game, build, simKind,
-    async close() { await game.close(); await Promise.all(servers.map((s) => new Promise((ok) => { s.close(() => ok()); s.closeAllConnections?.(); }))); },
+    lobby,
+    async close() { lobby.close(); await game.close(); await Promise.all(servers.map((s) => new Promise((ok) => { s.close(() => ok()); s.closeAllConnections?.(); }))); },
   };
 }

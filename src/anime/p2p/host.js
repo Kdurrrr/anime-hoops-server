@@ -25,6 +25,7 @@ const DEFAULTS = Object.freeze({
   tickHz: 60, hashEvery: 60, resultsMs: 12000, inputLateTicks: 30, inputAheadTicks: 30, inputQueue: 16,
   maxCatchupTicks: 30,            // a busy or hidden host page catches up this many ticks at once, then drops the rest
   maxMembers: 4,                  // the two players, and room for a page that rejoins (a resync) before its old self is gone
+  maxPlayers: 0,                  // a player server's cap on seated people (0: every seat); the rest watch
 });
 const rand32 = () => (globalThis.crypto.getRandomValues(new Uint32Array(1))[0] >>> 0);
 const token = () => { const b = globalThis.crypto.getRandomValues(new Uint8Array(18)); return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
@@ -175,6 +176,7 @@ export function createNearbyHost(o) {
   }
   function takeSeat(m, slot) {
     if (m.seat >= 0) return REASON.ALREADY_SEATED;
+    if (cfg.maxPlayers > 0 && seatOwner.filter(Boolean).length >= cfg.maxPlayers) return REASON.NO_FREE_SEAT;
     if (slot === 'auto') { slot = chooseSeat(); if (slot < 0) return REASON.NO_FREE_SEAT; }
     else if (!Number.isInteger(slot) || slot < 0 || slot >= seats.length) return REASON.BAD_SEAT;
     else if (seatOwner[slot]) return REASON.SEAT_TAKEN;
@@ -291,6 +293,8 @@ export function createNearbyHost(o) {
   const api = {
     get room() { return room; }, get members() { return members; }, get game() { return game; }, stats, error: null,
     get seats() { return rosterOut(); }, get running() { return running; },
+    /** (player servers) people seated / in the room */
+    get players() { return seatOwner.filter(Boolean).length; }, get inRoom() { return [...members.values()].filter((m) => m.inRoom).length; }, get name() { return serverName; },
     /** A connection (p2p/socket.js). label: the name it has until its hello says another. */
     attach(conn, { label = 'PLAYER' } = {}) {
       const m = { id: `n${++sessionSeq}`, conn, label, name: label, welcomed: false, inRoom: false, seat: -1, lastSeq: -1, ackDirty: false };

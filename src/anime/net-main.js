@@ -71,6 +71,12 @@ import { createPairing } from './p2p/pair.js';
 import { createNearbyHost, ROOM_ID as NEARBY_ROOM } from './p2p/host.js';
 import { pipe as nearbyPipe, channelSocket, channelConn } from './p2p/socket.js';
 import { simprint } from './p2p/simprint.js';
+// player servers (docs/anime/SERVERS.md "Player servers"): host a game in this browser, listed on every game server,
+// or find one in a list and join it (p2p/lobby.js, ui/local/pservers.js)
+import { createPlayerServersScreen } from './ui/local/pservers.js';
+import { listGames, createHosting, joinGame } from './p2p/lobby.js';
+import { hostTimers } from './p2p/ticker.js';
+import { rtcAvailable } from './p2p/rtc.js';
 
 const Q = new URLSearchParams(location.search);
 const report = (e, where) => (window.__reportError ? window.__reportError(e, where) : console.error(where, e));
@@ -144,6 +150,8 @@ const menu = createLocalMenu({
   playReplay: (meta) => playSavedReplay(meta),
   nearby: () => nearbyOffered,
   openNearby: () => nearby.open(),
+  playerServers: () => !offlineByDesignPage(),
+  openPlayerServers: () => pservers.open(),
   // go online from here: every game server, who plays there, Enter to go (never in the offline-by-design file)
   servers: window.__ANIME_PORTABLE__ && !SERVER ? null : { snapshot: () => serversFacade.snapshot(), refresh: () => serversFacade.refresh(), go: (u, r) => serversFacade.go(u, r), wake: (s) => serversFacade.wake(s), waking: () => serversFacade.waking(), wakeNote: () => serversFacade.wakeNote(), stopWake: () => serversFacade.stopWake() },
 });
@@ -698,6 +706,7 @@ function pollPads() {
 }
 function step(now, noDraw) {
   const raw = frameNo++ === 0 ? 1 / 60 : Math.max(0, (now - last) / 1000), dt = Math.min(0.1, raw), dtNet = Math.min(1.5, raw); last = now; uiDt = dt;
+  if (hosting?.serverOnly && !nearbyGame) { if (!noDraw) serverOnlyDraw(); return; }
   const blocked = !!ui?.blocksGame?.();
   gate.sync();                    // (a key the phone blocks now - it opened, or a text field took the keys - is let go)
   let n = 0;
@@ -748,6 +757,7 @@ function step(now, noDraw) {
   try { toScreen(ctx); worldOverlay(ctx); } catch (e) { report(e, 'world overlay'); }
   if (local && !local.replay) { try { toScreen(ctx); localOverlay(ctx); } catch (e) { report(e, 'local overlay'); } }
   if (nearby.isOpen || nearbyGame || performance.now() < nearbyNoteUntil) { try { toScreen(ctx); nearbyOverlay(ctx); } catch (e) { report(e, 'nearby overlay'); } }
+  if (pservers.isOpen || invite.isOpen) { try { toScreen(ctx); (invite.isOpen ? invite : pservers).draw(ctx, W, H); } catch (e) { report(e, 'player servers'); } }
   if (local?.replay?.fromMenu) { try { toScreen(ctx); replayOverlay(ctx); } catch (e) { report(e, 'replay overlay'); } }
   try { if (chat && worldMode()) { toScreen(ctx); chat.draw(ctx, W, H); } } catch (e) { report(e, 'chat'); }
 }
@@ -789,6 +799,11 @@ addEventListener('keydown', (e) => {
   initAudio();
   // the nearby screen takes every key while it is open (Ctrl+V goes on to the browser: its paste event brings the text)
   if (nearby.isOpen) { if (!e.ctrlKey && !e.metaKey) e.preventDefault(); nearby.key(e); return; }
+  // player servers: the invite screen, then the list / your server's panel, take every key while open
+  if (invite.isOpen) { if (!e.ctrlKey && !e.metaKey) e.preventDefault(); invite.key(e); if (!invite.isOpen && hosting) pservers.open('panel'); return; }
+  if (pservers.isOpen) { if (!e.ctrlKey && !e.metaKey) e.preventDefault(); if (!e.repeat || !['Enter', 'NumpadEnter', 'Escape'].includes(e.code)) pservers.key(e); if (!pservers.isOpen) { keys.clear(); gate.blur(); } return; }
+  // (hosting and playing: Esc opens your server's panel, not the leave question)
+  if (nearbyGame && nearbyGame.kind === 'server' && nearbyGame.role === 'host' && e.code === 'Escape' && !e.repeat && (!ui || ui.screen === 'none')) { e.preventDefault(); keys.clear(); gate.blur(); pservers.open('panel'); return; }
   // a nearby game: Esc asks before it leaves (the game itself keeps going meanwhile)
   if (nearbyGame && !e.repeat && (e.code === 'Escape' || (nearbyGame.confirm && (e.code === 'Enter' || e.code === 'NumpadEnter'))) && (!ui || ui.screen === 'none')) {
     e.preventDefault();
@@ -812,8 +827,8 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => { if (local && !local.replay) { menu.key(e.code, false); lp.up(e.code); keys.delete(e.code); return; } gate.up(e.code); keys.delete(e.code); });
 addEventListener('blur', () => { keys.clear(); gate.blur(); lp.blur(); });
 const gamePx = (e) => { const r = out.getBoundingClientRect(), k = W / (r.width || W); return { x: Math.floor((e.clientX - r.left) * k), y: Math.floor((e.clientY - r.top) * k) }; };
-out.addEventListener('mousemove', (e) => { const p = gamePx(e); if (nearby.isOpen) { nearby.mouse(p.x, p.y, 'move'); return; } if (local && menu.isOpen) { menu.mouse(p.x, p.y, 'move'); return; } if (ui && ui.mouse(p.x, p.y, 'move')) return; if (gate.mouseOk()) enc.mouse((p.x + cam.x) / PPF, (p.y + cam.y) / PPF); });
-out.addEventListener('mousedown', (e) => { initAudio(); const p = gamePx(e); if (nearby.isOpen) { nearby.mouse(p.x, p.y, 'down'); return; } if (local && menu.isOpen) { menu.mouse(p.x, p.y, 'down'); return; } if (ui) ui.mouse(p.x, p.y, 'down'); });
+out.addEventListener('mousemove', (e) => { const p = gamePx(e); if (nearby.isOpen) { nearby.mouse(p.x, p.y, 'move'); return; } if (invite.isOpen) { invite.mouse(p.x, p.y, 'move'); return; } if (pservers.isOpen) { pservers.mouse(p.x, p.y, 'move'); return; } if (local && menu.isOpen) { menu.mouse(p.x, p.y, 'move'); return; } if (ui && ui.mouse(p.x, p.y, 'move')) return; if (gate.mouseOk()) enc.mouse((p.x + cam.x) / PPF, (p.y + cam.y) / PPF); });
+out.addEventListener('mousedown', (e) => { initAudio(); const p = gamePx(e); if (nearby.isOpen) { nearby.mouse(p.x, p.y, 'down'); return; } if (invite.isOpen) { invite.mouse(p.x, p.y, 'down'); return; } if (pservers.isOpen) { pservers.mouse(p.x, p.y, 'down'); return; } if (local && menu.isOpen) { menu.mouse(p.x, p.y, 'down'); return; } if (ui) ui.mouse(p.x, p.y, 'down'); });
 out.addEventListener('mouseup', (e) => { const p = gamePx(e); if (ui) ui.mouse(p.x, p.y, 'up'); });
 out.addEventListener('wheel', (e) => { const p = gamePx(e); if (ui && ui.mouse(p.x, p.y, 'wheel', Math.sign(e.deltaY))) e.preventDefault(); }, { passive: false });
 
@@ -838,6 +853,8 @@ window.animeNet = {
   get nearby() { return nearby; }, get nearbyPair() { return nearbyPair; }, get nearbyOffered() { return nearbyOffered; }, nearbyGame: null,
   get servers() { return servers; }, serversApp: () => serversFacade,
   get nearbyHost() { return nearbyGame?.host || null; }, get inNearbyGame() { return !!nearbyGame; },
+  // (player servers: the screen, the invite screen, this page's server when it hosts - tools/pservers_test.py)
+  get pservers() { return pservers; }, get invite() { return invite; }, get invitePair() { return invitePair; }, hosting: null,
 };
 
 const storage = { get: (k) => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch { /* (fine) */ } }, remove: (k) => { try { sessionStorage.removeItem(k); } catch { /* (fine) */ } } };
@@ -922,6 +939,8 @@ const serversFacade = {
   waking: () => (servers.waking ? { name: servers.waking.name, url: servers.waking.url, secs: Math.floor((performance.now() - servers.waking.since) / 1000) } : null),
   wakeNote: () => servers.wakeNote,
   stopWake: () => { if (servers.waking) servers.waking.stop = true; servers.waking = null; },
+  // the player servers' list (ui/local/pservers.js): this page goes offline from the game server and opens it
+  players: () => { const q = new URLSearchParams(location.search); q.set('offline', '1'); q.set('players', '1'); q.delete('room'); location.search = q.toString(); },
   go: (url, room) => {
     const q = new URLSearchParams(location.search);
     q.set('server', url || ''); if (room) q.set('room', room); else q.delete('room');
@@ -990,14 +1009,15 @@ const nearbyScanner = (() => {
 })();
 const nearby = createNearbyScreen({ pair: nearbyPair, copy: nearbyCopy, scanner: nearbyScanner });
 document.addEventListener('paste', (e) => {
-  if (!nearby.isOpen) return;
+  const scr = nearby.isOpen ? nearby : typeof invite !== 'undefined' && invite.isOpen ? invite : null;
+  if (!scr) return;
   const t = e.clipboardData?.getData('text') || '';
-  if (t) { e.preventDefault(); nearby.paste(t); }
+  if (t) { e.preventDefault(); scr.paste(t); }
 });
 
 /** The data channel is open: the local room goes; the host's page starts the nearby host; both connect a net client. */
-function startNearbyGame({ role, pc, dc, peer }) {
-  nearby.close(); menu.close();
+function startNearbyGame({ role, pc, dc, peer, kind = 'nearby' }) {
+  nearby.close(); menu.close(); if (pservers.isOpen) pservers.close();
   const prev = local?.room;
   local = null; attaching = null; detach();
   if (prev) { try { prev.dispose(); } catch { /* (gone) */ } }
@@ -1028,7 +1048,7 @@ function startNearbyGame({ role, pc, dc, peer }) {
   } else {
     socket = channelSocket(dc);
   }
-  nearbyGame = { role, pc, dc, host, peer, confirm: false, since: performance.now() };
+  nearbyGame = { role, pc, dc, host, peer, kind, confirm: false, since: performance.now() };
   startNearbyClient(socket, build);
 }
 /** The page's net client on the nearby host: the legacy-room path (no world, no phone), joining its one room. */
@@ -1062,8 +1082,9 @@ function endNearby(why) {
   try { c?.close(); } catch { /* (gone) */ }
   attaching = null; detach();
   try { N.host?.stop(); } catch { /* (gone) */ }
-  try { N.dc.close(); } catch { /* (gone) */ }
-  try { N.pc.close(); } catch { /* (gone) */ }
+  try { N.dc?.close(); } catch { /* (gone) */ }
+  try { N.pc?.close(); } catch { /* (gone) */ }
+  if (hosting && hosting.host === N.host) dropHosting();
   nearbyNote = why; nearbyNoteUntil = performance.now() + 6000;
   keys.clear();
   startLocal();
@@ -1071,14 +1092,122 @@ function endNearby(why) {
 function nearbyOverlay(c) {
   if (nearby.isOpen) { nearby.draw(c, W, H); return; }
   if (nearbyGame?.confirm) {
-    const line = 'LEAVE THE NEARBY GAME?', sub = 'ENTER: LEAVE - ESC: KEEP PLAYING', ww = Math.max(gTw(line), gTw(sub)) + 20, hh = 27;
+    const line = nearbyGame.kind === 'server' ? 'LEAVE THIS SERVER?' : 'LEAVE THE NEARBY GAME?', sub = 'ENTER: LEAVE - ESC: KEEP PLAYING', ww = Math.max(gTw(line), gTw(sub)) + 20, hh = 27;
     const x = Math.floor((W - ww) / 2), y = Math.max(28, Math.floor(H * 0.3));
     gRect(c, GC.ink, x - 1, y - 1, ww + 2, hh + 2); gRect(c, GC.panel, x, y, ww, hh); gRect(c, GC.gold, x, y + hh - 1, ww, 1);
     gText(c, line, x + Math.floor(ww / 2), y + 4, GTXT.gold, 'center'); gText(c, sub, x + Math.floor(ww / 2), y + 15, GTXT.faint, 'center');
   } else if (nearbyGame && performance.now() - nearbyGame.since < 8000) {
-    gText(c, nearbyGame.role === 'host' ? 'NEARBY GAME - YOU HOST - ESC: LEAVE' : 'NEARBY GAME - ESC: LEAVE', Math.floor(W / 2), 6, GTXT.gold, 'center');
+    const srv = nearbyGame.kind === 'server';
+    gText(c, srv ? (nearbyGame.role === 'host' ? 'YOUR SERVER IS UP - ESC: ITS PANEL' : `ON ${String(nearbyGame.peer?.name || 'A PLAYER SERVER').toUpperCase()} - ESC: LEAVE`) : nearbyGame.role === 'host' ? 'NEARBY GAME - YOU HOST - ESC: LEAVE' : 'NEARBY GAME - ESC: LEAVE', Math.floor(W / 2), srv ? 30 : 6, GTXT.gold, 'center');
   }
   if (!nearbyGame && performance.now() < nearbyNoteUntil) gText(c, nearbyNote, Math.floor(W / 2), 16, GTXT.warn, 'center');
+}
+
+
+// ---------------------------------------------------------------- player servers (docs/anime/SERVERS.md "Player servers")
+// Host a game in this browser - on your own computer and network - and list it on every game server this page knows, so
+// anyone can find it while any one of them is up; or find one in the list and join it. The game is the nearby game's
+// (p2p/host.js runs the authority room here; every page, this one included, is a replica of it), so a joining page
+// becomes a guest exactly as in a nearby game. With no list server in reach, the host invites people by hand (the nearby
+// screen's code / line / QR, each one straight into the running server).
+let hosting = null, lobbyList = [];
+const NOTICE_KEY = 'anime.pserversNotice';
+async function lobbyServers() {
+  if (offlineByDesignPage()) return [];
+  if (!servers.list.length) servers.list = candidates(SERVER || '', await fetchServers(SERVER || ''));
+  lobbyList = servers.list.map((s) => ({ name: s.main ? (/workers\.dev/.test(s.url || location.host) ? 'CLOUD' : 'MAIN') : String(s.name).toUpperCase(), url: s.url }));
+  return lobbyList;
+}
+const pserversPrint = () => nearbyPrint();
+const pservers = createPlayerServersScreen({
+  now: () => Date.now(),
+  list: async () => listGames(await lobbyServers(), { fetch: pageFetch, sp: pserversPrint() }),
+  join: async (g, password) => {
+    const c = await joinGame(g, { fetch: pageFetch, sp: pserversPrint(), me: { name: playerName(), kit: localStyles() }, password });
+    startNearbyGame({ role: 'guest', pc: c.pc, dc: c.dc, peer: c.peer, kind: 'server' });
+  },
+  host: (cfg) => startHosting(cfg),
+  hosting: () => (hosting ? { key: hosting.lobby.key, info: hosting.info, state: hosting.lobby.state, serverOnly: hosting.serverOnly, playing: !hosting.serverOnly } : null),
+  stop: () => stopHosting('YOUR SERVER STOPPED'),
+  invite: () => invite.open(),
+  defaults: () => ({ name: `${playerName()}'S SERVER`, mode: cleanSettings(localSettings).mode }),
+  notice: { seen: () => { try { return lstore.getItem(NOTICE_KEY) === '1'; } catch { return false; } }, ok: () => { try { lstore.setItem(NOTICE_KEY, '1'); } catch { /* (asked again next time) */ } } },
+});
+// inviting one more player by hand (no list server needed): the nearby screen's pairing, straight into the server
+const invitePair = createPairing({
+  base: SERVER || '',
+  simprint: nearbyPrint,
+  me: () => ({ name: hosting?.info.name || playerName(), kit: null }),
+  mode: () => hosting?.info.mode || '1v1',
+  onConnected: (c) => { if (hosting) { hosting.lobby.adopt(c.pc, c.dc, c.peer?.name || 'PLAYER'); invite.close(); pservers.open('panel'); } else { try { c.pc.close(); } catch { /* (gone) */ } } },
+});
+const invite = createNearbyScreen({
+  pair: invitePair, copy: nearbyCopy, scanner: nearbyScanner, title: 'INVITE SOMEONE TO YOUR SERVER', foot: 'BY CODE NEEDS THE INTERNET - BY HAND NEEDS NOTHING',
+  choices: [
+    { id: 'host', label: 'BY CODE - SHOW 6 CHARACTERS', hint: 'THEY CHOOSE PLAY WITH SOMEONE NEARBY - JOIN' },
+    { id: 'hostHand', label: 'BY HAND - A QR / A LINE', hint: 'THEY CHOOSE JOIN WITH NO INTERNET' },
+    { id: 'back', label: 'BACK', hint: '' },
+  ],
+});
+/** Start hosting: the local room goes; this page runs the server (and plays on it, unless "only run the server"). */
+function startHosting(cfg) {
+  if (hosting) throw new Error('YOU ARE HOSTING ALREADY');
+  if (!rtcAvailable()) throw new Error('THIS BROWSER CANNOT HOST (NO WEBRTC)');
+  if (nearbyGame) throw new Error('LEAVE THE GAME YOU ARE IN FIRST');
+  menu.close(); nearby.close();
+  const prev = local?.room;
+  local = null; attaching = null; detach();
+  if (prev) { try { prev.dispose(); } catch { /* (gone) */ } }
+  if (sharedView) { sharedView = false; resize(); }
+  lp.setLayout('solo'); lp.blur(); keys.clear();
+  const build = nearbyPrint(), S = cleanSettings(localSettings), size = parseInt(cfg.mode, 10) || 1;
+  const styles = new Array(size * 2).fill(null);
+  if (!cfg.serverOnly) styles[0] = localStyles();
+  const timers = hostTimers();
+  const host = createNearbyHost({
+    createRoom, inputPolicy, build, styleIds: [...STYLE_IDS], name: cfg.name,
+    setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout,
+    cfg: { maxPlayers: cfg.max, maxMembers: cfg.max + 3 },
+    game: { mode: cfg.mode, difficulty: S.ai, styles, ...(+Q.get('nearbyticks') > 0 ? { rules: { matchTicks: Math.floor(+Q.get('nearbyticks')) } } : {}) },
+    onError: (e) => { report(e, 'player server'); stopHosting('YOUR SERVER STOPPED'); },
+  });
+  const lobby = createHosting({ servers: lobbyList, sp: build, info: { name: cfg.name, mode: cfg.mode, max: cfg.max, password: cfg.password || '' }, host });
+  hosting = { host, lobby, timers, info: { name: cfg.name, mode: cfg.mode, max: cfg.max, password: cfg.password || '' }, serverOnly: !!cfg.serverOnly };
+  host.start();
+  lobby.start();
+  if (!cfg.serverOnly) {
+    const own = nearbyPipe();
+    host.attach(own.conn, { label: playerName() });
+    nearbyGame = { role: 'host', kind: 'server', pc: null, dc: null, host, peer: { name: cfg.name }, confirm: false, since: performance.now() };
+    startNearbyClient(own.socket, build);
+  } else pservers.open('panel');
+  window.animeNet.hosting = hosting;
+}
+/** Hosting's own parts (the room's host is stopped by whoever calls this). */
+function dropHosting() {
+  const h = hosting;
+  if (!h) return;
+  hosting = null; window.animeNet.hosting = null;
+  try { invitePair.cancel(); invite.close(); } catch { /* (closed) */ }
+  try { h.lobby.stop(); } catch { /* (gone) */ }
+  try { h.host.stop(); } catch { /* (gone) */ }
+  try { h.timers.dispose(); } catch { /* (gone) */ }
+}
+function stopHosting(why) {
+  if (!hosting) return;
+  if (nearbyGame && nearbyGame.host === hosting.host) { endNearby(why); return; }
+  dropHosting();
+  if (pservers.isOpen) pservers.close();
+  nearbyNote = why; nearbyNoteUntil = performance.now() + 6000;
+  startLocal();
+}
+// a server-only page draws only the panel (no game: it barely uses the computer)
+let serverOnlyFrame = 0;
+function serverOnlyDraw() {
+  if (serverOnlyFrame++ % 3) return;
+  if (!pservers.isOpen) pservers.open('panel');
+  toScreen(ctx); ctx.fillStyle = '#0e0c18'; ctx.fillRect(0, 0, W, H);
+  try { invite.isOpen ? invite.draw(ctx, W, H) : pservers.draw(ctx, W, H); } catch (e) { report(e, 'server panel'); }
 }
 
 // ---------------------------------------------------------------- you and the phone (world mode)
@@ -1161,6 +1290,7 @@ function worldEvents() {
     if (!offlineByDesign && Q.get('offline') !== '1') offlineNote();   // online build, server unreachable: say we are offline
     // ... and offer a game with someone nearby (peer to peer; never in the offline-by-design file; ?nearby=1 on any page)
     if ((!offlineByDesign && Q.get('offline') !== '1') || Q.get('nearby') === '1') nearbyOffered = true;
+    if (Q.get('players') === '1' && !offlineByDesign) pservers.open();
   } else {
     const url = wsUrlOf(servers.current, location);
     client = createClient({
